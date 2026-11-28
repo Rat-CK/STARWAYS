@@ -194,7 +194,8 @@ function orbitalPoint(orbit: OrbitSnapshot, meanAnomaly: number, displayScale: n
   const x = radius * (Math.cos(node) * Math.cos(argument) - Math.sin(node) * Math.sin(argument) * Math.cos(inclination));
   const y = radius * (Math.sin(node) * Math.cos(argument) + Math.cos(node) * Math.sin(argument) * Math.cos(inclination));
   const z = radius * Math.sin(argument) * Math.sin(inclination);
-  return new THREE.Vector3(x, y, z).multiplyScalar(displayScale);
+  // Render from the chosen ecliptic convention so prograde orbital motion reads clockwise.
+  return new THREE.Vector3(x, -y, z).multiplyScalar(displayScale);
 }
 
 function positionAtTime(elements: PlanetOrbit, simHours: number): THREE.Vector3 {
@@ -607,8 +608,9 @@ export default function SolarSystemView(props: Props) {
     const scene = new THREE.Scene();
     scene.background = makeNebulaBackground();
     const camera = new THREE.OrthographicCamera(-21, 21, 10.5, -10.5, .1, 160);
+    // View directly down the +Z axis, perpendicular to the ecliptic plane.
     camera.up.set(0, 1, 0);
-    camera.position.set(0, 16, 48);
+    camera.position.set(0, 0, 48);
     camera.lookAt(0, 0, 0);
     const controls=new OrbitControls(camera,canvas);
     controls.enableDamping=true;
@@ -1026,7 +1028,7 @@ export default function SolarSystemView(props: Props) {
           </div>
         )}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
-        <div className="space-scene-corner space-scene-corner-right">ECLIPTIC VIEW · DRAG TO PAN · RIGHT-DRAG TO ROTATE · SCROLL TO ZOOM</div>
+        <div className="space-scene-corner space-scene-corner-right">ECLIPTIC VIEW · CLOCKWISE ORBITS · DRAG TO PAN · RIGHT-DRAG TO ROTATE · SCROLL TO ZOOM</div>
         <div className="space-scene-legend">
           <span><i className="scene-dot sun" /> Central star</span>
           <span><i className="scene-dot inhabited" /> Active location</span>
