@@ -788,10 +788,14 @@ export default function SolarSystemView(props: Props) {
         if(Math.hypot(event.clientX-pointerDown.x,event.clientY-pointerDown.y)>5)dragged=true;
         if(dragged){
           if(pointerDown.mode==="pan"){
-            // Pan the world in the orbital XY plane; screen-up remains +Y.
+            // Pan along the camera's actual screen axes so the map follows the pointer
+            // consistently at every tilt and azimuth (including the 45-degree default).
             const worldPerPixel=(camera.top-camera.bottom)/(Math.max(1,canvas.clientHeight)*camera.zoom);
-            cameraTarget.x-=dx*worldPerPixel;
-            cameraTarget.y+=dy*worldPerPixel;
+            camera.updateMatrixWorld(true);
+            const screenRight=new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion);
+            const screenUp=new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion);
+            cameraTarget.addScaledVector(screenRight,-dx*worldPerPixel);
+            cameraTarget.addScaledVector(screenUp,dy*worldPerPixel);
           }else{
             // Right-drag or Shift+left-drag tilts from orbital-plane level up to the north-pole view.
             cameraAzimuth-=dx*.006;
