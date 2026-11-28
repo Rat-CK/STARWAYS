@@ -608,10 +608,10 @@ export default function SolarSystemView(props: Props) {
     const scene = new THREE.Scene();
     scene.background = makeNebulaBackground();
     const camera = new THREE.OrthographicCamera(-21, 21, 10.5, -10.5, .1, 160);
-    // Oblique ecliptic view: look along the orbital plane so it reads as a broad ellipse.
-    // The camera remains on the +Z side, elevated 22.8 degrees above the plane.
+    // Low oblique view along the ecliptic: the orbital plane projects as a shallow ellipse.
+    // Camera is ~22 degrees above the plane (rather than nearly perpendicular to it).
     camera.up.set(0, 1, 0);
-    camera.position.set(0, 21, 50);
+    camera.position.set(0, 40, 16);
     camera.lookAt(0, 0, 0);
     const controls=new OrbitControls(camera,canvas);
     controls.enableDamping=true;
@@ -625,8 +625,8 @@ export default function SolarSystemView(props: Props) {
     controls.mouseButtons.RIGHT=THREE.MOUSE.ROTATE;
     controls.minZoom=.62;
     controls.maxZoom=6.5;
-    // Keep the view oblique to the ecliptic: avoid snapping to face-on or edge-on extremes.
-    controls.minPolarAngle=Math.PI/4;
+    // Permit the intended low-ecliptic angle while preventing a fully edge-on view.
+    controls.minPolarAngle=.14;
     controls.maxPolarAngle=1.46;
     controls.target.set(0,0,0);
     controls.update();
