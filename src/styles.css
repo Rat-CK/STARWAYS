@@ -357,3 +357,66 @@ button:disabled{cursor:not-allowed;opacity:.42}
 @media(max-width:720px){
   .world-scene-error-copy{left:8px;right:8px;top:128px;max-width:none}
 }
+
+
+/* Shared world workspace: operations open as floating panels over the persistent system */
+.world-tool-panel{
+  position:absolute;z-index:17;top:126px;right:20px;bottom:94px;
+  width:min(1040px,calc(100% - 380px));min-width:0;
+  display:flex;flex-direction:column;overflow:hidden;
+  border:1px solid rgba(78,145,190,.66);border-radius:7px;
+  background:linear-gradient(145deg,rgba(5,14,25,.94),rgba(6,17,30,.91));
+  box-shadow:0 16px 48px rgba(0,0,0,.46),inset 0 1px rgba(187,220,244,.04);
+  backdrop-filter:blur(15px);
+}
+.world-tool-panel-title{
+  display:flex;justify-content:space-between;align-items:center;gap:15px;
+  flex-shrink:0;padding:11px 14px;border-bottom:1px solid rgba(86,139,178,.34);
+  background:linear-gradient(90deg,rgba(26,63,91,.38),rgba(9,22,37,.24));
+}
+.world-tool-panel-title>div{display:grid;gap:4px}
+.world-tool-panel-title span{font:7px 'DM Mono';letter-spacing:.11em;color:#78a9cb}
+.world-tool-panel-title strong{font:600 15px 'Space Grotesk';color:#e7f1fa}
+.world-tool-panel-title button{
+  width:27px;height:27px;border:1px solid rgba(91,142,180,.42);border-radius:4px;
+  background:rgba(11,28,45,.75);color:#9cb8d1;font-size:19px;line-height:1;
+}
+.world-tool-panel-title button:hover{color:#fff;background:rgba(43,91,128,.65)}
+.world-tool-panel>.content-grid,.world-tool-panel>.shipyard-layout{
+  flex:1;min-height:0;overflow:auto;padding:10px;gap:10px;
+}
+.world-tool-panel>.content-grid{grid-template-columns:minmax(0,1.55fr) minmax(220px,.75fr);align-content:start}
+.world-tool-panel .panel{background:linear-gradient(145deg,rgba(15,29,45,.94),rgba(9,21,35,.94));border-color:rgba(72,111,146,.46);box-shadow:none}
+.world-tool-panel .market-main,.world-tool-panel .market-side,
+.world-tool-panel .fleet-list-panel,.world-tool-panel .fleet-detail-panel{padding:13px;min-height:0}
+.world-tool-panel .fleet-list-panel,.world-tool-panel .fleet-detail-panel{max-height:100%;overflow:auto}
+.world-tool-panel .shipyard-layout{display:grid;gap:10px}
+.world-tool-panel .shipyard-intro{padding:13px 15px}
+.world-tool-panel .shipyard-card{padding:13px}
+.world-tool-panel .shipyard-card>p{min-height:0}
+.world-tool-panel .production-panel{padding:13px 15px}
+.world-tool-panel .market-table-head,.world-tool-panel .market-table-row{gap:8px}
+.world-tool-panel .market-table-row{padding:10px 5px}
+.world-tool-panel .commodity-cell small{max-width:145px}
+.world-tool-panel .mini-button{padding:5px 6px}
+.world-tool-panel .ship-spec-strip{padding:9px}
+.world-tool-panel .dispatch-controls{margin-top:12px}
+.world-tool-panel .market-footnote{margin-top:10px}
+.world-map-layer>.realistic-map-wrap{z-index:0}
+.world-map-layer>.world-location-panel{z-index:14}
+.world-map-layer>.world-bottom-strip{z-index:21}
+@media(max-width:1100px){
+  .world-tool-panel{width:calc(100% - 360px);right:10px}
+  .world-tool-panel>.content-grid{grid-template-columns:1fr}
+  .world-tool-panel>.content-grid .market-side{display:grid;grid-template-columns:1fr 1fr;column-gap:12px}
+}
+@media(max-width:720px){
+  .world-tool-panel{left:8px;right:8px;top:132px;bottom:112px;width:auto;max-width:none}
+  .world-tool-panel>.content-grid,.world-tool-panel>.shipyard-layout{padding:7px}
+  .world-tool-panel>.content-grid{grid-template-columns:1fr}
+  .world-tool-panel>.content-grid .market-side{display:block}
+  .world-tool-panel .market-table{overflow-x:auto}
+  .world-tool-panel .market-table-head,.world-tool-panel .market-table-row{min-width:620px}
+  .world-location-panel{z-index:18}
+  .world-tool-panel{z-index:16}
+}

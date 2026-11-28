@@ -92,7 +92,7 @@ function App() {
     }
   }, [selectedDesign?.id, cargoId]);
   const marketLocation = game.locations.find((location) => location.id === marketLocationId) ?? game.locations[0];
-  const selectedLocation = game.locations.find((location) => location.id === selectedLocationId) ?? game.locations[0];
+  const selectedLocation = selectedLocationId ? game.locations.find((location) => location.id === selectedLocationId) : undefined;
   const fleetInTransit = game.ships.filter((ship) => ship.status === "in_transit").length;
   const totalCargo = game.ships.reduce((sum, ship) => sum + Object.values(ship.cargo).reduce((acc, value) => acc + (value ?? 0), 0), 0);
   const lastEvents = useMemo(() => game.activities.slice(0, 5), [game.activities]);
@@ -124,7 +124,7 @@ function App() {
   ];
 
   return (
-    <div className={`app-shell ${page === "overview" ? "immersive-shell" : ""}`}>
+    <div className="app-shell immersive-shell">
       <aside className="sidebar">
         <div className="brand-lockup">
           <div className="brand-mark"><span /><span /><span /></div>
@@ -169,7 +169,7 @@ function App() {
           </div>
         </header>
 
-        <div className={`page-wrap ${page === "overview" ? "world-page-wrap" : ""}`}>
+        <div className="page-wrap world-page-wrap">
           <div className="page-title-row">
             <div><div className="eyebrow">COMMERCIAL FRONTIER · SOL SYSTEM</div><h1>{page === "overview" ? "Command centre" : page === "markets" ? "Markets & trade" : page === "fleet" ? "Fleet operations" : "Government shipyard"}</h1><p>{page === "overview" ? "A small company. A vast frontier. Every tonne has a destination." : page === "markets" ? "Physical stock, local demand and prices across the first off-world markets." : page === "fleet" ? "Configure your vessels, load physical cargo and manage active journeys." : "Completed vessels, limited inventory and commissioned production."}</p></div>
             <div className="page-title-actions"><div className="year-token"><span>SIMULATION YEAR</span><strong>2080</strong></div></div>
@@ -177,7 +177,7 @@ function App() {
 
           {notice && <div className="notice"><Info size={16} /><span>{notice}</span><button onClick={() => setNotice("")}>Dismiss</button></div>}
 
-          {page === "overview" && (
+          {(
             <div className="world-workspace">
               <div className="world-toolbar">
                 <div className="world-identity">
@@ -186,7 +186,7 @@ function App() {
                 </div>
                 <nav className="world-nav" aria-label="Operations">
                   {tabs.map(({id,label,icon:Icon}) => (
-                    <button key={id} className={`world-nav-button ${page===id?"active":""}`} onClick={()=>setPage(id)}>
+                    <button key={id} className={`world-nav-button ${page===id?"active":""}`} onClick={()=>setPage(page===id && id!=="overview" ? "overview" : id)}>
                       <Icon size={15}/><span>{id==="overview"?"System":label}</span>
                     </button>
                   ))}
@@ -262,24 +262,14 @@ function App() {
                   </aside>
                 )}
 
-                <div className="world-bottom-strip">
-                  <div className="world-bottom-metrics">
-                    <div><span>COMPANY CAPITAL</span><strong>{currency(game.credits)}</strong></div>
-                    <div><span>SHIPS UNDERWAY</span><strong>{fleetInTransit.toString().padStart(2,"0")}</strong></div>
-                    <div><span>CARGO IN TRANSIT</span><strong>{tonnes(totalCargo)}</strong></div>
-                    <div><span>SIMULATION DATE</span><strong>{currentDate}</strong></div>
-                  </div>
-                  <div className="world-event-feed">
-                    <span className="world-event-label">LATEST EVENT</span>
-                    <span>{lastEvents[0]?.message??"The commercial frontier is open."}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
 
-          {page === "markets" && (
-            <div className="content-grid markets-layout">
+                {page === "markets" && (
+                  <section className="world-tool-panel market-tool-panel">
+                    <div className="world-tool-panel-title">
+                      <div><span>COMPANY OPERATIONS / COMMODITY EXCHANGE</span><strong>Markets & Trade</strong></div>
+                      <button aria-label="Close markets panel" onClick={()=>setPage("overview")}>×</button>
+                    </div>
+                    <div className="content-grid markets-layout">
               <section className="panel market-main">
                 <div className="panel-heading"><div><div className="eyebrow">COMMODITY EXCHANGE</div><h3>Local market inventory</h3><p>Buying transfers ownership to your company warehouse at the same location. Goods do not move until loaded.</p></div><div className="market-select-wrap"><label htmlFor="market-location">LOCATION</label><select id="market-location" value={marketLocationId} onChange={(event) => setMarketLocationId(event.target.value)}>{game.locations.map((location) => <option value={location.id} key={location.id}>{location.name}</option>)}</select></div></div>
                 <div className="market-table">
@@ -299,10 +289,15 @@ function App() {
                 <div className="balance-card"><span>AVAILABLE CREDITS</span><strong>{currency(game.credits)}</strong></div>
               </aside>
             </div>
-          )}
-
-          {page === "fleet" && (
-            <div className="content-grid fleet-layout">
+                  </section>
+                )}
+                {page === "fleet" && (
+                  <section className="world-tool-panel fleet-tool-panel">
+                    <div className="world-tool-panel-title">
+                      <div><span>COMPANY OPERATIONS / REGISTERED VESSELS</span><strong>Fleet Operations</strong></div>
+                      <button aria-label="Close fleet panel" onClick={()=>setPage("overview")}>×</button>
+                    </div>
+                    <div className="content-grid fleet-layout">
               <section className="panel fleet-list-panel">
                 <div className="panel-heading"><div><div className="eyebrow">REGISTERED VESSELS</div><h3>Your fleet</h3></div><span className="count-pill">{game.ships.length} VESSELS</span></div>
                 {game.ships.length === 0 ? <div className="empty-state"><div className="empty-icon"><ShipIcon size={24} /></div><strong>No vessels registered</strong><p>Purchase a completed vessel from the government shipyard to begin operating routes.</p><button className="primary-button" onClick={() => setPage("shipyard")}>Visit shipyard <ArrowUpRight size={14} /></button></div> : game.ships.map((ship) => {
@@ -331,10 +326,15 @@ function App() {
                 </>}
               </section>
             </div>
-          )}
-
-          {page === "shipyard" && (
-            <div className="shipyard-layout">
+                  </section>
+                )}
+                {page === "shipyard" && (
+                  <section className="world-tool-panel shipyard-tool-panel">
+                    <div className="world-tool-panel-title">
+                      <div><span>INDUSTRIAL AUTHORITY / VESSEL CONSTRUCTION</span><strong>Government Shipyard</strong></div>
+                      <button aria-label="Close shipyard panel" onClick={()=>setPage("overview")}>×</button>
+                    </div>
+                    <div className="shipyard-layout">
               <section className="panel shipyard-intro"><div><div className="eyebrow">PUBLIC INDUSTRIAL AUTHORITY</div><h3>Earth Government Shipyard</h3><p>Early commercial vessel production remains concentrated in government facilities. Completed stock is limited; commissioned vessels consume physical materials and occupy production time.</p></div><div className="shipyard-emblem"><Building2 size={25} /><span>EARTH<br />INDUSTRIAL<br />AUTHORITY</span></div></section>
               <div className="shipyard-grid">{SHIP_DESIGNS.map((design) => {
                 const stock = game.shipyardStock[design.id] ?? 0;
@@ -343,6 +343,23 @@ function App() {
                 return <section className="panel shipyard-card" key={design.id}><div className="shipyard-card-top"><div className="ship-design-icon"><Rocket size={21} /></div><span className="stock-status">{stock > 0 ? "AVAILABLE" : "BUILD TO ORDER"}</span></div><div className="eyebrow">{design.family.toUpperCase()} · {design.propulsion.toUpperCase()}</div><h3>{design.name}</h3><p>{design.description}</p><div className="shipyard-specs"><div><span>CARGO CAPACITY</span><strong>{design.capacityT} t</strong></div><div><span>TRAVEL TIME</span><strong>{formatDuration(design.travelHours)}</strong></div><div><span>FUEL / DEPARTURE</span><strong>{currency(design.fuelCostPerTrip)}</strong></div></div><div className="ship-stock-line"><span>COMPLETED STOCK</span><strong>{stock} vessels</strong></div><div className="stock-meter"><span style={{ width: `${Math.min(100, stock / 12 * 100)}%` }} /></div><div className="shipyard-price"><span>UNIT PRICE</span><strong>{currency(design.price)}</strong></div><button className="primary-button full-width" disabled={stock < 1 || !canAfford} onClick={() => perform(() => buyShip(game, design.id))}><ShoppingCart size={15} /> Purchase completed vessel</button><button className="secondary-button full-width commission-button" disabled={!canAfford || !enoughMaterials} onClick={() => perform(() => commissionShip(game, design.id))}><Factory size={15} /> Commission new build <span>{formatDuration(design.productionHours)}</span></button>{!enoughMaterials && <div className="build-warning"><Info size={13} /> Insufficient shipyard materials for another build.</div>}</section>;
               })}</div>
               <section className="panel production-panel"><div className="panel-heading"><div><div className="eyebrow">INDUSTRIAL INPUTS</div><h3>Shipyard materials & production queue</h3><p>Vessel construction reserves real quantities of metals and machinery.</p></div><Factory size={19} className="muted-icon" /></div><div className="production-columns"><div className="material-balance"><div><span>Refined metals</span><strong>{tonnes(game.shipyardMaterials.metals)}</strong></div><div><span>Machinery</span><strong>{tonnes(game.shipyardMaterials.machinery)}</strong></div></div><div className="production-queue">{game.productionOrders.length === 0 ? <div className="queue-empty"><CheckCircle2 size={17} /><span>No active production orders</span></div> : game.productionOrders.map((order) => { const design = getDesign(order.designId); const progress = 100 - order.remainingHours / order.totalHours * 100; return <div className="queue-item" key={order.id}><div><strong>{order.id} · {design.name}</strong><span>{formatDuration(order.remainingHours)} remaining</span></div><div className="queue-bar"><span style={{ width: `${progress}%` }} /></div></div>; })}</div></div></section>
+            </div>
+                  </section>
+                )}
+
+                <div className="world-bottom-strip">
+                  <div className="world-bottom-metrics">
+                    <div><span>COMPANY CAPITAL</span><strong>{currency(game.credits)}</strong></div>
+                    <div><span>SHIPS UNDERWAY</span><strong>{fleetInTransit.toString().padStart(2,"0")}</strong></div>
+                    <div><span>CARGO IN TRANSIT</span><strong>{tonnes(totalCargo)}</strong></div>
+                    <div><span>SIMULATION DATE</span><strong>{currentDate}</strong></div>
+                  </div>
+                  <div className="world-event-feed">
+                    <span className="world-event-label">LATEST EVENT</span>
+                    <span>{lastEvents[0]?.message??"The commercial frontier is open."}</span>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
