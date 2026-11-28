@@ -54,32 +54,29 @@ export function createInitialState(): GameState {
       {
         id: "earth-surface",
         name: "Earth",
-        subtitle: "Surface logistics & commercial market",
+        subtitle: "Unified planetary market · orbital station network",
         kind: "planet",
-        inventory: { food: 2400, water: 4200, metals: 1100, machinery: 420 },
+        logistics: {
+          cargoHandlingLimitT: 24,
+          departureFuelMultiplier: 0.8,
+          perk: {
+            name: "Space station network",
+            description: "Orbital cargo handling supports larger vessel loads up to 24 t and reduces departure fuel costs by 20%."
+          }
+        },
+        inventory: { food: 2438, water: 4262, metals: 1148, machinery: 444 },
         companyInventory: { food: 0, water: 0, metals: 0, machinery: 0 },
-        targetStock: { food: 1800, water: 3000, metals: 900, machinery: 350 },
+        targetStock: { food: 1870, water: 3100, metals: 970, machinery: 390 },
         productionPerDay: { food: 180, water: 320, metals: 12, machinery: 4 },
-        consumptionPerDay: { food: 145, water: 275, metals: 7, machinery: 2.5 },
-        population: 8_200_000_000
-      },
-      {
-        id: "earth-orbit",
-        name: "Earth Orbit",
-        subtitle: "Low Earth orbit transfer infrastructure",
-        kind: "orbit",
-        inventory: { food: 38, water: 62, metals: 48, machinery: 24 },
-        companyInventory: { food: 0, water: 0, metals: 0, machinery: 0 },
-        targetStock: { food: 70, water: 100, metals: 70, machinery: 40 },
-        productionPerDay: {},
-        consumptionPerDay: { food: 0.18, water: 0.22, metals: 0.015, machinery: 0.008 },
-        population: 180
+        consumptionPerDay: { food: 145.18, water: 275.22, metals: 7.015, machinery: 2.508 },
+        population: 8_200_000_180
       },
       {
         id: "luna-surface",
         name: "Luna",
         subtitle: "Research and early extraction outpost",
         kind: "moon",
+        logistics: { cargoHandlingLimitT: 8, departureFuelMultiplier: 1 },
         inventory: { food: 24, water: 36, metals: 22, machinery: 8 },
         companyInventory: { food: 0, water: 0, metals: 0, machinery: 0 },
         targetStock: { food: 55, water: 80, metals: 45, machinery: 22 },

@@ -16,6 +16,15 @@ export function getLocation(state: GameState, locationId: string): Location {
   return location;
 }
 
+export function getCargoLoadLimit(location: Location, design: ShipDesign): number {
+  const facilityLimit = location.logistics?.cargoHandlingLimitT ?? 8;
+  return round3(Math.min(design.capacityT, facilityLimit));
+}
+
+export function getDepartureFuelCost(location: Location, design: ShipDesign): number {
+  return round3(design.fuelCostPerTrip * (location.logistics?.departureFuelMultiplier ?? 1));
+}
+
 export function getMarketPrice(location: Location, commodityId: CommodityId): number {
   const commodity = COMMODITIES.find((item) => item.id === commodityId)!;
   const stock = location.inventory[commodityId];
@@ -117,7 +126,10 @@ export function loadCargo(
   if (!Number.isFinite(quantity) || quantity <= 0) throw new Error("Enter a quantity greater than zero.");
   if (Math.abs(quantity / design.slotSizeT - Math.round(quantity / design.slotSizeT)) > 0.0001) throw new Error(`Cargo must be loaded in increments of ${design.slotSizeT} t.`);
   const currentCargo = Object.values(ship.cargo).reduce((sum, value) => sum + (value ?? 0), 0);
-  if (currentCargo + quantity > design.capacityT + 0.0001) throw new Error("That load would exceed the vessel's usable cargo capacity.");
+  const loadLimit = getCargoLoadLimit(location, design);
+  if (currentCargo + quantity > loadLimit + 0.0001) {
+    throw new Error(`${location.name}'s facilities can handle up to ${loadLimit} t on this vessel per departure.`);
+  }
   if (location.companyInventory[commodityId] + 0.0001 < quantity) throw new Error("Your company does not own enough of this commodity at this location. Purchase it from the market first.");
   location.companyInventory[commodityId] = round3(location.companyInventory[commodityId] - quantity);
   ship.cargo[commodityId] = round3((ship.cargo[commodityId] ?? 0) + quantity);
@@ -132,9 +144,13 @@ function launchShipInPlace(state: GameState, ship: Ship, destinationId: string):
   const destination = state.locations.find((item) => item.id === destinationId);
   if (!destination) throw new Error("Destination not found.");
   const design = getDesign(ship.designId);
+  const origin = getLocation(state, ship.locationId);
   const cargoT = Object.values(ship.cargo).reduce((sum, value) => sum + (value ?? 0), 0);
-  if (state.credits < design.fuelCostPerTrip) throw new Error("Insufficient credits for the vessel's fuel and departure costs.");
-  state.credits = round3(state.credits - design.fuelCostPerTrip);
+  const loadLimit = getCargoLoadLimit(origin, design);
+  if (cargoT > loadLimit + 0.0001) throw new Error(`${origin.name}'s facilities cannot dispatch more than ${loadLimit} t aboard this vessel.`);
+  const fuelCost = getDepartureFuelCost(origin, design);
+  if (state.credits < fuelCost) throw new Error(`Insufficient credits for the ${origin.name} departure fuel and operating charge (${Math.round(fuelCost).toLocaleString()} cr.).`);
+  state.credits = round3(state.credits - fuelCost);
   ship.status = "in_transit";
   ship.destinationId = destinationId;
   ship.journeyRemainingHours = design.travelHours;
@@ -182,10 +198,12 @@ function dispatchAutomatedOutbound(state: GameState, ship: Ship): void {
     purchaseCost += getMarketPrice(origin, item.id) * item.quantity;
   }
 
-  if (totalTonnes > design.capacityT + 0.0001) {
-    throw new Error("The route manifest exceeds this vessel's cargo capacity.");
+  const loadLimit = getCargoLoadLimit(origin, design);
+  if (totalTonnes > loadLimit + 0.0001) {
+    throw new Error(`${origin.name}'s facilities can load up to ${loadLimit} t on this vessel per departure.`);
   }
-  const requiredCredits = purchaseCost + design.fuelCostPerTrip;
+  const fuelCost = getDepartureFuelCost(origin, design);
+  const requiredCredits = purchaseCost + fuelCost;
   if (state.credits + 0.0001 < requiredCredits) {
     throw new Error(`The route needs ${Math.round(requiredCredits).toLocaleString()} cr. for cargo and departure costs.`);
   }
@@ -225,7 +243,11 @@ export function startAutomatedRoute(
     }
   }
   if (total <= 0) throw new Error("Add at least one commodity to the route manifest.");
-  if (total > design.capacityT + 0.0001) throw new Error("The route manifest exceeds this vessel's cargo capacity.");
+  const origin = getLocation(next, ship.locationId);
+  const loadLimit = getCargoLoadLimit(origin, design);
+  if (total > loadLimit + 0.0001) {
+    throw new Error(`${origin.name}'s facilities can load up to ${loadLimit} t on this vessel per departure.`);
+  }
   for (const quantity of Object.values(normalized)) {
     if (Math.abs((quantity ?? 0) / design.slotSizeT - Math.round((quantity ?? 0) / design.slotSizeT)) > 0.0001) {
       throw new Error(`Route quantities must use ${design.slotSizeT} t cargo-slot increments.`);

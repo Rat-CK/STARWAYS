@@ -10,11 +10,18 @@ export interface CommodityDefinition {
   description: string;
 }
 
+export interface MarketLogistics {
+  cargoHandlingLimitT: number;
+  departureFuelMultiplier: number;
+  perk?: { name: string; description: string };
+}
+
 export interface Location {
   id: string;
   name: string;
   subtitle: string;
   kind: "planet" | "orbit" | "moon";
+  logistics?: MarketLogistics;
   inventory: Record<CommodityId, number>;
   companyInventory: Record<CommodityId, number>;
   targetStock: Record<CommodityId, number>;
