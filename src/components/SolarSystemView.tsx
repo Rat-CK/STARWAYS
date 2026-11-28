@@ -23,20 +23,146 @@ type Props = {
 
 type SurfaceKind = "earth" | "moon" | "mars";
 
-const LOCATION_POINTS: Record<string, THREE.Vector3> = {
-  "earth-surface": new THREE.Vector3(-3.1, 0, 0),
-  "earth-orbit": new THREE.Vector3(-1.45, 1.75, 0.2),
-  "luna-surface": new THREE.Vector3(3.55, 2.5, 0.55)
+type OrbitalElements = {
+  semiMajorAxisAU: number;
+  eccentricity: number;
+  inclinationDeg: number;
+  ascendingNodeDeg: number;
+  perihelionLongitudeDeg: number;
+  meanAnomalyJ2000Deg: number;
+  orbitalPeriodDays: number;
+  rotationPeriodDays: number;
+  axialTiltDeg: number;
 };
 
-const PLANET_POINTS = {
-  sun: new THREE.Vector3(-18, 0, -0.5),
-  mercury: new THREE.Vector3(-12.6, -0.1, 0),
-  venus: new THREE.Vector3(-8.9, 0.1, 0),
-  earth: LOCATION_POINTS["earth-surface"],
-  luna: LOCATION_POINTS["luna-surface"],
-  mars: new THREE.Vector3(10.5, -0.1, -0.1)
+const AU_DISPLAY_SCALE = 10.8;
+const GAME_EPOCH_DAYS_FROM_J2000 = 29219.5; // 1 Jan 2080 00:00 UTC relative to J2000 noon.
+const MOON_VISUAL_SCALE = 525; // Exaggerated only for readability; the lunar orbital period remains physical.
+
+const PLANET_ELEMENTS: Record<"mercury" | "venus" | "earth" | "mars", OrbitalElements> = {
+  mercury: {
+    semiMajorAxisAU: 0.387098, eccentricity: 0.20563, inclinationDeg: 7.00487,
+    ascendingNodeDeg: 48.33167, perihelionLongitudeDeg: 77.45645,
+    meanAnomalyJ2000Deg: 174.79439, orbitalPeriodDays: 87.9691,
+    rotationPeriodDays: 58.6462, axialTiltDeg: 0.034
+  },
+  venus: {
+    semiMajorAxisAU: 0.723332, eccentricity: 0.006772, inclinationDeg: 3.39471,
+    ascendingNodeDeg: 76.68069, perihelionLongitudeDeg: 131.53298,
+    meanAnomalyJ2000Deg: 50.44675, orbitalPeriodDays: 224.701,
+    rotationPeriodDays: -243.018, axialTiltDeg: 177.36
+  },
+  earth: {
+    semiMajorAxisAU: 1.000000, eccentricity: 0.0167086, inclinationDeg: 0,
+    ascendingNodeDeg: 0, perihelionLongitudeDeg: 102.94719,
+    meanAnomalyJ2000Deg: -2.48284, orbitalPeriodDays: 365.25636,
+    rotationPeriodDays: 0.99726968, axialTiltDeg: 23.44
+  },
+  mars: {
+    semiMajorAxisAU: 1.523679, eccentricity: 0.0934, inclinationDeg: 1.85061,
+    ascendingNodeDeg: 49.55954, perihelionLongitudeDeg: 336.05637,
+    meanAnomalyJ2000Deg: 19.39020, orbitalPeriodDays: 686.98,
+    rotationPeriodDays: 1.02595676, axialTiltDeg: 25.19
+  }
 };
+
+const MOON_ELEMENTS: OrbitalElements = {
+  semiMajorAxisAU: 0.002569, eccentricity: 0.0549, inclinationDeg: 5.145,
+  ascendingNodeDeg: 125.08, perihelionLongitudeDeg: 443.23,
+  meanAnomalyJ2000Deg: 134.963, orbitalPeriodDays: 27.321661,
+  rotationPeriodDays: 27.321661, axialTiltDeg: 6.68
+};
+
+type SystemPositions = {
+  mercury: THREE.Vector3;
+  venus: THREE.Vector3;
+  earth: THREE.Vector3;
+  moon: THREE.Vector3;
+  mars: THREE.Vector3;
+};
+
+function radians(degrees: number): number {
+  return degrees * Math.PI / 180;
+}
+
+function daysSinceJ2000(simHours: number): number {
+  return GAME_EPOCH_DAYS_FROM_J2000 + simHours / 24;
+}
+
+function solveKepler(meanAnomaly: number, eccentricity: number): number {
+  let eccentricAnomaly = meanAnomaly;
+  for (let iteration = 0; iteration < 8; iteration += 1) {
+    const difference = (eccentricAnomaly - eccentricity * Math.sin(eccentricAnomaly) - meanAnomaly)
+      / (1 - eccentricity * Math.cos(eccentricAnomaly));
+    eccentricAnomaly -= difference;
+    if (Math.abs(difference) < 1e-10) break;
+  }
+  return eccentricAnomaly;
+}
+
+function orbitalPoint(elements: OrbitalElements, meanAnomaly: number, displayScale: number): THREE.Vector3 {
+  const eccentricAnomaly = solveKepler(meanAnomaly, elements.eccentricity);
+  const xOrbit = elements.semiMajorAxisAU * (Math.cos(eccentricAnomaly) - elements.eccentricity);
+  const yOrbit = elements.semiMajorAxisAU * Math.sqrt(1 - elements.eccentricity * elements.eccentricity) * Math.sin(eccentricAnomaly);
+  const trueAnomaly = Math.atan2(yOrbit, xOrbit);
+  const radius = Math.hypot(xOrbit, yOrbit);
+  const inclination = radians(elements.inclinationDeg);
+  const node = radians(elements.ascendingNodeDeg);
+  const argumentOfPerihelion = radians(elements.perihelionLongitudeDeg - elements.ascendingNodeDeg);
+  const argument = trueAnomaly + argumentOfPerihelion;
+
+  const x = radius * (Math.cos(node) * Math.cos(argument) - Math.sin(node) * Math.sin(argument) * Math.cos(inclination));
+  const y = radius * (Math.sin(node) * Math.cos(argument) + Math.cos(node) * Math.sin(argument) * Math.cos(inclination));
+  const z = radius * Math.sin(argument) * Math.sin(inclination);
+  return new THREE.Vector3(x, y, z).multiplyScalar(displayScale);
+}
+
+function positionAtTime(elements: OrbitalElements, simHours: number, displayScale: number): THREE.Vector3 {
+  const days = daysSinceJ2000(simHours);
+  const meanAnomaly = radians(elements.meanAnomalyJ2000Deg) + Math.PI * 2 * days / elements.orbitalPeriodDays;
+  return orbitalPoint(elements, meanAnomaly, displayScale);
+}
+
+function getSystemPositions(simHours: number): SystemPositions {
+  const earth = positionAtTime(PLANET_ELEMENTS.earth, simHours, AU_DISPLAY_SCALE);
+  const lunarOffset = positionAtTime(MOON_ELEMENTS, simHours, MOON_VISUAL_SCALE);
+  return {
+    mercury: positionAtTime(PLANET_ELEMENTS.mercury, simHours, AU_DISPLAY_SCALE),
+    venus: positionAtTime(PLANET_ELEMENTS.venus, simHours, AU_DISPLAY_SCALE),
+    earth,
+    moon: earth.clone().add(lunarOffset),
+    mars: positionAtTime(PLANET_ELEMENTS.mars, simHours, AU_DISPLAY_SCALE)
+  };
+}
+
+function locationPoint(locationId: string, positions: SystemPositions): THREE.Vector3 {
+  if (locationId === "luna-surface") return positions.moon.clone();
+  if (locationId === "earth-orbit") return positions.earth.clone().add(new THREE.Vector3(0.95, 0.62, 0.24));
+  return positions.earth.clone();
+}
+
+function makeOrbitPath(elements: OrbitalElements, displayScale: number, opacity: number, segments = 240): THREE.Line {
+  const points: THREE.Vector3[] = [];
+  for (let index = 0; index <= segments; index += 1) {
+    points.push(orbitalPoint(elements, index / segments * Math.PI * 2, displayScale));
+  }
+  const geometry = new THREE.BufferGeometry().setFromPoints(points);
+  const line = new THREE.Line(
+    geometry,
+    new THREE.LineBasicMaterial({ color: 0x7994b2, transparent: true, opacity })
+  );
+  return line;
+}
+
+function makeFlightCurve(start: THREE.Vector3, end: THREE.Vector3): THREE.QuadraticBezierCurve3 {
+  const distance = start.distanceTo(end);
+  const control = new THREE.Vector3(
+    (start.x + end.x) / 2,
+    (start.y + end.y) / 2 + Math.max(1.3, distance * 0.28),
+    (start.z + end.z) / 2 + Math.max(1.2, distance * 0.12)
+  );
+  return new THREE.QuadraticBezierCurve3(start.clone(), control, end.clone());
+}
 
 function makeSurfaceTexture(kind: SurfaceKind): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
@@ -218,49 +344,95 @@ function makeNebulaBackground(): THREE.CanvasTexture {
   return texture;
 }
 
-function addPlanet(scene: THREE.Scene, name: string, pos: THREE.Vector3, radius: number, kind: SurfaceKind): THREE.Mesh {
-  const material = new THREE.MeshStandardMaterial({ map: makeSurfaceTexture(kind), roughness: kind === "earth" ? .86 : 1, metalness: .015, ...(kind==="earth"?{emissiveMap:makeCityLightsTexture(),emissive:new THREE.Color(0xffc77b),emissiveIntensity:.42}:{}) });
+function addPlanet(scene: THREE.Scene, name: string, pos: THREE.Vector3, radius: number, kind: SurfaceKind, axialTiltDeg: number): THREE.Group {
+  const root = new THREE.Group();
+  root.name = name;
+  root.position.copy(pos);
+  const axialAxis = new THREE.Group();
+  axialAxis.rotation.x = Math.PI / 2 - radians(axialTiltDeg);
+  const spinGroup = new THREE.Group();
+  axialAxis.add(spinGroup);
+  root.add(axialAxis);
+  root.userData.spinGroup = spinGroup;
+
+  const material = new THREE.MeshStandardMaterial({
+    map: makeSurfaceTexture(kind),
+    roughness: kind === "earth" ? .86 : 1,
+    metalness: .015,
+    ...(kind === "earth" ? {
+      emissiveMap: makeCityLightsTexture(),
+      emissive: new THREE.Color(0xffc77b),
+      emissiveIntensity: .42
+    } : {})
+  });
   const sphere = new THREE.Mesh(new THREE.SphereGeometry(radius, 64, 48), material);
-  sphere.name = name; sphere.position.copy(pos); sphere.rotation.z = kind === "earth" ? -.32 : .12;
-  sphere.castShadow = true; sphere.receiveShadow = true; scene.add(sphere);
+  sphere.name = name + " surface";
+  sphere.rotation.z = kind === "earth" ? -.32 : .12;
+  sphere.castShadow = true;
+  sphere.receiveShadow = true;
+  spinGroup.add(sphere);
+
   if (kind === "earth") {
-    const atmosphere = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.12, 48, 32), new THREE.MeshBasicMaterial({ color: 0x5fbaff, transparent: true, opacity: .12, side: THREE.BackSide }));
-    atmosphere.position.copy(pos); scene.add(atmosphere);
-    const clouds = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.018, 48, 32), new THREE.MeshBasicMaterial({ color: 0xd7ecf5, transparent: true, opacity: .075, wireframe: true }));
-    clouds.position.copy(pos); scene.add(clouds);
+    const atmosphere = new THREE.Mesh(
+      new THREE.SphereGeometry(radius * 1.12, 48, 32),
+      new THREE.MeshBasicMaterial({ color: 0x5fbaff, transparent: true, opacity: .12, side: THREE.BackSide })
+    );
+    const clouds = new THREE.Mesh(
+      new THREE.SphereGeometry(radius * 1.018, 48, 32),
+      new THREE.MeshBasicMaterial({ color: 0xd7ecf5, transparent: true, opacity: .075, wireframe: true })
+    );
+    spinGroup.add(atmosphere, clouds);
   }
-  return sphere;
+  scene.add(root);
+  return root;
 }
 
-function addOrbit(scene: THREE.Scene, center: THREE.Vector3, rx: number, ry: number, opacity: number, segments = 160): THREE.Line {
-  const points: THREE.Vector3[] = [];
-  for (let i = 0; i <= segments; i++) {
-    const a = i / segments * Math.PI * 2;
-    points.push(new THREE.Vector3(center.x + Math.cos(a) * rx, center.y + Math.sin(a) * ry, center.z - .8));
-  }
-  const geometry = new THREE.BufferGeometry().setFromPoints(points);
-  const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0x7994b2, transparent: true, opacity }));
-  scene.add(line);
-  return line;
+function addSimplePlanet(scene: THREE.Scene, name: string, pos: THREE.Vector3, radius: number, color: number, axialTiltDeg: number): THREE.Group {
+  const root = new THREE.Group();
+  root.name = name;
+  root.position.copy(pos);
+  const axialAxis = new THREE.Group();
+  axialAxis.rotation.x = Math.PI / 2 - radians(axialTiltDeg);
+  const spinGroup = new THREE.Group();
+  axialAxis.add(spinGroup);
+  root.add(axialAxis);
+  root.userData.spinGroup = spinGroup;
+  const sphere = new THREE.Mesh(
+    new THREE.SphereGeometry(radius, 48, 36),
+    new THREE.MeshStandardMaterial({ color, roughness: .92 })
+  );
+  sphere.name = name + " surface";
+  sphere.castShadow = true;
+  sphere.receiveShadow = true;
+  spinGroup.add(sphere);
+  scene.add(root);
+  return root;
 }
 
-function addStation(scene: THREE.Scene): THREE.Group {
+function addStation(scene: THREE.Scene, pos: THREE.Vector3): THREE.Group {
   const station = new THREE.Group();
   const metal = new THREE.MeshStandardMaterial({ color: 0xc0cbd4, metalness: .72, roughness: .42 });
   const solar = new THREE.MeshStandardMaterial({ color: 0x1f5b88, metalness: .38, roughness: .48, emissive: 0x071c30 });
   const core = new THREE.Mesh(new THREE.CylinderGeometry(.12, .12, .7, 12), metal);
-  core.rotation.z = Math.PI / 2; station.add(core);
+  core.rotation.z = Math.PI / 2;
+  station.add(core);
   station.add(new THREE.Mesh(new THREE.SphereGeometry(.16, 16, 12), metal));
   for (const side of [-1, 1]) {
     const strut = new THREE.Mesh(new THREE.BoxGeometry(.08, .08, .72), metal);
-    strut.position.z = side * .38; station.add(strut);
+    strut.position.z = side * .38;
+    station.add(strut);
     const panel = new THREE.Mesh(new THREE.BoxGeometry(.82, .035, .66), solar);
-    panel.position.z = side * .88; station.add(panel);
+    panel.position.z = side * .88;
+    station.add(panel);
   }
-  station.scale.setScalar(.68); station.position.copy(LOCATION_POINTS["earth-orbit"]); scene.add(station);
+  station.scale.setScalar(.68);
+  station.position.copy(pos);
+  scene.add(station);
   const label = makeLabel("Earth Orbit", "#a9d7f7");
-  setWorldLabel(label,station.position,new THREE.Vector3(0,1.35,.2));label.userData.locationId="earth-orbit";
+  setWorldLabel(label, pos, new THREE.Vector3(0, 1.35, .2));
+  label.userData.locationId = "earth-orbit";
   scene.add(label);
+  station.userData.label = label;
   return station;
 }
 
@@ -304,14 +476,6 @@ function makeShip(shipId: string, designId: string): THREE.Group {
   return group;
 }
 
-function flightCurve(from: string, to: string): THREE.QuadraticBezierCurve3 {
-  const start = (LOCATION_POINTS[from] ?? LOCATION_POINTS["earth-surface"]).clone();
-  const end = (LOCATION_POINTS[to] ?? LOCATION_POINTS["luna-surface"]).clone();
-  const distance = start.distanceTo(end);
-  const control = new THREE.Vector3((start.x + end.x) / 2, Math.max(start.y, end.y) + Math.max(2.1, distance * .42), (start.z + end.z) / 2 - 1.2);
-  return new THREE.QuadraticBezierCurve3(start, control, end);
-}
-
 function addStars(scene: THREE.Scene): void {
   const positions = new Float32Array(2600 * 3);
   for (let i = 0; i < 2600; i++) {
@@ -352,9 +516,9 @@ export default function SolarSystemView(props: Props) {
     const scene = new THREE.Scene();
     scene.background = makeNebulaBackground();
     const camera = new THREE.OrthographicCamera(-21, 21, 10.5, -10.5, .1, 160);
-    camera.up.set(0,1,0);
-    camera.position.set(-3.2, 0, 46);
-    camera.lookAt(-3.2, 0, 0);
+    camera.up.set(0, 1, 0);
+    camera.position.set(0, 32, 32);
+    camera.lookAt(0, 0, 0);
     const controls=new OrbitControls(camera,canvas);
     controls.enableDamping=true;
     controls.dampingFactor=.075;
@@ -369,60 +533,96 @@ export default function SolarSystemView(props: Props) {
     controls.maxZoom=6.5;
     controls.minPolarAngle=.12;
     controls.maxPolarAngle=Math.PI-.12;
-    controls.target.set(-3.2,0,0);
+    controls.target.set(0,0,0);
     controls.update();
+    const initialPositions = getSystemPositions(0);
     scene.add(new THREE.AmbientLight(0x9cb4ce, 1.15));
     const sunlight = new THREE.PointLight(0xffdda8, 1750, 90, 1.4);
-    sunlight.position.copy(PLANET_POINTS.sun); scene.add(sunlight);
-    const fill = new THREE.DirectionalLight(0x92bff1, .72);
-    fill.position.set(3, 12, 24); scene.add(fill);
+    sunlight.position.set(0, 0, 0);
+    scene.add(sunlight);
+    const fill = new THREE.DirectionalLight(0x92bff1, .55);
+    fill.position.set(3, 12, 24);
+    scene.add(fill);
     addStars(scene);
 
-    const sun = new THREE.Mesh(new THREE.SphereGeometry(1.45, 48, 40), new THREE.MeshBasicMaterial({ color: 0xffc66f }));
-    sun.position.copy(PLANET_POINTS.sun); scene.add(sun);
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(2.45, 32, 24), new THREE.MeshBasicMaterial({ color: 0xffb34d, transparent: true, opacity: .075, side: THREE.BackSide, depthWrite: false }));
-    glow.position.copy(PLANET_POINTS.sun); scene.add(glow);
+    const sun = new THREE.Mesh(
+      new THREE.SphereGeometry(1.45, 48, 40),
+      new THREE.MeshBasicMaterial({ color: 0xffc66f })
+    );
+    scene.add(sun);
+    const sunGlow = new THREE.Mesh(
+      new THREE.SphereGeometry(2.45, 32, 24),
+      new THREE.MeshBasicMaterial({ color: 0xffb34d, transparent: true, opacity: .075, side: THREE.BackSide, depthWrite: false })
+    );
+    scene.add(sunGlow);
 
-    addOrbit(scene, PLANET_POINTS.sun, 5.2, 1.75, .2);
-    addOrbit(scene, PLANET_POINTS.sun, 8.9, 2.9, .19);
-    addOrbit(scene, PLANET_POINTS.sun, 15.1, 4.8, .22);
-    addOrbit(scene, PLANET_POINTS.sun, 28.5, 8.7, .18);
-    addOrbit(scene, PLANET_POINTS.earth, 1.9, 1, .3, 100);
-    addOrbit(scene, PLANET_POINTS.earth, 6.7, 2.55, .33, 120);
+    // Elliptical paths use the same Kepler elements as the moving planet positions.
+    scene.add(makeOrbitPath(PLANET_ELEMENTS.mercury, AU_DISPLAY_SCALE, .22));
+    scene.add(makeOrbitPath(PLANET_ELEMENTS.venus, AU_DISPLAY_SCALE, .2));
+    scene.add(makeOrbitPath(PLANET_ELEMENTS.earth, AU_DISPLAY_SCALE, .27));
+    scene.add(makeOrbitPath(PLANET_ELEMENTS.mars, AU_DISPLAY_SCALE, .2));
+    const moonOrbitGroup = new THREE.Group();
+    moonOrbitGroup.position.copy(initialPositions.earth);
+    moonOrbitGroup.add(makeOrbitPath(MOON_ELEMENTS, MOON_VISUAL_SCALE, .42, 180));
+    scene.add(moonOrbitGroup);
 
-    const mercury = new THREE.Mesh(new THREE.SphereGeometry(.27, 32, 24), new THREE.MeshStandardMaterial({ color: 0x9a9a91, roughness: 1 }));
-    mercury.position.copy(PLANET_POINTS.mercury); scene.add(mercury);
-    const venus = new THREE.Mesh(new THREE.SphereGeometry(.48, 40, 32), new THREE.MeshStandardMaterial({ color: 0xc7a06d, roughness: 1 }));
-    venus.position.copy(PLANET_POINTS.venus); scene.add(venus);
-    const venusClouds = new THREE.Mesh(new THREE.SphereGeometry(.51, 32, 24), new THREE.MeshBasicMaterial({ color: 0xe5c99d, transparent: true, opacity: .12, wireframe: true }));
-    venusClouds.position.copy(PLANET_POINTS.venus); scene.add(venusClouds);
+    const mercury = addSimplePlanet(scene, "Mercury", initialPositions.mercury, .27, 0x9a9a91, PLANET_ELEMENTS.mercury.axialTiltDeg);
+    const venus = addSimplePlanet(scene, "Venus", initialPositions.venus, .48, 0xc7a06d, PLANET_ELEMENTS.venus.axialTiltDeg);
+    const venusClouds = new THREE.Mesh(
+      new THREE.SphereGeometry(.51, 32, 24),
+      new THREE.MeshBasicMaterial({ color: 0xe5c99d, transparent: true, opacity: .12, wireframe: true })
+    );
+    (venus.userData.spinGroup as THREE.Group).add(venusClouds);
 
-    const earth = addPlanet(scene, "Earth", PLANET_POINTS.earth, .98, "earth");
-    const moon = addPlanet(scene, "Luna", PLANET_POINTS.luna, .43, "moon");
-    const mars = addPlanet(scene, "Mars", PLANET_POINTS.mars, .66, "mars");
+    const earth = addPlanet(scene, "Earth", initialPositions.earth, .98, "earth", PLANET_ELEMENTS.earth.axialTiltDeg);
+    const moon = addPlanet(scene, "Luna", initialPositions.moon, .39, "moon", MOON_ELEMENTS.axialTiltDeg);
+    const mars = addPlanet(scene, "Mars", initialPositions.mars, .66, "mars", PLANET_ELEMENTS.mars.axialTiltDeg);
 
     const earthLabel = makeLabel("Earth", "#b9e1ff");
-    setWorldLabel(earthLabel,PLANET_POINTS.earth,new THREE.Vector3(0,-1.75,.3));earthLabel.userData.locationId="earth-surface";scene.add(earthLabel);
+    setWorldLabel(earthLabel, initialPositions.earth, new THREE.Vector3(0, -1.75, .3));
+    earthLabel.userData.locationId = "earth-surface";
+    scene.add(earthLabel);
     const lunaLabel = makeLabel("Luna", "#d1dae5");
-    lunaLabel.scale.set(2.4,.58,1);setWorldLabel(lunaLabel,PLANET_POINTS.luna,new THREE.Vector3(0,-1.1,.4));lunaLabel.userData.locationId="luna-surface";scene.add(lunaLabel);
+    lunaLabel.scale.set(2.4, .58, 1);
+    setWorldLabel(lunaLabel, initialPositions.moon, new THREE.Vector3(0, -1.1, .4));
+    lunaLabel.userData.locationId = "luna-surface";
+    scene.add(lunaLabel);
     const sunLabel = makeLabel("Sol", "#f2d2a0");
-    sunLabel.scale.set(1.8,.46,1);setWorldLabel(sunLabel,PLANET_POINTS.sun,new THREE.Vector3(0,-2.05,0));scene.add(sunLabel);
+    sunLabel.scale.set(1.8, .46, 1);
+    setWorldLabel(sunLabel, new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -2.05, 0));
+    scene.add(sunLabel);
     const marsLabel = makeLabel("Mars · Survey", "#e7ad9b");
-    marsLabel.scale.set(3.2,.58,1);setWorldLabel(marsLabel,PLANET_POINTS.mars,new THREE.Vector3(0,-1.25,0));scene.add(marsLabel);
-    earth.userData.locationId="earth-surface";
-    moon.userData.locationId="luna-surface";
-    const station = addStation(scene);
-    station.userData.locationId="earth-orbit";
-    station.traverse((child)=>{child.userData.locationId="earth-orbit";});
-    const selectableLocations:THREE.Object3D[]=[earth,moon,station];
-    const selectionRing=(position:THREE.Vector3,radius:number)=>{
-      const ring=new THREE.Mesh(new THREE.TorusGeometry(radius,.035,8,96),new THREE.MeshBasicMaterial({color:0x55d9ff,transparent:true,opacity:.82,depthWrite:false}));
-      ring.position.copy(position);ring.visible=false;scene.add(ring);return ring;
+    marsLabel.scale.set(3.2, .58, 1);
+    setWorldLabel(marsLabel, initialPositions.mars, new THREE.Vector3(0, -1.25, 0));
+    scene.add(marsLabel);
+    const mercuryLabel = makeLabel("Mercury", "#c9cbd0");
+    mercuryLabel.scale.set(2.45, .52, 1);
+    setWorldLabel(mercuryLabel, initialPositions.mercury, new THREE.Vector3(0, -.72, .1));
+    scene.add(mercuryLabel);
+    const venusLabel = makeLabel("Venus", "#e3c69c");
+    venusLabel.scale.set(2.1, .48, 1);
+    setWorldLabel(venusLabel, initialPositions.venus, new THREE.Vector3(0, -.92, .1));
+    scene.add(venusLabel);
+
+    const stationPosition = locationPoint("earth-orbit", initialPositions);
+    const station = addStation(scene, stationPosition);
+    station.userData.locationId = "earth-orbit";
+    const stationLabel = station.userData.label as THREE.Sprite;
+    const selectableLocations: THREE.Object3D[] = [earth, moon, station];
+    const selectionRing = (position: THREE.Vector3, radius: number) => {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(radius, .035, 8, 96),
+        new THREE.MeshBasicMaterial({ color: 0x55d9ff, transparent: true, opacity: .82, depthWrite: false })
+      );
+      ring.position.copy(position);
+      ring.visible = false;
+      scene.add(ring);
+      return ring;
     };
-    const selectionRings:Record<string,THREE.Mesh>={
-      "earth-surface":selectionRing(PLANET_POINTS.earth,1.2),
-      "luna-surface":selectionRing(PLANET_POINTS.luna,.56),
-      "earth-orbit":selectionRing(LOCATION_POINTS["earth-orbit"],.78)
+    const selectionRings: Record<string, THREE.Mesh> = {
+      "earth-surface": selectionRing(initialPositions.earth, 1.2),
+      "luna-surface": selectionRing(initialPositions.moon, .56),
+      "earth-orbit": selectionRing(stationPosition, .78)
     };
     let previousFocusId="";
     const focusTarget=new THREE.Vector3();
@@ -434,12 +634,6 @@ export default function SolarSystemView(props: Props) {
     const pointer = new THREE.Vector2();
     let pointerDown: {x:number;y:number}|null=null;
     let dragged=false;
-    const getCurve = (from: string, to: string) => {
-      const key = from + ">" + to;
-      let curve = curves.get(key);
-      if (!curve) { curve = flightCurve(from, to); curves.set(key, curve); }
-      return curve;
-    };
     const removeRoute = (visual: { group: THREE.Group; routeLine?: THREE.Line; designId: string }) => {
       if (!visual.routeLine) return;
       scene.remove(visual.routeLine);
@@ -528,98 +722,142 @@ export default function SolarSystemView(props: Props) {
     const observer = new ResizeObserver(resize);
     observer.observe(canvas); resize();
 
-    const dockPosition = (locationId: string, index: number) => {
-      const anchor = LOCATION_POINTS[locationId] ?? LOCATION_POINTS["earth-surface"];
-      if (index === 0) return anchor.clone().add(new THREE.Vector3(.75, -.55, 1.1));
+    const dockPosition = (locationId: string, index: number, positions: SystemPositions) => {
+      const anchor = locationPoint(locationId, positions);
+      if (index === 0) return anchor.clone().add(new THREE.Vector3(.68, -.42, 1.08));
       const angle = index * 2.399;
-      const radius = .95 + Math.floor((index - 1) / 5) * .36;
-      return anchor.clone().add(new THREE.Vector3(Math.cos(angle) * radius, Math.sin(angle) * radius, 1.1 + (index % 3) * .12));
+      const radius = .78 + Math.floor((index - 1) / 5) * .34;
+      return anchor.clone().add(new THREE.Vector3(Math.cos(angle) * radius, Math.sin(angle) * radius, 1.08 + (index % 3) * .12));
     };
 
     renderer.setAnimationLoop(() => {
       try {
-      const current = propsRef.current;
-      const fraction = current.paused ? 0 : Math.min(current.speed, Math.max(0, (performance.now() - tickRef.current.at) / 1000 * current.speed));
-      const gameTime = current.simHours + fraction;
-      const docked = new Map<string, number>();
-      const active = new Set<string>();
-      const focusedId = current.hoveredShipId || current.selectedShipId;
-      if(current.selectedLocationId!==previousFocusId){
-        previousFocusId=current.selectedLocationId;
-        const focusPoint=LOCATION_POINTS[current.selectedLocationId];
-        if(focusPoint){focusTarget.copy(focusPoint);focusAnimating=true;}
-      }
-      if(focusAnimating){
-        const offset=focusTarget.clone().sub(controls.target);
-        if(offset.length()>.012){
-          offset.multiplyScalar(.055);
-          controls.target.add(offset);camera.position.add(offset);
-        }else{
-          controls.target.copy(focusTarget);
-          focusAnimating=false;
-        }
-      }
-      Object.entries(selectionRings).forEach(([id,ring])=>{ring.visible=id===current.selectedLocationId;ring.rotation.z+=.0015;});
-      scene.traverse((object)=>{
-        if(!object.userData.worldLabel)return;
-        const sprite=object as THREE.Sprite;
-        const factor=1/Math.max(.62,camera.zoom);
-        const baseScale=sprite.userData.baseScale as THREE.Vector3;
-        const anchor=sprite.userData.anchor as THREE.Vector3;
-        const offset=sprite.userData.offset as THREE.Vector3;
-        sprite.scale.copy(baseScale).multiplyScalar(factor);
-        sprite.position.copy(anchor).addScaledVector(offset,factor);
-        const locationId=sprite.userData.locationId as string|undefined;
-        if(camera.zoom>2.1 && current.selectedLocationId && locationId && locationId!==current.selectedLocationId){
-          sprite.visible=false;
-        }else{
-          sprite.visible=true;
-        }
-      });
+        const current = propsRef.current;
+        const fraction = current.paused ? 0 : Math.min(current.speed, Math.max(0, (performance.now() - tickRef.current.at) / 1000 * current.speed));
+        const gameTime = current.simHours + fraction;
+        const days = daysSinceJ2000(gameTime);
+        const positions = getSystemPositions(gameTime);
+        const docked = new Map<string, number>();
+        const active = new Set<string>();
+        const focusedId = current.hoveredShipId || current.selectedShipId;
 
-      for (const ship of current.ships) {
-        active.add(ship.id);
-        const visual = getVisual(ship.id, ship.designId);
-        const group = visual.group;
-        const baseScale = ship.designId === "heavy-chemical" ? .62 : .78;
-        const selectedScale = focusedId === ship.id ? 1.18 : 1;
-        const target = new THREE.Vector3(baseScale * selectedScale, baseScale * selectedScale, baseScale * selectedScale);
-        group.scale.lerp(target, .16);
+        mercury.position.copy(positions.mercury);
+        venus.position.copy(positions.venus);
+        earth.position.copy(positions.earth);
+        moon.position.copy(positions.moon);
+        mars.position.copy(positions.mars);
+        station.position.copy(locationPoint("earth-orbit", positions));
+        moonOrbitGroup.position.copy(positions.earth);
 
-        if (ship.status === "in_transit" && ship.destinationId) {
-          const curve = getCurve(ship.locationId, ship.destinationId);
-          const progress = THREE.MathUtils.clamp((ship.journeyTotalHours - ship.journeyRemainingHours + fraction) / Math.max(1, ship.journeyTotalHours), 0, 1);
-          const point = curve.getPointAt(progress);
-          const tangent = curve.getTangentAt(progress).normalize();
-          group.position.copy(point); group.position.z += 1.35;
-          group.rotation.z = Math.atan2(tangent.y, tangent.x);
-          if (!visual.routeLine) {
-            const geometry = new THREE.BufferGeometry().setFromPoints(curve.getPoints(72));
-            const material = new THREE.LineDashedMaterial({ color: 0x80c9ff, dashSize: .28, gapSize: .4, transparent: true, opacity: .35 });
-            visual.routeLine = new THREE.Line(geometry, material);
-            visual.routeLine.computeLineDistances(); scene.add(visual.routeLine);
+        // Axial rotations use signed sidereal periods. Venus is retrograde.
+        (mercury.userData.spinGroup as THREE.Group).rotation.y = Math.PI * 2 * days / PLANET_ELEMENTS.mercury.rotationPeriodDays;
+        (venus.userData.spinGroup as THREE.Group).rotation.y = Math.PI * 2 * days / PLANET_ELEMENTS.venus.rotationPeriodDays;
+        (earth.userData.spinGroup as THREE.Group).rotation.y = Math.PI * 2 * days / PLANET_ELEMENTS.earth.rotationPeriodDays;
+        (moon.userData.spinGroup as THREE.Group).rotation.y = Math.PI * 2 * days / MOON_ELEMENTS.rotationPeriodDays;
+        (mars.userData.spinGroup as THREE.Group).rotation.y = Math.PI * 2 * days / PLANET_ELEMENTS.mars.rotationPeriodDays;
+        sun.rotation.y = Math.PI * 2 * days / 25.38;
+
+        if (current.selectedLocationId !== previousFocusId) {
+          previousFocusId = current.selectedLocationId;
+          const focusPoint = current.selectedLocationId ? locationPoint(current.selectedLocationId, positions) : undefined;
+          if (focusPoint) {
+            focusTarget.copy(focusPoint);
+            focusAnimating = true;
           }
-          const engineGlow = group.children[group.children.length - 1];
-          if (engineGlow) engineGlow.scale.setScalar(.85 + Math.sin(gameTime * .9 + ship.id.length) * .13);
-        } else {
-          removeRoute(visual);
-          const index = docked.get(ship.locationId) ?? 0;
-          docked.set(ship.locationId, index + 1);
-          group.position.copy(dockPosition(ship.locationId, index));
-          group.rotation.z = Math.sin(gameTime * .025 + index) * .06;
         }
-      }
-      for (const [id, visual] of visuals) {
-        if (!active.has(id)) { scene.remove(visual.group); removeRoute(visual); visuals.delete(id); }
-      }
+        if (focusAnimating) {
+          const offset = focusTarget.clone().sub(controls.target);
+          if (offset.length() > .012) {
+            offset.multiplyScalar(.055);
+            controls.target.add(offset);
+            camera.position.add(offset);
+          } else {
+            controls.target.copy(focusTarget);
+            focusAnimating = false;
+          }
+        }
 
-      earth.rotation.y += current.paused ? 0 : .00012 * current.speed;
-      moon.rotation.y += current.paused ? 0 : .00006 * current.speed;
-      mars.rotation.y += current.paused ? 0 : .00008 * current.speed;
-      venus.rotation.y += current.paused ? 0 : .00004 * current.speed;
-      station.rotation.x += current.paused ? 0 : .00008 * current.speed;
-      controls.update();
-      renderer.render(scene, camera);
+        selectionRings["earth-surface"].position.copy(positions.earth);
+        selectionRings["luna-surface"].position.copy(positions.moon);
+        selectionRings["earth-orbit"].position.copy(locationPoint("earth-orbit", positions));
+        Object.entries(selectionRings).forEach(([id, ring]) => {
+          ring.visible = id === current.selectedLocationId;
+          ring.rotation.z += .0015;
+        });
+
+        (earthLabel.userData.anchor as THREE.Vector3).copy(positions.earth);
+        (lunaLabel.userData.anchor as THREE.Vector3).copy(positions.moon);
+        (marsLabel.userData.anchor as THREE.Vector3).copy(positions.mars);
+        (mercuryLabel.userData.anchor as THREE.Vector3).copy(positions.mercury);
+        (venusLabel.userData.anchor as THREE.Vector3).copy(positions.venus);
+        (stationLabel.userData.anchor as THREE.Vector3).copy(locationPoint("earth-orbit", positions));
+
+        scene.traverse((object) => {
+          if (!object.userData.worldLabel) return;
+          const sprite = object as THREE.Sprite;
+          const factor = 1 / Math.max(.62, camera.zoom);
+          const baseScale = sprite.userData.baseScale as THREE.Vector3;
+          const anchor = sprite.userData.anchor as THREE.Vector3;
+          const offset = sprite.userData.offset as THREE.Vector3;
+          sprite.scale.copy(baseScale).multiplyScalar(factor);
+          sprite.position.copy(anchor).addScaledVector(offset, factor);
+          const locationId = sprite.userData.locationId as string | undefined;
+          sprite.visible = !(camera.zoom > 2.1 && current.selectedLocationId && locationId && locationId !== current.selectedLocationId);
+        });
+
+        for (const ship of current.ships) {
+          active.add(ship.id);
+          const visual = getVisual(ship.id, ship.designId);
+          const group = visual.group;
+          const baseScale = ship.designId === "heavy-chemical" ? .62 : .78;
+          const selectedScale = focusedId === ship.id ? 1.18 : 1;
+          const target = new THREE.Vector3(baseScale * selectedScale, baseScale * selectedScale, baseScale * selectedScale);
+          group.scale.lerp(target, .16);
+
+          if (ship.status === "in_transit" && ship.destinationId) {
+            const elapsed = ship.journeyTotalHours - ship.journeyRemainingHours;
+            const departureTime = current.simHours - elapsed + fraction;
+            const arrivalTime = departureTime + ship.journeyTotalHours;
+            const start = locationPoint(ship.locationId, getSystemPositions(departureTime));
+            const end = locationPoint(ship.destinationId, getSystemPositions(arrivalTime));
+            const curve = makeFlightCurve(start, end);
+            const progress = THREE.MathUtils.clamp((elapsed + fraction) / Math.max(1, ship.journeyTotalHours), 0, 1);
+            const point = curve.getPointAt(progress);
+            const tangent = curve.getTangentAt(progress).normalize();
+            group.position.copy(point);
+            group.position.z += 1.15;
+            group.rotation.z = Math.atan2(tangent.y, tangent.x);
+
+            if (!visual.routeLine) {
+              const geometry = new THREE.BufferGeometry().setFromPoints(curve.getPoints(72));
+              const material = new THREE.LineDashedMaterial({ color: 0x80c9ff, dashSize: .28, gapSize: .4, transparent: true, opacity: .35 });
+              visual.routeLine = new THREE.Line(geometry, material);
+              scene.add(visual.routeLine);
+            } else {
+              visual.routeLine.geometry.setFromPoints(curve.getPoints(72));
+            }
+            visual.routeLine.computeLineDistances();
+            const engineGlow = group.children[group.children.length - 1];
+            if (engineGlow) engineGlow.scale.setScalar(.85 + Math.sin(gameTime * .9 + ship.id.length) * .13);
+          } else {
+            removeRoute(visual);
+            const index = docked.get(ship.locationId) ?? 0;
+            docked.set(ship.locationId, index + 1);
+            group.position.copy(dockPosition(ship.locationId, index, positions));
+            group.rotation.z = Math.sin(gameTime * .025 + index) * .06;
+          }
+        }
+
+        for (const [id, visual] of visuals) {
+          if (!active.has(id)) {
+            scene.remove(visual.group);
+            removeRoute(visual);
+            visuals.delete(id);
+          }
+        }
+
+        controls.update();
+        renderer.render(scene, camera);
       } catch (error) {
         setRenderError(error instanceof Error ? error.message : "An unknown error stopped the 3D renderer.");
         renderer.setAnimationLoop(null);
@@ -686,7 +924,7 @@ export default function SolarSystemView(props: Props) {
           </div>
         )}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
-        <div className="space-scene-corner space-scene-corner-right">DRAG TO PAN · RIGHT-DRAG TO ROTATE · SCROLL TO ZOOM</div>
+        <div className="space-scene-corner space-scene-corner-right">ECLIPTIC VIEW · DRAG TO PAN · RIGHT-DRAG TO ROTATE · SCROLL TO ZOOM</div>
         <div className="space-scene-legend">
           <span><i className="scene-dot sun" /> Central star</span>
           <span><i className="scene-dot inhabited" /> Active location</span>
