@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { ArrowUpRight, Info, Rocket } from "lucide-react";
+import { ArrowUpRight, Rocket } from "lucide-react";
 import { COMMODITIES } from "../sim/seed";
 import { formatDuration, formatGameDate, getDesign } from "../sim/engine";
 import type { GameState } from "../sim/types";
@@ -436,6 +436,12 @@ export default function SolarSystemView(props: Props) {
       propsRef.current.onHoverShip(target.shipId);
     };
     const handleLeave=()=>{canvas.style.cursor="grab";propsRef.current.onHoverShip("");};
+    const handleContextLost=(event:Event)=>{
+      event.preventDefault();
+      setRenderError("The browser lost the WebGL graphics context. Close other graphics-heavy tabs and reload STARWAYS.");
+      renderer.setAnimationLoop(null);
+    };
+    canvas.addEventListener("webglcontextlost",handleContextLost,false);
     const handleClick=(event:MouseEvent)=>{
       const target=raycast(event as unknown as PointerEvent);
       if(target.shipId){propsRef.current.onSelectShip(target.shipId);}
@@ -548,6 +554,7 @@ export default function SolarSystemView(props: Props) {
       observer.disconnect();
       canvas.removeEventListener("pointermove", handleMove);
       canvas.removeEventListener("pointerleave", handleLeave);
+      canvas.removeEventListener("webglcontextlost",handleContextLost);
       canvas.removeEventListener("click", handleClick);
       scene.traverse((object) => {
         const mesh = object as THREE.Mesh;

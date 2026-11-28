@@ -329,3 +329,23 @@ button:disabled{cursor:not-allowed;opacity:.42}
   .world-bottom-metrics strong{font-size:9px}
   .world-event-feed{min-height:30px;padding:0 8px}
 }
+
+
+/* Explicit renderer failure state */
+.world-scene-error{position:absolute;z-index:12;inset:0;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#112846 0%,#081326 53%,#030813 100%)}
+.world-scene-error-copy{position:absolute;z-index:3;left:22px;top:22px;max-width:360px;padding:13px 15px;border:1px solid rgba(105,164,205,.58);border-radius:5px;background:rgba(3,10,20,.88);box-shadow:0 8px 28px rgba(0,0,0,.36);color:#dcebf7}
+.world-scene-error-copy .eyebrow{color:#89b8d8}
+.world-scene-error-copy strong{display:block;margin-top:6px;font:600 13px 'Space Grotesk'}
+.world-scene-error-copy p{font-size:9px;line-height:1.5;color:#a8bdcf;overflow-wrap:anywhere}
+.world-scene-error-copy button{border:1px solid #4b7ca2;background:#163752;color:#cdeaff;border-radius:3px;padding:7px 10px;font:8px 'DM Mono';letter-spacing:.08em}
+.world-scene-fallback{position:relative;width:min(720px,88vw);height:min(520px,65vh);opacity:.9}
+.fallback-sun{position:absolute;left:8%;top:48%;width:48px;height:48px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ffe4a4,#f2ae4e 62%,#a9522d);box-shadow:0 0 35px rgba(255,181,83,.35)}
+.fallback-orbit{position:absolute;left:50%;top:50%;border:1px solid rgba(126,167,207,.34);border-radius:50%;transform:translate(-50%,-50%) rotate(-14deg)}
+.fallback-orbit.orbit-one{width:30%;height:25%}.fallback-orbit.orbit-two{width:58%;height:48%}.fallback-orbit.orbit-three{width:88%;height:72%}
+.fallback-planet{position:absolute;border-radius:50%;box-shadow:inset -12px -7px 15px rgba(0,0,0,.6),0 0 20px rgba(94,157,210,.12)}
+.fallback-earth{left:42%;top:46%;width:72px;height:72px;background:radial-gradient(circle at 32% 30%,#8bc9dc 0 12%,#387c9a 35%,#16405e 80%)}
+.fallback-earth i{position:absolute;left:15px;top:13px;width:30px;height:28px;border-radius:44% 33% 50% 28%;background:#73a17e;transform:rotate(-27deg)}
+.fallback-moon{left:65%;top:27%;width:24px;height:24px;background:radial-gradient(circle at 32% 30%,#d5d7d7,#6c7682 75%)}
+.fallback-mars{left:80%;top:55%;width:42px;height:42px;background:radial-gradient(circle at 32% 30%,#d68d6e,#874338 72%)}
+.fallback-label{position:absolute;color:#b4cce1;font:9px 'DM Mono';letter-spacing:.12em;text-shadow:0 1px 8px #000}
+.label-earth{left:42%;top:62%}.label-moon{left:64%;top:34%}.label-mars{left:80%;top:65%}
