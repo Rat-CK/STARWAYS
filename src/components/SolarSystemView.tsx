@@ -609,10 +609,10 @@ export default function SolarSystemView(props: Props) {
     const scene = new THREE.Scene();
     scene.background = makeNebulaBackground();
     const camera = new THREE.OrthographicCamera(-21, 21, 10.5, -10.5, .1, 160);
-    // Shallow oblique view from the +Z side of the ecliptic: the Solar System's North Pole side.
-    // Camera sits ~22 degrees above the orbital plane so paths read as a broad ellipse.
+    // North-pole view: the camera looks down the +Z axis onto the X/Y orbital plane.
+    // Start 30 degrees off the pole, with a hard maximum tilt of 45 degrees.
     camera.up.set(0, 1, 0);
-    camera.position.set(0, 40, 16);
+    camera.position.set(0, 23.1, 40);
     camera.lookAt(0, 0, 0);
     const controls=new OrbitControls(camera,canvas);
     controls.enableDamping=true;
@@ -626,12 +626,13 @@ export default function SolarSystemView(props: Props) {
     controls.mouseButtons.RIGHT=THREE.MOUSE.ROTATE;
     controls.minZoom=.62;
     controls.maxZoom=6.5;
-    // Keep the camera on the +Z / North Pole side while allowing an oblique range of views.
-    // With OrbitControls' Y-up spherical coordinates, azimuth ±90° keeps camera.z positive.
-    controls.minAzimuthAngle=-Math.PI/2+.03;
-    controls.maxAzimuthAngle=Math.PI/2-.03;
-    controls.minPolarAngle=.14;
-    controls.maxPolarAngle=Math.PI-.14;
+    // OrbitControls uses Y-up spherical angles: phi=90° is directly above the ecliptic (+Z);
+    // phi=45° is the 45-degree maximum tilt away from the North Pole.
+    // Lock azimuth to the +Z meridian so the camera cannot swing sideways or cross to the south.
+    controls.minAzimuthAngle=0;
+    controls.maxAzimuthAngle=0;
+    controls.minPolarAngle=Math.PI/4;
+    controls.maxPolarAngle=Math.PI/2;
     controls.target.set(0,0,0);
     controls.update();
     const initialPositions = getSystemPositions(0);
@@ -1034,7 +1035,7 @@ export default function SolarSystemView(props: Props) {
           </div>
         )}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
-        <div className="space-scene-corner space-scene-corner-right">NORTH-ECLIPTIC VIEW · COUNTERCLOCKWISE ORBITS · DRAG TO PAN · RIGHT-DRAG TO ROTATE · SCROLL TO ZOOM</div>
+        <div className="space-scene-corner space-scene-corner-right">NORTH POLE VIEW · MAX 45° TILT · COUNTERCLOCKWISE ORBITS · DRAG TO PAN · RIGHT-DRAG TO TILT · SCROLL TO ZOOM</div>
         <div className="space-scene-legend">
           <span><i className="scene-dot sun" /> Central star</span>
           <span><i className="scene-dot inhabited" /> Active location</span>
