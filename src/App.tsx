@@ -40,50 +40,200 @@ function readSavedState(): GameState {
   }
 }
 
-function SystemMap() {
+function SystemMap({
+  ships,
+  locations,
+  simHours,
+  selectedShipId,
+  hoveredShipId,
+  onSelectShip,
+  onHoverShip,
+  onOpenShip
+}: {
+  ships: GameState["ships"];
+  locations: GameState["locations"];
+  simHours: number;
+  selectedShipId: string;
+  hoveredShipId: string;
+  onSelectShip: (id: string) => void;
+  onHoverShip: (id: string) => void;
+  onOpenShip: (id: string) => void;
+}) {
+  const anchors: Record<string, { x: number; y: number }> = {
+    "earth-surface": { x: 205, y: 157 },
+    "earth-orbit": { x: 315, y: 94 },
+    "luna-surface": { x: 620, y: 157 }
+  };
+
+  const pointOnRoute = (startPoint: { x: number; y: number }, endPoint: { x: number; y: number }, progress: number) => {
+    const control = {
+      x: (startPoint.x + endPoint.x) / 2,
+      y: Math.max(42, Math.min(startPoint.y, endPoint.y) - 100)
+    };
+    const inverse = 1 - progress;
+    return {
+      x: inverse * inverse * startPoint.x + 2 * inverse * progress * control.x + progress * progress * endPoint.x,
+      y: inverse * inverse * startPoint.y + 2 * inverse * progress * control.y + progress * progress * endPoint.y
+    };
+  };
+
+  const dockedCounts = new Map<string, number>();
+  const travelCounts = new Map<string, number>();
+  const markerPositions = ships.map((ship) => {
+    if (ship.status === "in_transit" && ship.destinationId && anchors[ship.locationId] && anchors[ship.destinationId]) {
+      const routeKey = [ship.locationId, ship.destinationId].sort().join(":");
+      const index = travelCounts.get(routeKey) ?? 0;
+      travelCounts.set(routeKey, index + 1);
+      const progress = Math.min(1, Math.max(0, (ship.journeyTotalHours - ship.journeyRemainingHours) / Math.max(1, ship.journeyTotalHours)));
+      const point = pointOnRoute(anchors[ship.locationId], anchors[ship.destinationId], progress);
+      return { ship, x: point.x, y: point.y + (index % 3 - 1) * 13 };
+    }
+
+    const anchor = anchors[ship.locationId] ?? anchors["earth-surface"];
+    const index = dockedCounts.get(ship.locationId) ?? 0;
+    dockedCounts.set(ship.locationId, index + 1);
+    const angle = index * 2.4;
+    const radius = index === 0 ? 0 : 22 + Math.floor((index - 1) / 6) * 12;
+    return {
+      ship,
+      x: anchor.x + Math.cos(angle) * radius,
+      y: anchor.y + Math.sin(angle) * radius
+    };
+  });
+
+  const focusedShip = ships.find((ship) => ship.id === hoveredShipId) ?? ships.find((ship) => ship.id === selectedShipId);
+  const origin = focusedShip ? locations.find((location) => location.id === focusedShip.locationId) : undefined;
+  const destination = focusedShip?.destinationId ? locations.find((location) => location.id === focusedShip.destinationId) : undefined;
+  const focusedDesign = focusedShip ? getDesign(focusedShip.designId) : undefined;
+  const cargoItems = focusedShip ? COMMODITIES.filter((commodity) => (focusedShip.cargo[commodity.id] ?? 0) > 0) : [];
+  const activeRoutes = new Set(ships.filter((ship) => ship.status === "in_transit" && ship.destinationId).map((ship) => [ship.locationId, ship.destinationId].sort().join(":"))).size;
+  const eta = focusedShip?.status === "in_transit" ? simHours + focusedShip.journeyRemainingHours : undefined;
+  const etaClock = eta === undefined ? "" : String(Math.floor(eta % 24)).padStart(2, "0") + ":00";
+
   return (
-    <div className="system-map">
-      <div className="map-stars" />
-      <div className="map-topline"><span>SOL SYSTEM / INNER ROUTES</span><span>2080 · COMMERCIAL FRONTIER</span></div>
-      <svg className="orbit-map" viewBox="0 0 780 300" role="img" aria-label="Earth to Luna transport corridor">
-        <defs>
-          <linearGradient id="routeGlow" x1="0" x2="1">
-            <stop offset="0%" stopColor="#5b9dff" stopOpacity=".1" />
-            <stop offset="50%" stopColor="#8bc8ff" stopOpacity=".95" />
-            <stop offset="100%" stopColor="#d4b2ff" stopOpacity=".35" />
-          </linearGradient>
-          <radialGradient id="earthGlow">
-            <stop offset="0%" stopColor="#4eafff" stopOpacity=".55" />
-            <stop offset="100%" stopColor="#4eafff" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="moonGlow">
-            <stop offset="0%" stopColor="#b8c8dc" stopOpacity=".3" />
-            <stop offset="100%" stopColor="#b8c8dc" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-        <ellipse cx="205" cy="154" rx="105" ry="88" className="orbit-ring" />
-        <ellipse cx="205" cy="154" rx="172" ry="132" className="orbit-ring faint" />
-        <ellipse cx="570" cy="154" rx="61" ry="48" className="orbit-ring faint" />
-        <path d="M205 154 C310 52 455 52 570 154" className="route-shadow" />
-        <path d="M205 154 C310 52 455 52 570 154" className="route-line" />
-        <circle cx="205" cy="154" r="73" fill="url(#earthGlow)" />
-        <circle cx="205" cy="154" r="32" className="planet-earth" />
-        <path d="M190 138 Q203 129 213 140 L220 153 L209 160 L213 174 L196 169 L187 153Z" className="earth-land" />
-        <circle cx="570" cy="154" r="48" fill="url(#moonGlow)" />
-        <circle cx="570" cy="154" r="19" className="planet-moon" />
-        <circle cx="562" cy="148" r="4" className="moon-crater" />
-        <circle cx="578" cy="160" r="3" className="moon-crater" />
-        <circle cx="567" cy="165" r="2.5" className="moon-crater" />
-        <circle cx="386" cy="84" r="5" className="route-node" />
-        <circle cx="386" cy="84" r="11" className="route-node-halo" />
-        <text x="205" y="214" textAnchor="middle" className="map-label">EARTH</text>
-        <text x="205" y="230" textAnchor="middle" className="map-sub">Primary market</text>
-        <text x="570" y="214" textAnchor="middle" className="map-label">LUNA</text>
-        <text x="570" y="230" textAnchor="middle" className="map-sub">Research outpost</text>
-        <text x="386" y="61" textAnchor="middle" className="map-route-label">EARTH – LUNA CORRIDOR</text>
-        <text x="386" y="280" textAnchor="middle" className="map-distance">72 HOURS · SMALL SOLAR VESSEL · PROTOTYPE ROUTE</text>
-      </svg>
-      <div className="map-legend"><span><i className="legend-dot earth-dot" /> Established market</span><span><i className="legend-dot moon-dot" /> Early outpost</span><span><i className="legend-line" /> Commercial route</span></div>
+    <div className="system-map-wrap">
+      <div className="system-map">
+        <div className="map-stars" />
+        <div className="map-topline"><span>SOL SYSTEM / LIVE NAVIGATION</span><span>2080 · COMMERCIAL FRONTIER</span></div>
+        <svg className="orbit-map" viewBox="0 0 780 300" role="img" aria-label="Schematic inner Solar System logistics map showing Earth, Earth Orbit, Luna and live vessel routes">
+          <defs>
+            <linearGradient id="routeGlow" x1="0" x2="1">
+              <stop offset="0%" stopColor="#5b9dff" stopOpacity=".15" />
+              <stop offset="50%" stopColor="#8bc8ff" stopOpacity=".95" />
+              <stop offset="100%" stopColor="#d4b2ff" stopOpacity=".45" />
+            </linearGradient>
+            <radialGradient id="sunGlow">
+              <stop offset="0%" stopColor="#f4c77a" stopOpacity=".42" />
+              <stop offset="100%" stopColor="#f4c77a" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id="earthGlow">
+              <stop offset="0%" stopColor="#4eafff" stopOpacity=".55" />
+              <stop offset="100%" stopColor="#4eafff" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id="moonGlow">
+              <stop offset="0%" stopColor="#b8c8dc" stopOpacity=".3" />
+              <stop offset="100%" stopColor="#b8c8dc" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <ellipse cx="55" cy="155" rx="112" ry="83" className="orbit-ring faint" />
+          <ellipse cx="55" cy="155" rx="190" ry="128" className="orbit-ring faint" />
+          <ellipse cx="55" cy="155" rx="270" ry="174" className="orbit-ring faint" />
+          <circle cx="55" cy="155" r="54" fill="url(#sunGlow)" />
+          <circle cx="55" cy="155" r="15" className="map-sun" />
+          <circle cx="113" cy="155" r="4" className="planet-mercury" />
+          <circle cx="161" cy="155" r="7" className="planet-venus" />
+          <path d="M205 157 Q412 18 620 157" className="route-shadow" />
+          <path d="M205 157 Q412 18 620 157" className="route-line" />
+          <ellipse cx="205" cy="157" rx="48" ry="39" className="earth-orbit-ring" />
+          <circle cx="205" cy="157" r="66" fill="url(#earthGlow)" />
+          <circle cx="205" cy="157" r="25" className="planet-earth" />
+          <path d="M193 145 Q202 136 211 146 L218 156 L208 163 L211 174 L197 169 L189 157Z" className="earth-land" />
+          <circle cx="315" cy="94" r="23" className="station-halo" />
+          <circle cx="315" cy="94" r="12" className="station-core" />
+          <path d="M307 94 H323 M315 86 V102" className="station-cross" />
+          <circle cx="620" cy="157" r="48" fill="url(#moonGlow)" />
+          <circle cx="620" cy="157" r="17" className="planet-moon" />
+          <circle cx="613" cy="152" r="3.5" className="moon-crater" />
+          <circle cx="628" cy="163" r="2.5" className="moon-crater" />
+          <circle cx="622" cy="168" r="2" className="moon-crater" />
+          <circle cx="738" cy="157" r="12" className="planet-mars" />
+          <path d="M731 151 Q738 147 744 153 L741 162 L733 164Z" className="mars-marking" />
+          <text x="55" y="194" textAnchor="middle" className="map-small-label">SOL</text>
+          <text x="205" y="207" textAnchor="middle" className="map-label">EARTH</text>
+          <text x="205" y="223" textAnchor="middle" className="map-sub">Primary market</text>
+          <text x="315" y="63" textAnchor="middle" className="map-route-label">EARTH ORBIT</text>
+          <text x="315" y="125" textAnchor="middle" className="map-sub">Transfer infrastructure</text>
+          <text x="620" y="207" textAnchor="middle" className="map-label">LUNA</text>
+          <text x="620" y="223" textAnchor="middle" className="map-sub">Research outpost</text>
+          <text x="738" y="183" textAnchor="middle" className="map-small-label">MARS</text>
+          <text x="738" y="196" textAnchor="middle" className="map-sub">Survey frontier</text>
+          <text x="412" y="42" textAnchor="middle" className="map-route-label">EARTH – LUNA CORRIDOR</text>
+          <text x="412" y="278" textAnchor="middle" className="map-distance">SCHEMATIC · NOT TO SCALE · VESSEL POSITIONS FOLLOW SIMULATION TIME</text>
+        </svg>
+
+        {markerPositions.map(({ ship, x, y }) => {
+          const isSelected = selectedShipId === ship.id;
+          const isHovered = hoveredShipId === ship.id;
+          const inTransit = ship.status === "in_transit";
+          return (
+            <button
+              key={ship.id}
+              type="button"
+              className={`ship-map-marker ${inTransit ? "in-transit" : "docked"} ${isSelected ? "selected" : ""} ${isHovered ? "hovered" : ""}`}
+              style={{ left: `${x / 780 * 100}%`, top: `${y / 300 * 100}%` }}
+              aria-label={`${ship.name}, ${inTransit ? "in transit" : "docked"}`}
+              title={`${ship.name} · ${inTransit ? "In transit" : "Docked"}`}
+              onMouseEnter={() => onHoverShip(ship.id)}
+              onMouseLeave={() => onHoverShip("")}
+              onFocus={() => onHoverShip(ship.id)}
+              onBlur={() => onHoverShip("")}
+              onClick={() => onSelectShip(ship.id)}
+            >
+              <Rocket size={15} strokeWidth={2.1} />
+              <span className="ship-marker-label">{ship.name.replace("Wayfarer ", "W").replace("Freighter ", "F")}</span>
+              {inTransit && <i className="ship-marker-pulse" />}
+            </button>
+          );
+        })}
+
+        <div className="map-legend">
+          <span><i className="legend-dot earth-dot" /> Established market</span>
+          <span><i className="legend-dot moon-dot" /> Early outpost</span>
+          <span><i className="legend-line" /> Commercial route</span>
+          <span><i className="legend-ship" /> Company vessel</span>
+        </div>
+      </div>
+
+      {focusedShip && focusedDesign ? (
+        <div className="map-ship-inspector">
+          <div className="map-inspector-top">
+            <div className="map-inspector-identity">
+              <span className="map-inspector-icon"><Rocket size={16} /></span>
+              <div>
+                <div className="eyebrow">VESSEL TRACKING · {focusedShip.id}</div>
+                <strong>{focusedShip.name}</strong>
+                <span>{focusedDesign.name} · {focusedDesign.propulsion}</span>
+              </div>
+            </div>
+            <div className={`map-inspector-status ${focusedShip.status}`}>{focusedShip.status === "in_transit" ? "IN TRANSIT" : focusedShip.status.toUpperCase()}</div>
+          </div>
+          <div className="map-inspector-route">
+            <div><span>ROUTE</span><strong>{origin?.name ?? "Unknown"} {destination ? "→ " + destination.name : "· Docked"}</strong></div>
+            <div><span>{eta === undefined ? "CURRENT LOCATION" : "ARRIVAL ESTIMATE"}</span><strong>{eta === undefined ? (origin?.name ?? "Unknown") : formatGameDate(eta) + " · " + etaClock}</strong></div>
+            <div><span>{eta === undefined ? "CAPACITY" : "TIME REMAINING"}</span><strong>{eta === undefined ? `${focusedDesign.capacityT} t` : formatDuration(focusedShip.journeyRemainingHours)}</strong></div>
+          </div>
+          <div className="map-inspector-bottom">
+            <div className="map-inspector-cargo">
+              <span>CARGO MANIFEST</span>
+              {cargoItems.length > 0 ? cargoItems.map((commodity) => <b key={commodity.id}>{commodity.shortName} <i>{tonnes(focusedShip.cargo[commodity.id] ?? 0)}</i></b>) : <em>Empty hold</em>}
+            </div>
+            <button className="map-inspector-open" onClick={() => onOpenShip(focusedShip.id)}>Vessel record <ArrowUpRight size={13} /></button>
+            <button className="map-inspector-close" aria-label="Clear selected vessel" onClick={() => onSelectShip("")}>×</button>
+          </div>
+        </div>
+      ) : (
+        <div className="map-ship-hint"><Rocket size={14} /><span>Hover over a vessel marker to inspect it, or select one to keep its details open.</span></div>
+      )}
     </div>
   );
 }
@@ -96,6 +246,8 @@ function App() {
   const [notice, setNotice] = useState("");
   const [marketLocationId, setMarketLocationId] = useState("earth-surface");
   const [selectedShipId, setSelectedShipId] = useState("");
+  const [mapSelectedShipId, setMapSelectedShipId] = useState("");
+  const [mapHoveredShipId, setMapHoveredShipId] = useState("");
   const [destinationId, setDestinationId] = useState("luna-surface");
   const [cargoId, setCargoId] = useState<CommodityId>("food");
   const [cargoQuantity, setCargoQuantity] = useState(1);
@@ -219,8 +371,8 @@ function App() {
               <div className="overview-grid">
                 <section className="panel map-panel">
                   <div className="panel-heading"><div><div className="eyebrow">NAVIGATION CHART</div><h3>Inner Solar System</h3></div><span className="panel-chip"><span className="live-dot" /> LIVE NETWORK</span></div>
-                  <SystemMap />
-                  <div className="map-footer"><div><span className="footer-label">ACTIVE LOCATIONS</span><strong>03</strong></div><div><span className="footer-label">ESTABLISHED ROUTES</span><strong>01</strong></div><div><span className="footer-label">NEXT FRONTIER</span><strong>Mars · Survey</strong></div></div>
+                  <SystemMap ships={game.ships} locations={game.locations} simHours={game.simHours} selectedShipId={mapSelectedShipId} hoveredShipId={mapHoveredShipId} onSelectShip={(id) => { setMapSelectedShipId(id); if (id) setSelectedShipId(id); }} onHoverShip={setMapHoveredShipId} onOpenShip={(id) => { setSelectedShipId(id); setPage("fleet"); }} />
+                  <div className="map-footer"><div><span className="footer-label">ACTIVE LOCATIONS</span><strong>{game.locations.length.toString().padStart(2, "0")}</strong></div><div><span className="footer-label">SHIPS UNDERWAY</span><strong>{fleetInTransit.toString().padStart(2, "0")}</strong></div><div><span className="footer-label">ACTIVE CORRIDORS</span><strong>{new Set(game.ships.filter((ship) => ship.status === "in_transit" && ship.destinationId).map((ship) => [ship.locationId, ship.destinationId].sort().join(":"))).size.toString().padStart(2, "0")}</strong></div></div>
                 </section>
 
                 <section className="panel market-snapshot">
@@ -249,7 +401,7 @@ function App() {
                   <button className="quick-action" onClick={() => setPage("markets")}><div className="quick-icon blue"><ShoppingCart size={16} /></div><div><strong>Purchase supplies</strong><span>Acquire goods at local markets</span></div><ArrowUpRight size={15} /></button>
                   <button className="quick-action" onClick={() => setPage("fleet")}><div className="quick-icon violet"><Truck size={16} /></div><div><strong>Manage transportation</strong><span>Load, configure and dispatch ships</span></div><ArrowUpRight size={15} /></button>
                   <button className="quick-action" onClick={() => setPage("shipyard")}><div className="quick-icon amber"><Factory size={16} /></div><div><strong>Visit shipyard</strong><span>Purchase or commission vessels</span></div><ArrowUpRight size={15} /></button>
-                  <div className="design-note"><Info size={14} /><span>Prototype values are tuning assumptions. The simulation clock advances six hours per second at 1×.</span></div>
+                  <div className="design-note"><Info size={14} /><span>Prototype values are tuning assumptions. The simulation clock advances one hour per second at 1×.</span></div>
                 </section>
               </div>
             </>

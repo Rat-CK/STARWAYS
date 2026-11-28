@@ -127,3 +127,63 @@ button:disabled{cursor:not-allowed;opacity:.42}
 @media(max-width:1180px){.sidebar{width:205px}.main-area{margin-left:205px}.topbar{padding:0 25px}.page-wrap{padding:28px 25px 18px}.metric-card{padding:13px}.metric-card>strong{font-size:20px}.overview-grid{grid-template-columns:minmax(0,1.4fr) minmax(295px,1fr)}}
 @media(max-width:920px){.sidebar{width:68px;padding:20px 9px}.brand-lockup{padding:0 9px 32px}.brand-name,.brand-tag,.sidebar-label,.nav-item span,.frontier-card,.sidebar-profile .profile-copy,.sidebar-version,.online-dot{display:none}.brand-mark{margin:auto}.nav-item{justify-content:center;padding:0}.nav-item svg{width:19px;height:19px}.nav-active-dot{display:block!important;position:absolute;margin:0;transform:translate(16px,-13px)}.sidebar-divider{margin:20px 0}.sidebar-profile{justify-content:center;padding:16px 0}.main-area{margin-left:68px}.topbar{padding:0 20px}.page-wrap{padding:25px 20px}.metric-grid{grid-template-columns:repeat(2,1fr)}.overview-grid{grid-template-columns:1fr}.bottom-grid{grid-template-columns:1fr}.content-grid{grid-template-columns:1fr}.market-side{height:auto}.system-map{height:280px}}
 @media(max-width:620px){.topbar{height:58px;padding:0 12px}.topbar-right{gap:7px}.date-chip{display:none}.sim-status{font-size:7px}.page-wrap{padding:21px 12px}.page-title-row h1{font-size:23px}.page-title-row p{font-size:9px;max-width:280px;line-height:1.5}.year-token{display:none}.metric-grid{gap:8px}.metric-card{min-height:95px;padding:11px}.metric-card>strong{font-size:19px}.metric-foot{font-size:8px}.map-panel,.market-snapshot,.activity-panel,.quick-actions,.market-main,.market-side,.fleet-list-panel,.fleet-detail-panel{padding:14px}.system-map{height:235px}.map-legend{gap:8px;font-size:7px}.map-topline{font-size:7px}.map-footer{grid-template-columns:1fr 1fr 1.2fr}.footer-label{font-size:7px}.map-footer strong{font-size:10px}.market-table{overflow-x:auto}.market-table-head,.market-table-row{min-width:670px}.market-main .panel-heading{flex-direction:column}.market-select-wrap{width:100%}.shipyard-grid{grid-template-columns:1fr}.shipyard-intro{align-items:flex-start}.shipyard-emblem{display:none}.production-columns{grid-template-columns:1fr}.ship-spec-strip{grid-template-columns:repeat(2,1fr)}.form-row{grid-template-columns:1fr}.page-footer{gap:8px;flex-wrap:wrap;font-size:7px}.breadcrumb{font-size:8px}.fleet-layout{grid-template-columns:1fr}.fleet-list-panel,.fleet-detail-panel{min-height:0}}
+
+
+/* Live navigation map and vessel inspection */
+.system-map-wrap{display:grid;gap:10px}
+.system-map{isolation:isolate}
+.orbit-map{z-index:1;pointer-events:none}
+.map-sun{fill:#f2c46f;stroke:#ffe5ae;stroke-width:1.2;filter:drop-shadow(0 0 7px rgba(246,190,97,.55))}
+.planet-mercury{fill:#8b97a8;stroke:#c2cbd4;stroke-width:.7}
+.planet-venus{fill:#bd9a68;stroke:#e5c28c;stroke-width:.8}
+.planet-mars{fill:#a95243;stroke:#db8a70;stroke-width:1}
+.mars-marking{fill:#713d39;opacity:.8}
+.earth-orbit-ring{fill:none;stroke:#4d83b0;stroke-width:1;stroke-dasharray:3 5;opacity:.7}
+.station-halo{fill:#58b4e5;fill-opacity:.08;stroke:#69bce8;stroke-width:1;stroke-dasharray:2 3}
+.station-core{fill:#284e6c;stroke:#9edcff;stroke-width:1}
+.station-cross{stroke:#a9e3ff;stroke-width:1.4;stroke-linecap:round}
+.map-small-label{fill:#a9b6c8;font:8px 'DM Mono';letter-spacing:.12em}
+.map-route-label{fill:#9ec9ef;font:8px 'DM Mono';letter-spacing:.12em}
+.ship-map-marker{position:absolute;z-index:3;width:31px;height:31px;border-radius:9px;display:grid;place-items:center;border:1px solid #52769b;background:rgba(19,45,70,.96);color:#a8d6ff;box-shadow:0 4px 13px rgba(0,0,0,.38);transform:translate(-50%,-50%);transition:left .75s linear,top .75s linear,background .18s,border-color .18s,box-shadow .18s;cursor:pointer}
+.ship-map-marker.docked{border-color:#52677f;background:rgba(28,43,62,.97);color:#d0dbea}
+.ship-map-marker.in-transit{border-color:#4d94c9;background:rgba(25,69,103,.98);color:#b4e3ff}
+.ship-map-marker:hover,.ship-map-marker.hovered,.ship-map-marker.selected{z-index:4;border-color:#b6dcff;background:#31638a;color:white;box-shadow:0 0 0 4px rgba(107,176,232,.18),0 5px 18px rgba(0,0,0,.5)}
+.ship-map-marker.selected{box-shadow:0 0 0 4px rgba(133,195,245,.25),0 0 18px rgba(88,165,224,.38)}
+.ship-marker-label{position:absolute;left:50%;top:34px;transform:translateX(-50%);white-space:nowrap;border:1px solid #344d68;border-radius:4px;padding:3px 5px;background:rgba(9,17,29,.94);color:#c7d9eb;font:7px 'DM Mono';letter-spacing:.04em;pointer-events:none}
+.ship-marker-pulse{position:absolute;inset:-5px;border:1px solid rgba(117,190,245,.32);border-radius:12px;animation:ship-pulse 2.3s ease-out infinite;pointer-events:none}
+@keyframes ship-pulse{0%{transform:scale(.8);opacity:.8}100%{transform:scale(1.55);opacity:0}}
+.legend-ship{width:7px;height:7px;border-radius:2px;background:#8dc9f7;box-shadow:0 0 6px rgba(119,187,237,.65)}
+.map-ship-inspector{border:1px solid #304761;background:linear-gradient(115deg,#14263a,#101b2a);border-radius:7px;padding:12px 13px;display:grid;gap:11px}
+.map-inspector-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.map-inspector-identity{display:flex;align-items:center;gap:10px;min-width:0}
+.map-inspector-icon{width:32px;height:32px;flex-shrink:0;border:1px solid #3c648a;background:#1b3b59;border-radius:7px;color:#9bd0fa;display:grid;place-items:center}
+.map-inspector-identity>div{display:grid;gap:3px;min-width:0}
+.map-inspector-identity strong{font:600 12px 'Space Grotesk';color:#e2edf9}
+.map-inspector-identity>div>span{font-size:9px;color:#8da3bc}
+.map-inspector-status{font:8px 'DM Mono';letter-spacing:.08em;padding:5px 7px;border:1px solid #3a536e;border-radius:4px;color:#b8cbe0;background:#1a2c40;white-space:nowrap}
+.map-inspector-status.in_transit{color:#9ed5ff;border-color:#3d7098;background:#15344e}
+.map-inspector-route{display:grid;grid-template-columns:1.1fr 1fr .8fr;gap:12px;padding:10px 0;border-top:1px solid #293b50;border-bottom:1px solid #293b50}
+.map-inspector-route>div{display:grid;gap:5px;min-width:0}
+.map-inspector-route span,.map-inspector-cargo>span{font:8px 'DM Mono';letter-spacing:.09em;color:#7389a3}
+.map-inspector-route strong{font-size:9px;font-weight:600;color:#d3e1ef;line-height:1.35}
+.map-inspector-bottom{display:flex;align-items:center;gap:10px;min-width:0}
+.map-inspector-cargo{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1;min-width:0}
+.map-inspector-cargo>b{font:8px 'DM Mono';color:#c3d5e8;background:#1b3046;border:1px solid #314b66;padding:4px 6px;border-radius:4px}
+.map-inspector-cargo>b i{font-style:normal;color:#8cc2ed;margin-left:3px}
+.map-inspector-cargo>em{font-size:9px;color:#788ba2}
+.map-inspector-open{display:flex;align-items:center;gap:5px;white-space:nowrap;border:1px solid #3b6286;border-radius:4px;background:#1b3854;color:#b9dcfb;padding:7px 9px;font-size:8px}
+.map-inspector-open:hover{background:#254a6c}
+.map-inspector-close{border:0;background:transparent;color:#8195ac;font-size:17px;line-height:1;padding:3px 5px}
+.map-inspector-close:hover{color:#e2edf9}
+.map-ship-hint{display:flex;align-items:center;gap:8px;border:1px dashed #30445d;border-radius:6px;padding:9px 11px;color:#8297b0;font-size:9px}
+.map-ship-hint svg{color:#85b9e6;flex-shrink:0}
+.map-footer{grid-template-columns:1fr 1fr 1fr}
+@media(max-width:620px){
+  .map-inspector-route{grid-template-columns:1fr 1fr}
+  .map-inspector-route>div:last-child{grid-column:1/-1}
+  .map-inspector-bottom{align-items:flex-start;flex-wrap:wrap}
+  .map-inspector-open{margin-left:auto}
+  .ship-map-marker{width:28px;height:28px}
+  .ship-marker-label{font-size:6px}
+  .map-legend{flex-wrap:wrap}
+}
