@@ -23,54 +23,103 @@ type Props = {
 
 type SurfaceKind = "earth" | "moon" | "mars";
 
-type OrbitalElements = {
+type PlanetOrbit = {
+  semiMajorAxisAU: number;
+  semiMajorAxisRate: number;
+  eccentricity: number;
+  eccentricityRate: number;
+  inclinationDeg: number;
+  inclinationRate: number;
+  ascendingNodeDeg: number;
+  ascendingNodeRate: number;
+  perihelionLongitudeDeg: number;
+  perihelionRate: number;
+  meanLongitudeDeg: number;
+  meanLongitudeRate: number;
+  siderealRotationDays: number;
+  axialTiltDeg: number;
+  siderealOrbitDays: number;
+};
+
+type OrbitSnapshot = {
   semiMajorAxisAU: number;
   eccentricity: number;
   inclinationDeg: number;
   ascendingNodeDeg: number;
   perihelionLongitudeDeg: number;
-  meanAnomalyJ2000Deg: number;
-  orbitalPeriodDays: number;
-  rotationPeriodDays: number;
-  axialTiltDeg: number;
 };
 
 const AU_DISPLAY_SCALE = 10.8;
-const GAME_EPOCH_DAYS_FROM_J2000 = 29219.5; // 1 Jan 2080 00:00 UTC relative to J2000 noon.
-const MOON_VISUAL_SCALE = 525; // Exaggerated only for readability; the lunar orbital period remains physical.
+const MOON_VISUAL_SCALE = 525; // Deliberately exaggerated for legibility at Solar-System scale.
+const GAME_EPOCH_DAYS_FROM_J2000 = 29219.5;
 
-const PLANET_ELEMENTS: Record<"mercury" | "venus" | "earth" | "mars", OrbitalElements> = {
+const PLANET_ELEMENTS: Record<"mercury" | "venus" | "earth" | "mars", PlanetOrbit> = {
+  // JPL approximate-position long-range elements: J2000 values and secular rates.
+  // L is mean longitude; varpi is longitude of perihelion; M = L - varpi.
   mercury: {
-    semiMajorAxisAU: 0.387098, eccentricity: 0.20563, inclinationDeg: 7.00487,
-    ascendingNodeDeg: 48.33167, perihelionLongitudeDeg: 77.45645,
-    meanAnomalyJ2000Deg: 174.79439, orbitalPeriodDays: 87.9691,
-    rotationPeriodDays: 58.6462, axialTiltDeg: 0.034
+    semiMajorAxisAU: .38709843, semiMajorAxisRate: 0,
+    eccentricity: .20563661, eccentricityRate: .00002123,
+    inclinationDeg: 7.00559432, inclinationRate: -.00590158,
+    ascendingNodeDeg: 48.33961819, ascendingNodeRate: -.12214182,
+    perihelionLongitudeDeg: 77.45771895, perihelionRate: .15940013,
+    meanLongitudeDeg: 252.25166724, meanLongitudeRate: 149472.67486623,
+    siderealRotationDays: 58.6462, axialTiltDeg: .034, siderealOrbitDays: 87.9691
   },
   venus: {
-    semiMajorAxisAU: 0.723332, eccentricity: 0.006772, inclinationDeg: 3.39471,
-    ascendingNodeDeg: 76.68069, perihelionLongitudeDeg: 131.53298,
-    meanAnomalyJ2000Deg: 50.44675, orbitalPeriodDays: 224.701,
-    rotationPeriodDays: -243.018, axialTiltDeg: 177.36
+    semiMajorAxisAU: .72332102, semiMajorAxisRate: -.00000026,
+    eccentricity: .00676399, eccentricityRate: -.00005107,
+    inclinationDeg: 3.39777545, inclinationRate: .00043494,
+    ascendingNodeDeg: 76.67261496, ascendingNodeRate: -.27274174,
+    perihelionLongitudeDeg: 131.76755713, perihelionRate: .05679648,
+    meanLongitudeDeg: 181.97970850, meanLongitudeRate: 58517.81560260,
+    siderealRotationDays: -243.018, axialTiltDeg: 177.36, siderealOrbitDays: 224.701
   },
   earth: {
-    semiMajorAxisAU: 1.000000, eccentricity: 0.0167086, inclinationDeg: 0,
-    ascendingNodeDeg: 0, perihelionLongitudeDeg: 102.94719,
-    meanAnomalyJ2000Deg: -2.48284, orbitalPeriodDays: 365.25636,
-    rotationPeriodDays: 0.99726968, axialTiltDeg: 23.44
+    semiMajorAxisAU: 1.00000018, semiMajorAxisRate: -.00000003,
+    eccentricity: .01673163, eccentricityRate: -.00003661,
+    inclinationDeg: -.00054346, inclinationRate: -.01337178,
+    ascendingNodeDeg: -5.11260389, ascendingNodeRate: -.24123856,
+    perihelionLongitudeDeg: 102.93005885, perihelionRate: .31795260,
+    meanLongitudeDeg: 100.46691572, meanLongitudeRate: 35999.37306329,
+    siderealRotationDays: .99726968, axialTiltDeg: 23.44, siderealOrbitDays: 365.25636
   },
   mars: {
-    semiMajorAxisAU: 1.523679, eccentricity: 0.0934, inclinationDeg: 1.85061,
-    ascendingNodeDeg: 49.55954, perihelionLongitudeDeg: 336.05637,
-    meanAnomalyJ2000Deg: 19.39020, orbitalPeriodDays: 686.98,
-    rotationPeriodDays: 1.02595676, axialTiltDeg: 25.19
+    semiMajorAxisAU: 1.52371243, semiMajorAxisRate: .00000097,
+    eccentricity: .09336511, eccentricityRate: .00009149,
+    inclinationDeg: 1.85181869, inclinationRate: -.00724757,
+    ascendingNodeDeg: 49.71320984, ascendingNodeRate: -.26852431,
+    perihelionLongitudeDeg: -23.91744784, perihelionRate: .45223625,
+    meanLongitudeDeg: -4.56813164, meanLongitudeRate: 19140.29934243,
+    siderealRotationDays: 1.02595676, axialTiltDeg: 25.19, siderealOrbitDays: 686.98
   }
 };
 
-const MOON_ELEMENTS: OrbitalElements = {
-  semiMajorAxisAU: 0.002569, eccentricity: 0.0549, inclinationDeg: 5.145,
-  ascendingNodeDeg: 125.08, perihelionLongitudeDeg: 443.23,
-  meanAnomalyJ2000Deg: 134.963, orbitalPeriodDays: 27.321661,
-  rotationPeriodDays: 27.321661, axialTiltDeg: 6.68
+type MoonElements = {
+  semiMajorAxisAU: number;
+  eccentricity: number;
+  inclinationDeg: number;
+  ascendingNodeAtJ2000Deg: number;
+  ascendingNodeRateDegPerDay: number;
+  argumentOfPerigeeAtJ2000Deg: number;
+  argumentOfPerigeeRateDegPerDay: number;
+  meanAnomalyAtJ2000Deg: number;
+  meanAnomalyRateDegPerDay: number;
+  siderealRotationDays: number;
+  axialTiltDeg: number;
+};
+
+const MOON_ELEMENTS: MoonElements = {
+  semiMajorAxisAU: .00256955529,
+  eccentricity: .0549,
+  inclinationDeg: 5.145,
+  ascendingNodeAtJ2000Deg: 125.08,
+  ascendingNodeRateDegPerDay: -.0529538,
+  argumentOfPerigeeAtJ2000Deg: 318.15,
+  argumentOfPerigeeRateDegPerDay: .1643573,
+  meanAnomalyAtJ2000Deg: 115.3654,
+  meanAnomalyRateDegPerDay: 13.0649929,
+  siderealRotationDays: 27.321661,
+  axialTiltDeg: 6.68
 };
 
 type SystemPositions = {
@@ -91,24 +140,55 @@ function daysSinceJ2000(simHours: number): number {
 
 function solveKepler(meanAnomaly: number, eccentricity: number): number {
   let eccentricAnomaly = meanAnomaly;
-  for (let iteration = 0; iteration < 8; iteration += 1) {
-    const difference = (eccentricAnomaly - eccentricity * Math.sin(eccentricAnomaly) - meanAnomaly)
+  for (let iteration = 0; iteration < 10; iteration += 1) {
+    const delta = (eccentricAnomaly - eccentricity * Math.sin(eccentricAnomaly) - meanAnomaly)
       / (1 - eccentricity * Math.cos(eccentricAnomaly));
-    eccentricAnomaly -= difference;
-    if (Math.abs(difference) < 1e-10) break;
+    eccentricAnomaly -= delta;
+    if (Math.abs(delta) < 1e-10) break;
   }
   return eccentricAnomaly;
 }
 
-function orbitalPoint(elements: OrbitalElements, meanAnomaly: number, displayScale: number): THREE.Vector3 {
-  const eccentricAnomaly = solveKepler(meanAnomaly, elements.eccentricity);
-  const xOrbit = elements.semiMajorAxisAU * (Math.cos(eccentricAnomaly) - elements.eccentricity);
-  const yOrbit = elements.semiMajorAxisAU * Math.sqrt(1 - elements.eccentricity * elements.eccentricity) * Math.sin(eccentricAnomaly);
+function planetSnapshot(elements: PlanetOrbit, days: number): { orbit: OrbitSnapshot; meanAnomaly: number } {
+  const centuries = days / 36525;
+  const perihelion = elements.perihelionLongitudeDeg + elements.perihelionRate * centuries;
+  const meanLongitude = elements.meanLongitudeDeg + elements.meanLongitudeRate * centuries;
+  return {
+    orbit: {
+      semiMajorAxisAU: elements.semiMajorAxisAU + elements.semiMajorAxisRate * centuries,
+      eccentricity: elements.eccentricity + elements.eccentricityRate * centuries,
+      inclinationDeg: elements.inclinationDeg + elements.inclinationRate * centuries,
+      ascendingNodeDeg: elements.ascendingNodeDeg + elements.ascendingNodeRate * centuries,
+      perihelionLongitudeDeg: perihelion
+    },
+    meanAnomaly: radians(meanLongitude - perihelion)
+  };
+}
+
+function moonSnapshot(days: number): { orbit: OrbitSnapshot; meanAnomaly: number } {
+  const node = MOON_ELEMENTS.ascendingNodeAtJ2000Deg + MOON_ELEMENTS.ascendingNodeRateDegPerDay * days;
+  const argument = MOON_ELEMENTS.argumentOfPerigeeAtJ2000Deg + MOON_ELEMENTS.argumentOfPerigeeRateDegPerDay * days;
+  return {
+    orbit: {
+      semiMajorAxisAU: MOON_ELEMENTS.semiMajorAxisAU,
+      eccentricity: MOON_ELEMENTS.eccentricity,
+      inclinationDeg: MOON_ELEMENTS.inclinationDeg,
+      ascendingNodeDeg: node,
+      perihelionLongitudeDeg: node + argument
+    },
+    meanAnomaly: radians(MOON_ELEMENTS.meanAnomalyAtJ2000Deg + MOON_ELEMENTS.meanAnomalyRateDegPerDay * days)
+  };
+}
+
+function orbitalPoint(orbit: OrbitSnapshot, meanAnomaly: number, displayScale: number): THREE.Vector3 {
+  const eccentricAnomaly = solveKepler(meanAnomaly, orbit.eccentricity);
+  const xOrbit = orbit.semiMajorAxisAU * (Math.cos(eccentricAnomaly) - orbit.eccentricity);
+  const yOrbit = orbit.semiMajorAxisAU * Math.sqrt(1 - orbit.eccentricity * orbit.eccentricity) * Math.sin(eccentricAnomaly);
   const trueAnomaly = Math.atan2(yOrbit, xOrbit);
   const radius = Math.hypot(xOrbit, yOrbit);
-  const inclination = radians(elements.inclinationDeg);
-  const node = radians(elements.ascendingNodeDeg);
-  const argumentOfPerihelion = radians(elements.perihelionLongitudeDeg - elements.ascendingNodeDeg);
+  const inclination = radians(orbit.inclinationDeg);
+  const node = radians(orbit.ascendingNodeDeg);
+  const argumentOfPerihelion = radians(orbit.perihelionLongitudeDeg - orbit.ascendingNodeDeg);
   const argument = trueAnomaly + argumentOfPerihelion;
 
   const x = radius * (Math.cos(node) * Math.cos(argument) - Math.sin(node) * Math.sin(argument) * Math.cos(inclination));
@@ -117,49 +197,60 @@ function orbitalPoint(elements: OrbitalElements, meanAnomaly: number, displaySca
   return new THREE.Vector3(x, y, z).multiplyScalar(displayScale);
 }
 
-function positionAtTime(elements: OrbitalElements, simHours: number, displayScale: number): THREE.Vector3 {
+function positionAtTime(elements: PlanetOrbit, simHours: number): THREE.Vector3 {
   const days = daysSinceJ2000(simHours);
-  const meanAnomaly = radians(elements.meanAnomalyJ2000Deg) + Math.PI * 2 * days / elements.orbitalPeriodDays;
-  return orbitalPoint(elements, meanAnomaly, displayScale);
+  const state = planetSnapshot(elements, days);
+  return orbitalPoint(state.orbit, state.meanAnomaly, AU_DISPLAY_SCALE);
 }
 
 function getSystemPositions(simHours: number): SystemPositions {
-  const earth = positionAtTime(PLANET_ELEMENTS.earth, simHours, AU_DISPLAY_SCALE);
-  const lunarOffset = positionAtTime(MOON_ELEMENTS, simHours, MOON_VISUAL_SCALE);
+  const days = daysSinceJ2000(simHours);
+  const earth = positionAtTime(PLANET_ELEMENTS.earth, simHours);
+  const lunar = moonSnapshot(days);
+  const lunarOffset = orbitalPoint(lunar.orbit, lunar.meanAnomaly, MOON_VISUAL_SCALE);
   return {
-    mercury: positionAtTime(PLANET_ELEMENTS.mercury, simHours, AU_DISPLAY_SCALE),
-    venus: positionAtTime(PLANET_ELEMENTS.venus, simHours, AU_DISPLAY_SCALE),
+    mercury: positionAtTime(PLANET_ELEMENTS.mercury, simHours),
+    venus: positionAtTime(PLANET_ELEMENTS.venus, simHours),
     earth,
     moon: earth.clone().add(lunarOffset),
-    mars: positionAtTime(PLANET_ELEMENTS.mars, simHours, AU_DISPLAY_SCALE)
+    mars: positionAtTime(PLANET_ELEMENTS.mars, simHours)
   };
 }
 
 function locationPoint(locationId: string, positions: SystemPositions): THREE.Vector3 {
   if (locationId === "luna-surface") return positions.moon.clone();
-  if (locationId === "earth-orbit") return positions.earth.clone().add(new THREE.Vector3(0.95, 0.62, 0.24));
+  if (locationId === "earth-orbit") return positions.earth.clone().add(new THREE.Vector3(.95, .62, .24));
   return positions.earth.clone();
 }
 
-function makeOrbitPath(elements: OrbitalElements, displayScale: number, opacity: number, segments = 240): THREE.Line {
+function makeOrbitPath(orbit: OrbitSnapshot, displayScale: number, opacity: number, segments = 240): THREE.Line {
   const points: THREE.Vector3[] = [];
   for (let index = 0; index <= segments; index += 1) {
-    points.push(orbitalPoint(elements, index / segments * Math.PI * 2, displayScale));
+    points.push(orbitalPoint(orbit, index / segments * Math.PI * 2, displayScale));
   }
   const geometry = new THREE.BufferGeometry().setFromPoints(points);
-  const line = new THREE.Line(
+  return new THREE.Line(
     geometry,
     new THREE.LineBasicMaterial({ color: 0x7994b2, transparent: true, opacity })
   );
-  return line;
+}
+
+function updateOrbitPath(line: THREE.Line, orbit: OrbitSnapshot, displayScale: number, segments = 240): void {
+  const attribute = line.geometry.getAttribute("position") as THREE.BufferAttribute;
+  for (let index = 0; index <= segments; index += 1) {
+    const point = orbitalPoint(orbit, index / segments * Math.PI * 2, displayScale);
+    attribute.setXYZ(index, point.x, point.y, point.z);
+  }
+  attribute.needsUpdate = true;
+  line.geometry.computeBoundingSphere();
 }
 
 function makeFlightCurve(start: THREE.Vector3, end: THREE.Vector3): THREE.QuadraticBezierCurve3 {
   const distance = start.distanceTo(end);
   const control = new THREE.Vector3(
     (start.x + end.x) / 2,
-    (start.y + end.y) / 2 + Math.max(1.3, distance * 0.28),
-    (start.z + end.z) / 2 + Math.max(1.2, distance * 0.12)
+    (start.y + end.y) / 2 + Math.max(1.3, distance * .28),
+    (start.z + end.z) / 2 + Math.max(1.2, distance * .12)
   );
   return new THREE.QuadraticBezierCurve3(start.clone(), control, end.clone());
 }
@@ -517,7 +608,7 @@ export default function SolarSystemView(props: Props) {
     scene.background = makeNebulaBackground();
     const camera = new THREE.OrthographicCamera(-21, 21, 10.5, -10.5, .1, 160);
     camera.up.set(0, 1, 0);
-    camera.position.set(0, 32, 32);
+    camera.position.set(0, 16, 48);
     camera.lookAt(0, 0, 0);
     const controls=new OrbitControls(camera,canvas);
     controls.enableDamping=true;
@@ -556,14 +647,16 @@ export default function SolarSystemView(props: Props) {
     );
     scene.add(sunGlow);
 
-    // Elliptical paths use the same Kepler elements as the moving planet positions.
-    scene.add(makeOrbitPath(PLANET_ELEMENTS.mercury, AU_DISPLAY_SCALE, .22));
-    scene.add(makeOrbitPath(PLANET_ELEMENTS.venus, AU_DISPLAY_SCALE, .2));
-    scene.add(makeOrbitPath(PLANET_ELEMENTS.earth, AU_DISPLAY_SCALE, .27));
-    scene.add(makeOrbitPath(PLANET_ELEMENTS.mars, AU_DISPLAY_SCALE, .2));
+    const initialDays = daysSinceJ2000(0);
+    const orbitLines = {
+      mercury: makeOrbitPath(planetSnapshot(PLANET_ELEMENTS.mercury, initialDays).orbit, AU_DISPLAY_SCALE, .22),
+      venus: makeOrbitPath(planetSnapshot(PLANET_ELEMENTS.venus, initialDays).orbit, AU_DISPLAY_SCALE, .2),
+      earth: makeOrbitPath(planetSnapshot(PLANET_ELEMENTS.earth, initialDays).orbit, AU_DISPLAY_SCALE, .27),
+      mars: makeOrbitPath(planetSnapshot(PLANET_ELEMENTS.mars, initialDays).orbit, AU_DISPLAY_SCALE, .2),
+      moon: makeOrbitPath(moonSnapshot(initialDays).orbit, MOON_VISUAL_SCALE, .38, 180)
+    };
+    Object.values(orbitLines).forEach(line => scene.add(line));
     const moonOrbitGroup = new THREE.Group();
-    moonOrbitGroup.position.copy(initialPositions.earth);
-    moonOrbitGroup.add(makeOrbitPath(MOON_ELEMENTS, MOON_VISUAL_SCALE, .42, 180));
     scene.add(moonOrbitGroup);
 
     const mercury = addSimplePlanet(scene, "Mercury", initialPositions.mercury, .27, 0x9a9a91, PLANET_ELEMENTS.mercury.axialTiltDeg);
@@ -629,7 +722,6 @@ export default function SolarSystemView(props: Props) {
     let focusAnimating=false;
 
     const visuals = new Map<string, { group: THREE.Group; routeLine?: THREE.Line; designId: string }>();
-    const curves = new Map<string, THREE.QuadraticBezierCurve3>();
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let pointerDown: {x:number;y:number}|null=null;
@@ -737,6 +829,12 @@ export default function SolarSystemView(props: Props) {
         const gameTime = current.simHours + fraction;
         const days = daysSinceJ2000(gameTime);
         const positions = getSystemPositions(gameTime);
+        const ephemerisDays = daysSinceJ2000(gameTime);
+        updateOrbitPath(orbitLines.mercury, planetSnapshot(PLANET_ELEMENTS.mercury, ephemerisDays).orbit, AU_DISPLAY_SCALE);
+        updateOrbitPath(orbitLines.venus, planetSnapshot(PLANET_ELEMENTS.venus, ephemerisDays).orbit, AU_DISPLAY_SCALE);
+        updateOrbitPath(orbitLines.earth, planetSnapshot(PLANET_ELEMENTS.earth, ephemerisDays).orbit, AU_DISPLAY_SCALE);
+        updateOrbitPath(orbitLines.mars, planetSnapshot(PLANET_ELEMENTS.mars, ephemerisDays).orbit, AU_DISPLAY_SCALE);
+        updateOrbitPath(orbitLines.moon, moonSnapshot(ephemerisDays).orbit, MOON_VISUAL_SCALE, 180);
         const docked = new Map<string, number>();
         const active = new Set<string>();
         const focusedId = current.hoveredShipId || current.selectedShipId;
