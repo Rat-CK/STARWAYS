@@ -375,7 +375,6 @@ function makeLabel(text: string, color = "#c7d9ed"): THREE.Sprite {
 
 function setWorldLabel(sprite:THREE.Sprite,anchor:THREE.Vector3,offset:THREE.Vector3):void{
   sprite.userData.worldLabel=true;
-  sprite.userData.baseScale=sprite.scale.clone();
   sprite.userData.anchor=anchor.clone();
   sprite.userData.offset=offset.clone();
   sprite.position.copy(anchor).add(offset);
@@ -628,32 +627,19 @@ export default function SolarSystemView(props: Props) {
     const scene = new THREE.Scene();
     scene.background = makeNebulaBackground();
     const camera = new THREE.OrthographicCamera(-21, 21, 10.5, -10.5, .1, 160);
-    // The Solar System's orbital plane is XY; its northern axis is +Z.
-    // Start directly above the north pole. The camera may tilt away by at most 45 degrees.
-    camera.up.set(0, 1, 0);
+    // STARWAYS 0.3 fixed 2.5D system view.
+    // The camera is fixed 45 degrees above the orbital plane, on the northern (+Z) side.
+    // It never pans, tilts, rotates, zooms or auto-focuses; only simulation objects move.
     const cameraTarget = new THREE.Vector3(0, 0, 0);
-    // Start on the northern (+Z) side, 45 degrees away from straight overhead.
-    // This is 45 degrees above the orbital plane, matching the 2.5D strategic-map view.
-    // 0 degrees is directly overhead; 90 degrees is side-on along the orbital plane.
-    let cameraTilt = THREE.MathUtils.degToRad(45);
     const cameraRadius = 48;
-    const MAX_CAMERA_TILT = THREE.MathUtils.degToRad(110);
-    const updateCameraPose = () => {
-      // Fixed camera meridian: position stays on the -Y side of the +Z/North hemisphere.
-      // Only pitch changes. The camera never yaws around the Solar System, so the map cannot roll.
-      const horizontal = Math.sin(cameraTilt) * cameraRadius;
-      camera.position.set(0, -horizontal, Math.cos(cameraTilt) * cameraRadius).add(cameraTarget);
-
-      // Keep celestial north (+Z) projected upwards in screen space at every pitch angle.
-      // At the exact North Pole the projection is singular, so use the stable +Y screen-up fallback.
-      const viewDirection = camera.position.clone().sub(cameraTarget).normalize();
-      const northUp = new THREE.Vector3(0, 0, 1)
-        .addScaledVector(viewDirection, -viewDirection.z);
-      if (northUp.lengthSq() > 1e-8) camera.up.copy(northUp.normalize());
-      else camera.up.set(0, 1, 0);
-      camera.lookAt(cameraTarget);
-    };
-    updateCameraPose();
+    const fixedTilt = THREE.MathUtils.degToRad(45);
+    const horizontal = Math.sin(fixedTilt) * cameraRadius;
+    camera.position.set(0, -horizontal, Math.cos(fixedTilt) * cameraRadius);
+    const viewDirection = camera.position.clone().sub(cameraTarget).normalize();
+    const northUp = new THREE.Vector3(0, 0, 1)
+      .addScaledVector(viewDirection, -viewDirection.z);
+    camera.up.copy(northUp.normalize());
+    camera.lookAt(cameraTarget);
     const initialPositions = getSystemPositions(0);
     scene.add(new THREE.AmbientLight(0x9cb4ce, 1.15));
     const sunlight = new THREE.PointLight(0xffdda8, 1750, 90, 1.4);
@@ -749,15 +735,9 @@ export default function SolarSystemView(props: Props) {
       "luna-surface": selectionRing(initialPositions.moon, .56),
       "earth-orbit": selectionRing(stationPosition, .78)
     };
-    let previousFocusId="";
-    const focusTarget=new THREE.Vector3();
-    let focusAnimating=false;
-
     const visuals = new Map<string, { group: THREE.Group; routeLine?: THREE.Line; designId: string }>();
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
-    let pointerDown: {x:number;y:number;lastX:number;lastY:number;button:number;mode:"pan"|"tilt"}|null=null;
-    let dragged=false;
     const removeRoute = (visual: { group: THREE.Group; routeLine?: THREE.Line; designId: string }) => {
       if (!visual.routeLine) return;
       scene.remove(visual.routeLine);
@@ -774,7 +754,7 @@ export default function SolarSystemView(props: Props) {
       }
       return visual;
     };
-    const raycast = (event: PointerEvent) => {
+    const raycast = (event: MouseEvent) => {
       const rect=canvas.getBoundingClientRect();
       pointer.x=((event.clientX-rect.left)/Math.max(1,rect.width))*2-1;
       pointer.y=-(((event.clientY-rect.top)/Math.max(1,rect.height))*2-1);
@@ -791,63 +771,14 @@ export default function SolarSystemView(props: Props) {
       }
       return {shipId:"",locationId:""};
     };
-    const handleDown=(event:PointerEvent)=>{
-      if(event.button!==0 && event.button!==2)return;
-      const mode=event.button===2 || event.shiftKey ? "tilt" : "pan";
-      pointerDown={x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,button:event.button,mode};
-      dragged=false;
-      canvas.setPointerCapture?.(event.pointerId);
-    };
     const handleMove=(event:PointerEvent)=>{
-      if(pointerDown){
-        const dx=event.clientX-pointerDown.lastX;
-        const dy=event.clientY-pointerDown.lastY;
-        if(Math.hypot(event.clientX-pointerDown.x,event.clientY-pointerDown.y)>5)dragged=true;
-        if(dragged){
-          if(pointerDown.mode==="pan"){
-            // Pan along the camera's actual screen axes so the map follows the pointer
-            // consistently at every tilt and azimuth (including the 45-degree default).
-            const worldPerPixel=(camera.top-camera.bottom)/(Math.max(1,canvas.clientHeight)*camera.zoom);
-            camera.updateMatrixWorld(true);
-            const screenRight=new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion);
-            const screenUp=new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion);
-            cameraTarget.addScaledVector(screenRight,-dx*worldPerPixel);
-            cameraTarget.addScaledVector(screenUp,dy*worldPerPixel);
-          }else{
-            // Right-drag or Shift+left-drag changes pitch only.
-            // Horizontal pointer movement is intentionally ignored: yaw caused the scene to roll/invert.
-            cameraTilt=THREE.MathUtils.clamp(cameraTilt+dy*.006,0,MAX_CAMERA_TILT);
-          }
-          updateCameraPose();
-        }
-        pointerDown.lastX=event.clientX;
-        pointerDown.lastY=event.clientY;
-        canvas.style.cursor=dragged?"grabbing":"grab";
-        if(dragged){propsRef.current.onHoverShip("");return;}
-      }
       const target=raycast(event);
-      canvas.style.cursor=target.shipId||target.locationId?"pointer":"grab";
+      canvas.style.cursor=target.shipId||target.locationId?"pointer":"default";
       propsRef.current.onHoverShip(target.shipId);
     };
-    const handleUp=(event:PointerEvent)=>{
-      pointerDown=null;
-      try{if(canvas.hasPointerCapture?.(event.pointerId))canvas.releasePointerCapture(event.pointerId);}catch{}
-    };
     const handleLeave=()=>{
-      pointerDown=null;
-      dragged=false;
-      canvas.style.cursor="grab";
+      canvas.style.cursor="default";
       propsRef.current.onHoverShip("");
-    };
-    const handleWheel=(event:WheelEvent)=>{
-      event.preventDefault();
-      camera.zoom=THREE.MathUtils.clamp(camera.zoom*Math.exp(-event.deltaY*.001),.62,6.5);
-      camera.updateProjectionMatrix();
-    };
-    const handleContextMenu=(event:MouseEvent)=>{
-      // Prevent the browser's Save Image / context menu from stealing right-drag camera input.
-      event.preventDefault();
-      event.stopPropagation();
     };
     const handleContextLost=(event:Event)=>{
       event.preventDefault();
@@ -856,21 +787,15 @@ export default function SolarSystemView(props: Props) {
     };
     canvas.addEventListener("webglcontextlost",handleContextLost,false);
     const handleClick=(event:MouseEvent)=>{
-      if(dragged){dragged=false;return;}
-      const target=raycast(event as unknown as PointerEvent);
+      const target=raycast(event);
       if(target.shipId){propsRef.current.onSelectShip(target.shipId);}
       else if(target.locationId){propsRef.current.onSelectShip("");propsRef.current.onSelectLocation(target.locationId);}
       else propsRef.current.onSelectShip("");
     };
-    canvas.addEventListener("contextmenu",handleContextMenu);
-    canvas.addEventListener("pointerdown",handleDown);
-    canvas.addEventListener("pointerup",handleUp);
-    canvas.addEventListener("pointercancel",handleLeave);
-    canvas.addEventListener("pointermove", handleMove);
-    canvas.addEventListener("pointerleave", handleLeave);
-    canvas.addEventListener("wheel",handleWheel,{passive:false});
-    canvas.addEventListener("click", handleClick);
-    canvas.style.cursor = "grab";
+    canvas.addEventListener("pointermove",handleMove);
+    canvas.addEventListener("pointerleave",handleLeave);
+    canvas.addEventListener("click",handleClick);
+    canvas.style.cursor="default";
 
     const resize = () => {
       const width = Math.max(1, canvas.clientWidth);
@@ -926,26 +851,6 @@ export default function SolarSystemView(props: Props) {
         (mars.userData.spinGroup as THREE.Group).rotation.y = Math.PI * 2 * days / PLANET_ELEMENTS.mars.siderealRotationDays;
         sun.rotation.y = Math.PI * 2 * days / 25.38;
 
-        if (current.selectedLocationId !== previousFocusId) {
-          previousFocusId = current.selectedLocationId;
-          const focusPoint = current.selectedLocationId ? locationPoint(current.selectedLocationId, positions) : undefined;
-          if (focusPoint) {
-            focusTarget.copy(focusPoint);
-            focusAnimating = true;
-          }
-        }
-        if (focusAnimating) {
-          const offset = focusTarget.clone().sub(cameraTarget);
-          if (offset.length() > .012) {
-            offset.multiplyScalar(.055);
-            cameraTarget.add(offset);
-          } else {
-            cameraTarget.copy(focusTarget);
-            focusAnimating = false;
-          }
-          updateCameraPose();
-        }
-
         selectionRings["earth-surface"].position.copy(positions.earth);
         selectionRings["luna-surface"].position.copy(positions.moon);
         selectionRings["earth-orbit"].position.copy(locationPoint("earth-orbit", positions));
@@ -964,14 +869,9 @@ export default function SolarSystemView(props: Props) {
         scene.traverse((object) => {
           if (!object.userData.worldLabel) return;
           const sprite = object as THREE.Sprite;
-          const factor = 1 / Math.max(.62, camera.zoom);
-          const baseScale = sprite.userData.baseScale as THREE.Vector3;
           const anchor = sprite.userData.anchor as THREE.Vector3;
           const offset = sprite.userData.offset as THREE.Vector3;
-          sprite.scale.copy(baseScale).multiplyScalar(factor);
-          sprite.position.copy(anchor).addScaledVector(offset, factor);
-          const locationId = sprite.userData.locationId as string | undefined;
-          sprite.visible = !(camera.zoom > 2.1 && current.selectedLocationId && locationId && locationId !== current.selectedLocationId);
+          sprite.position.copy(anchor).add(offset);
         });
 
         for (const ship of current.ships) {
@@ -1035,15 +935,10 @@ export default function SolarSystemView(props: Props) {
     return () => {
       renderer.setAnimationLoop(null);
       observer.disconnect();
-      canvas.removeEventListener("contextmenu",handleContextMenu);
-      canvas.removeEventListener("pointerdown",handleDown);
-      canvas.removeEventListener("pointerup",handleUp);
-      canvas.removeEventListener("pointercancel",handleLeave);
-      canvas.removeEventListener("pointermove", handleMove);
-      canvas.removeEventListener("pointerleave", handleLeave);
-      canvas.removeEventListener("wheel",handleWheel);
+      canvas.removeEventListener("pointermove",handleMove);
+      canvas.removeEventListener("pointerleave",handleLeave);
       canvas.removeEventListener("webglcontextlost",handleContextLost);
-      canvas.removeEventListener("click", handleClick);
+      canvas.removeEventListener("click",handleClick);
       scene.traverse((object) => {
         const mesh = object as THREE.Mesh;
         if (mesh.geometry) mesh.geometry.dispose();
@@ -1073,12 +968,12 @@ export default function SolarSystemView(props: Props) {
   return (
     <div className="system-map-wrap realistic-map-wrap">
       <div className="realistic-space-stage">
-        <canvas ref={canvasRef} className="solar-system-canvas" aria-label="Interactive three-dimensional Solar System with live spacecraft" role="img" />
+        <canvas ref={canvasRef} className="solar-system-canvas" aria-label="Fixed-perspective 2.5D Solar System map with live planetary orbits, rotations and spacecraft. Select planets and ships to inspect." role="img" />
         {renderError && (
           <div className="world-scene-error">
             <div className="world-scene-error-copy">
               <span className="eyebrow">NAVIGATION DISPLAY ERROR</span>
-              <strong>The 3D scene could not start</strong>
+              <strong>The Solar System display could not start</strong>
               <p>{renderError}</p>
               <button onClick={() => window.location.reload()}>RELOAD DISPLAY</button>
             </div>
@@ -1093,7 +988,7 @@ export default function SolarSystemView(props: Props) {
           </div>
         )}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
-        <div className="space-scene-corner space-scene-corner-right">SYSTEM VIEW · FIXED NORTH MERIDIAN · 45° START · 110° PITCH LIMIT · LEFT-DRAG TO PAN · RIGHT-DRAG / SHIFT-DRAG TO TILT · SCROLL TO ZOOM</div>
+        <div className="space-scene-corner space-scene-corner-right">FIXED 2.5D SYSTEM VIEW · LIVE ORBITS & ROTATION · SELECT PLANETS OR SHIPS TO INSPECT</div>
         <div className="space-scene-legend">
           <span><i className="scene-dot sun" /> Central star</span>
           <span><i className="scene-dot inhabited" /> Active location</span>
