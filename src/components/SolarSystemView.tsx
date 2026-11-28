@@ -57,7 +57,7 @@ type SystemPositions = {
 type HitTarget = { kind: "location" | "ship"; id: string; x: number; y: number; radius: number };
 
 const GAME_EPOCH_DAYS_FROM_J2000 = 29219.5;
-const MOON_VISUAL_STRETCH = 150; // Display-only exaggeration for legibility; lunar timing remains unchanged.
+const MOON_VISUAL_STRETCH = 8; // Small display-only exaggeration; lunar orbital period and position calculations remain unchanged.
 
 const PLANET_ELEMENTS: Record<"mercury" | "venus" | "earth" | "mars", PlanetOrbit> = {
   mercury: {
