@@ -383,6 +383,8 @@ export default function SolarSystemView(props: Props) {
       "earth-orbit":selectionRing(LOCATION_POINTS["earth-orbit"],.78)
     };
     let previousFocusId="";
+    const focusTarget=new THREE.Vector3();
+    let focusAnimating=false;
 
     const visuals = new Map<string, { group: THREE.Group; routeLine?: THREE.Line; designId: string }>();
     const curves = new Map<string, THREE.QuadraticBezierCurve3>();
@@ -417,13 +419,13 @@ export default function SolarSystemView(props: Props) {
       raycaster.setFromCamera(pointer,camera);
       const objects=[...Array.from(visuals.values()).map((visual)=>visual.group),...selectableLocations];
       const hits=raycaster.intersectObjects(objects,true);
-      const hit=hits[0];
-      if(!hit)return {shipId:"",locationId:""};
-      let current:THREE.Object3D|null=hit.object;
-      while(current){
-        if(typeof current.userData.shipId==="string")return {shipId:current.userData.shipId as string,locationId:""};
-        if(typeof current.userData.locationId==="string")return {shipId:"",locationId:current.userData.locationId as string};
-        current=current.parent;
+      for(const hit of hits){
+        let current:THREE.Object3D|null=hit.object;
+        while(current){
+          if(typeof current.userData.shipId==="string")return {shipId:current.userData.shipId as string,locationId:""};
+          if(typeof current.userData.locationId==="string")return {shipId:"",locationId:current.userData.locationId as string};
+          current=current.parent;
+        }
       }
       return {shipId:"",locationId:""};
     };
@@ -474,13 +476,17 @@ export default function SolarSystemView(props: Props) {
       const focusedId = current.hoveredShipId || current.selectedShipId;
       if(current.selectedLocationId!==previousFocusId){
         previousFocusId=current.selectedLocationId;
+        const focusPoint=LOCATION_POINTS[current.selectedLocationId];
+        if(focusPoint){focusTarget.copy(focusPoint);focusAnimating=true;}
       }
-      const focusPoint=LOCATION_POINTS[current.selectedLocationId];
-      if(focusPoint){
-        const offset=focusPoint.clone().sub(controls.target);
-        if(offset.length()>.008){
-          offset.multiplyScalar(.035);
+      if(focusAnimating){
+        const offset=focusTarget.clone().sub(controls.target);
+        if(offset.length()>.012){
+          offset.multiplyScalar(.055);
           controls.target.add(offset);camera.position.add(offset);
+        }else{
+          controls.target.copy(focusTarget);
+          focusAnimating=false;
         }
       }
       Object.entries(selectionRings).forEach(([id,ring])=>{ring.visible=id===current.selectedLocationId;ring.rotation.z+=.0015;});
