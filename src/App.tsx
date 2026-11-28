@@ -106,7 +106,6 @@ function SystemMap({
   const destination = focusedShip?.destinationId ? locations.find((location) => location.id === focusedShip.destinationId) : undefined;
   const focusedDesign = focusedShip ? getDesign(focusedShip.designId) : undefined;
   const cargoItems = focusedShip ? COMMODITIES.filter((commodity) => (focusedShip.cargo[commodity.id] ?? 0) > 0) : [];
-  const activeRoutes = new Set(ships.filter((ship) => ship.status === "in_transit" && ship.destinationId).map((ship) => [ship.locationId, ship.destinationId].sort().join(":"))).size;
   const eta = focusedShip?.status === "in_transit" ? simHours + focusedShip.journeyRemainingHours : undefined;
   const etaClock = eta === undefined ? "" : String(Math.floor(eta % 24)).padStart(2, "0") + ":00";
 
