@@ -612,10 +612,10 @@ export default function SolarSystemView(props: Props) {
     // Start directly above the north pole. The camera may tilt away by at most 45 degrees.
     camera.up.set(0, 1, 0);
     const cameraTarget = new THREE.Vector3(0, 0, 0);
-    // Start on the orbital plane itself, looking sideways across the system.
-    // Drag upward to raise the view towards the +Z north pole; 0 degrees is directly overhead.
-    // 90 degrees is edge-on along the orbital plane; 110 degrees allows a small view from below.
-    let cameraTilt = THREE.MathUtils.degToRad(90);
+    // Start just above the northern side of the orbital plane, looking south towards the system.
+    // 80 degrees from +Z places the camera 10 degrees above the ecliptic, not underneath it.
+    // Drag upward to look farther north; 0 degrees is directly over the North Pole.
+    let cameraTilt = THREE.MathUtils.degToRad(80);
     let cameraAzimuth = 0;
     const cameraRadius = 48;
     const MAX_CAMERA_TILT = THREE.MathUtils.degToRad(110);
@@ -626,12 +626,13 @@ export default function SolarSystemView(props: Props) {
         Math.cos(cameraAzimuth) * horizontal,
         Math.cos(cameraTilt) * cameraRadius
       ).add(cameraTarget);
-      // Keep the north direction visually upright as the camera crosses the orbital plane.
+      // Keep the orbital plane's +Y direction as screen-up.
+      // This preserves a right-handed north-side view: +X is screen-right and prograde motion is CCW.
       const viewDirection = camera.position.clone().sub(cameraTarget).normalize();
-      const northUp = new THREE.Vector3(0, 0, 1)
-        .addScaledVector(viewDirection, -viewDirection.z);
-      if (northUp.lengthSq() > 1e-8) camera.up.copy(northUp.normalize());
-      else camera.up.set(0, 1, 0);
+      const orbitalUp = new THREE.Vector3(0, 1, 0)
+        .addScaledVector(viewDirection, -viewDirection.y);
+      if (orbitalUp.lengthSq() > 1e-8) camera.up.copy(orbitalUp.normalize());
+      else camera.up.set(0, 0, 1);
       camera.lookAt(cameraTarget);
     };
     updateCameraPose();
@@ -1070,7 +1071,7 @@ export default function SolarSystemView(props: Props) {
           </div>
         )}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
-        <div className="space-scene-corner space-scene-corner-right">SYSTEM VIEW · 90° SIDE-ON START · DRAG UP TOWARDS NORTH · 110° LOWER LIMIT · LEFT-DRAG TO PAN · RIGHT-DRAG / SHIFT-DRAG TO TILT · SCROLL TO ZOOM</div>
+        <div className="space-scene-corner space-scene-corner-right">SYSTEM VIEW · 10° ABOVE NORTH SIDE · TILT UP TOWARDS NORTH · 110° LOWER-SIDE EXPLORATION · LEFT-DRAG TO PAN · RIGHT-DRAG / SHIFT-DRAG TO TILT · SCROLL TO ZOOM</div>
         <div className="space-scene-legend">
           <span><i className="scene-dot sun" /> Central star</span>
           <span><i className="scene-dot inhabited" /> Active location</span>
