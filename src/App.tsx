@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Activity,
   ArrowLeftRight,
   ArrowUpRight,
   Boxes,
@@ -18,7 +17,6 @@ import {
   Rocket,
   Ship as ShipIcon,
   ShoppingCart,
-  Sparkles,
   Truck,
   Wallet
 } from "lucide-react";
@@ -98,7 +96,6 @@ function App() {
   const selectedLocation = game.locations.find((location) => location.id === selectedLocationId) ?? game.locations[0];
   const fleetInTransit = game.ships.filter((ship) => ship.status === "in_transit").length;
   const totalCargo = game.ships.reduce((sum, ship) => sum + Object.values(ship.cargo).reduce((acc, value) => acc + (value ?? 0), 0), 0);
-  const lunarLocation = game.locations.find((location) => location.id === "luna-surface")!;
   const lastEvents = useMemo(() => game.activities.slice(0, 5), [game.activities]);
 
   function perform(action: () => GameState) {
