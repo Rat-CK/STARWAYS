@@ -313,10 +313,6 @@ export default function SolarSystemView(props: Props) {
       };
     });
 
-    const toScreen = (point: Point, centerX: number, centerY: number, scale: number) => ({
-      x: centerX + point.x * scale,
-      y: centerY + point.y * scale
-    });
     const findHit = (x: number, y: number) => {
       let best: HitTarget | undefined;
       let bestDistance = Infinity;
