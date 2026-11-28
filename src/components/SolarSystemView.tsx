@@ -180,7 +180,9 @@ function makeNebulaBackground(): THREE.CanvasTexture {
   clouds.forEach(([x,y,rx,ry,color])=>{
     ctx.save();ctx.translate(Number(x),Number(y));ctx.scale(Number(rx)/Number(ry),1);
     const gradient=ctx.createRadialGradient(0,0,5,0,0,Number(ry));
-    gradient.addColorStop(0,String(color));gradient.addColorStop(.42,String(color).replace(/\.\d+\)/,",.09)"));gradient.addColorStop(1,"rgba(3,7,18,0)");
+    const rgbaMatch=String(color).match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*[\d.]+\s*\)$/);
+    const softColor=rgbaMatch?`rgba(${rgbaMatch[1]},${rgbaMatch[2]},${rgbaMatch[3]},0.09)`:String(color);
+    gradient.addColorStop(0,String(color));gradient.addColorStop(.42,softColor);gradient.addColorStop(1,"rgba(3,7,18,0)");
     ctx.fillStyle=gradient;ctx.beginPath();ctx.arc(0,0,Number(ry),0,Math.PI*2);ctx.fill();ctx.restore();
   });
   ctx.save();ctx.globalAlpha=.12;ctx.strokeStyle="#8bb2dc";ctx.lineWidth=14;ctx.shadowColor="#5277bf";ctx.shadowBlur=40;
@@ -329,7 +331,7 @@ export default function SolarSystemView(props: Props) {
     const camera = new THREE.OrthographicCamera(-21, 21, 10.5, -10.5, .1, 160);
     camera.position.set(-3.2, 13, 46); camera.lookAt(-3.2, 0, 0);
     const controls=new OrbitControls(camera,canvas);
-    controls.enableDamping=true;controls.dampingFactor=.065;controls.enablePan=true;controls.enableZoom=true;controls.minZoom=.7;controls.maxZoom=5.2;controls.minPolarAngle=Math.PI/3.2;controls.maxPolarAngle=Math.PI/1.95;controls.target.set(-3.2,0,0);controls.update();
+    controls.enableDamping=true;controls.dampingFactor=.065;controls.enablePan=true;controls.enableRotate=true;controls.enableZoom=true;controls.screenSpacePanning=true;controls.mouseButtons.LEFT=THREE.MOUSE.PAN;controls.mouseButtons.MIDDLE=THREE.MOUSE.DOLLY;controls.mouseButtons.RIGHT=THREE.MOUSE.ROTATE;controls.minZoom=.7;controls.maxZoom=5.2;controls.minPolarAngle=Math.PI/3.2;controls.maxPolarAngle=Math.PI/1.95;controls.target.set(-3.2,0,0);controls.update();
     scene.add(new THREE.AmbientLight(0x9cb4ce, 1.15));
     const sunlight = new THREE.PointLight(0xffdda8, 1750, 90, 1.4);
     sunlight.position.copy(PLANET_POINTS.sun); scene.add(sunlight);
@@ -391,6 +393,8 @@ export default function SolarSystemView(props: Props) {
     const curves = new Map<string, THREE.QuadraticBezierCurve3>();
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
+    let pointerDown: {x:number;y:number}|null=null;
+    let dragged=false;
     const getCurve = (from: string, to: string) => {
       const key = from + ">" + to;
       let curve = curves.get(key);
@@ -430,12 +434,27 @@ export default function SolarSystemView(props: Props) {
       }
       return {shipId:"",locationId:""};
     };
+    const handleDown=(event:PointerEvent)=>{
+      pointerDown={x:event.clientX,y:event.clientY};
+      dragged=false;
+    };
     const handleMove=(event:PointerEvent)=>{
+      if(pointerDown){
+        const dx=event.clientX-pointerDown.x;
+        const dy=event.clientY-pointerDown.y;
+        if(Math.hypot(dx,dy)>5)dragged=true;
+      }
+      if(dragged){
+        canvas.style.cursor="grabbing";
+        propsRef.current.onHoverShip("");
+        return;
+      }
       const target=raycast(event);
       canvas.style.cursor=target.shipId||target.locationId?"pointer":"grab";
       propsRef.current.onHoverShip(target.shipId);
     };
-    const handleLeave=()=>{canvas.style.cursor="grab";propsRef.current.onHoverShip("");};
+    const handleUp=()=>{pointerDown=null;};
+    const handleLeave=()=>{pointerDown=null;dragged=false;canvas.style.cursor="grab";propsRef.current.onHoverShip("");};
     const handleContextLost=(event:Event)=>{
       event.preventDefault();
       setRenderError("The browser lost the WebGL graphics context. Close other graphics-heavy tabs and reload STARWAYS.");
@@ -443,11 +462,15 @@ export default function SolarSystemView(props: Props) {
     };
     canvas.addEventListener("webglcontextlost",handleContextLost,false);
     const handleClick=(event:MouseEvent)=>{
+      if(dragged){dragged=false;return;}
       const target=raycast(event as unknown as PointerEvent);
       if(target.shipId){propsRef.current.onSelectShip(target.shipId);}
       else if(target.locationId){propsRef.current.onSelectShip("");propsRef.current.onSelectLocation(target.locationId);}
       else propsRef.current.onSelectShip("");
     };
+    canvas.addEventListener("pointerdown",handleDown);
+    canvas.addEventListener("pointerup",handleUp);
+    canvas.addEventListener("pointercancel",handleLeave);
     canvas.addEventListener("pointermove", handleMove);
     canvas.addEventListener("pointerleave", handleLeave);
     canvas.addEventListener("click", handleClick);
@@ -552,6 +575,9 @@ export default function SolarSystemView(props: Props) {
       renderer.setAnimationLoop(null);
       controls.dispose();
       observer.disconnect();
+      canvas.removeEventListener("pointerdown",handleDown);
+      canvas.removeEventListener("pointerup",handleUp);
+      canvas.removeEventListener("pointercancel",handleLeave);
       canvas.removeEventListener("pointermove", handleMove);
       canvas.removeEventListener("pointerleave", handleLeave);
       canvas.removeEventListener("webglcontextlost",handleContextLost);
@@ -605,7 +631,7 @@ export default function SolarSystemView(props: Props) {
           </div>
         )}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
-        <div className="space-scene-corner space-scene-corner-right">ORBITAL VIEW · DRAG TO ORBIT · SCROLL TO ZOOM</div>
+        <div className="space-scene-corner space-scene-corner-right">DRAG TO PAN · RIGHT-DRAG TO ROTATE · SCROLL TO ZOOM</div>
         <div className="space-scene-legend">
           <span><i className="scene-dot sun" /> Central star</span>
           <span><i className="scene-dot inhabited" /> Active location</span>

@@ -65,7 +65,7 @@ function App() {
   const [selectedShipId, setSelectedShipId] = useState("");
   const [mapSelectedShipId, setMapSelectedShipId] = useState("");
   const [mapHoveredShipId, setMapHoveredShipId] = useState("");
-  const [selectedLocationId, setSelectedLocationId] = useState("earth-surface");
+  const [selectedLocationId, setSelectedLocationId] = useState("");
   const [destinationId, setDestinationId] = useState("luna-surface");
   const [cargoId, setCargoId] = useState<CommodityId>("food");
   const [cargoQuantity, setCargoQuantity] = useState(1);

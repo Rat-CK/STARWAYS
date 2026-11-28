@@ -333,7 +333,7 @@ button:disabled{cursor:not-allowed;opacity:.42}
 
 /* Explicit renderer failure state */
 .world-scene-error{position:absolute;z-index:12;inset:0;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#112846 0%,#081326 53%,#030813 100%)}
-.world-scene-error-copy{position:absolute;z-index:3;left:22px;top:22px;max-width:360px;padding:13px 15px;border:1px solid rgba(105,164,205,.58);border-radius:5px;background:rgba(3,10,20,.88);box-shadow:0 8px 28px rgba(0,0,0,.36);color:#dcebf7}
+.world-scene-error-copy{position:absolute;z-index:3;left:360px;top:132px;max-width:420px;padding:13px 15px;border:1px solid rgba(105,164,205,.58);border-radius:5px;background:rgba(3,10,20,.88);box-shadow:0 8px 28px rgba(0,0,0,.36);color:#dcebf7}
 .world-scene-error-copy .eyebrow{color:#89b8d8}
 .world-scene-error-copy strong{display:block;margin-top:6px;font:600 13px 'Space Grotesk'}
 .world-scene-error-copy p{font-size:9px;line-height:1.5;color:#a8bdcf;overflow-wrap:anywhere}
@@ -349,3 +349,11 @@ button:disabled{cursor:not-allowed;opacity:.42}
 .fallback-mars{left:80%;top:55%;width:42px;height:42px;background:radial-gradient(circle at 32% 30%,#d68d6e,#874338 72%)}
 .fallback-label{position:absolute;color:#b4cce1;font:9px 'DM Mono';letter-spacing:.12em;text-shadow:0 1px 8px #000}
 .label-earth{left:42%;top:62%}.label-moon{left:64%;top:34%}.label-mars{left:80%;top:65%}
+
+/* Navigation gestures and renderer diagnostics */
+.solar-system-canvas{cursor:grab;touch-action:none}
+.solar-system-canvas:active{cursor:grabbing}
+.world-scene-error-copy{max-width:min(420px,calc(100% - 390px))}
+@media(max-width:720px){
+  .world-scene-error-copy{left:8px;right:8px;top:128px;max-width:none}
+}
