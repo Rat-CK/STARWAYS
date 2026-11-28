@@ -103,7 +103,7 @@ function App() {
   useEffect(() => {
     if (paused) return;
     const timer = window.setInterval(() => {
-      setGame((current) => advanceHours(current, 6 * speed));
+      setGame((current) => advanceHours(current, speed));
     }, 1000);
     return () => window.clearInterval(timer);
   }, [paused, speed]);

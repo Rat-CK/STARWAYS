@@ -29,7 +29,7 @@ No operation should teleport goods between locations.
 These numbers are deliberately provisional and exist to make the first playable loop testable:
 
 - Simulation starts on 1 January 2080.
-- At 1×, six simulation hours pass per real second.
+- At 1×, one simulation hour passes per real second.
 - Small Solar Vessel: 6 t, one-tonne cargo positions, food and water compatibility, 72-hour Earth–Luna prototype journey.
 - Heavy Chemical Thrust: 18 t, mixed freight compatibility, 54-hour prototype journey.
 - The government shipyard begins with 12 Small Solar Vessels and 6 Heavy Chemical Thrust vessels.
