@@ -617,7 +617,7 @@ export default function SolarSystemView(props: Props) {
     // This is 45 degrees above the orbital plane, matching the 2.5D strategic-map view.
     // 0 degrees is directly overhead; 90 degrees is side-on along the orbital plane.
     let cameraTilt = THREE.MathUtils.degToRad(45);
-    let cameraAzimuth = 0;
+    let cameraAzimuth = Math.PI;
     const cameraRadius = 48;
     const MAX_CAMERA_TILT = THREE.MathUtils.degToRad(110);
     const updateCameraPose = () => {
@@ -627,13 +627,13 @@ export default function SolarSystemView(props: Props) {
         Math.cos(cameraAzimuth) * horizontal,
         Math.cos(cameraTilt) * cameraRadius
       ).add(cameraTarget);
-      // Keep celestial north (+Z) above the orbital plane in the view.
-      // The camera is on +Z and looks south (-Z) towards the Sun and Earth.
+      // Project celestial north (+Z) onto the screen as up.
+      // The camera starts at azimuth 180 degrees so +X remains screen-right.
       const viewDirection = camera.position.clone().sub(cameraTarget).normalize();
       const northUp = new THREE.Vector3(0, 0, 1)
         .addScaledVector(viewDirection, -viewDirection.z);
       if (northUp.lengthSq() > 1e-8) camera.up.copy(northUp.normalize());
-      else camera.up.set(0, -1, 0); // Stable side-view limit when the camera is exactly over the pole.
+      else camera.up.set(0, 1, 0); // Keep +Y as screen-up for a straight-down North Pole view.
       camera.lookAt(cameraTarget);
     };
     updateCameraPose();
@@ -1072,7 +1072,7 @@ export default function SolarSystemView(props: Props) {
           </div>
         )}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
-        <div className="space-scene-corner space-scene-corner-right">SYSTEM VIEW · 45° FROM NORTH · CLOCKWISE ORBITS · 110° EXPERIMENTAL TILT LIMIT · LEFT-DRAG TO PAN · RIGHT-DRAG / SHIFT-DRAG TO TILT · SCROLL TO ZOOM</div>
+        <div className="space-scene-corner space-scene-corner-right">SYSTEM VIEW · 45° FROM NORTH · CLOCKWISE DISPLAY · 110° EXPERIMENTAL TILT LIMIT · LEFT-DRAG TO PAN · RIGHT-DRAG / SHIFT-DRAG TO TILT · SCROLL TO ZOOM</div>
         <div className="space-scene-legend">
           <span><i className="scene-dot sun" /> Central star</span>
           <span><i className="scene-dot inhabited" /> Active location</span>
