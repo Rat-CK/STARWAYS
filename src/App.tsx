@@ -1,25 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
-  ArrowDownRight,
   ArrowLeftRight,
   ArrowUpRight,
   Boxes,
   Building2,
   CalendarClock,
   CheckCircle2,
-  CircleDollarSign,
-  Clock3,
   Factory,
-  Gauge,
   Globe2,
   Home,
   Info,
-  Layers3,
   Package,
   Pause,
   Play,
-  Plus,
   RadioTower,
   Rocket,
   Ship as ShipIcon,
@@ -30,7 +24,7 @@ import {
 } from "lucide-react";
 import { advanceHours, buyShip, commissionShip, formatDuration, formatGameDate, getDesign, getMarketPrice, launchShip, loadCargo, purchaseGoods } from "./sim/engine";
 import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./sim/seed";
-import type { CommodityId, GameState, Location } from "./sim/types";
+import type { CommodityId, GameState } from "./sim/types";
 
 type Page = "overview" | "markets" | "fleet" | "shipyard";
 
@@ -94,15 +88,6 @@ function SystemMap() {
   );
 }
 
-function SectionHeading({ eyebrow, title, detail, icon: Icon }: { eyebrow: string; title: string; detail?: string; icon: typeof Globe2 }) {
-  return (
-    <div className="section-heading">
-      <div className="section-icon"><Icon size={17} /></div>
-      <div><div className="eyebrow">{eyebrow}</div><h2>{title}</h2>{detail && <p>{detail}</p>}</div>
-    </div>
-  );
-}
-
 function App() {
   const [game, setGame] = useState<GameState>(readSavedState);
   const [page, setPage] = useState<Page>("overview");
@@ -114,7 +99,6 @@ function App() {
   const [destinationId, setDestinationId] = useState("luna-surface");
   const [cargoId, setCargoId] = useState<CommodityId>("food");
   const [cargoQuantity, setCargoQuantity] = useState(1);
-  const [marketQuantity, setMarketQuantity] = useState(1);
 
   useEffect(() => {
     if (paused) return;
@@ -135,7 +119,6 @@ function App() {
   const fleetInTransit = game.ships.filter((ship) => ship.status === "in_transit").length;
   const totalCargo = game.ships.reduce((sum, ship) => sum + Object.values(ship.cargo).reduce((acc, value) => acc + (value ?? 0), 0), 0);
   const lunarLocation = game.locations.find((location) => location.id === "luna-surface")!;
-  const earthLocation = game.locations.find((location) => location.id === "earth-surface")!;
   const lastEvents = useMemo(() => game.activities.slice(0, 5), [game.activities]);
 
   function perform(action: () => GameState) {
@@ -145,10 +128,6 @@ function App() {
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "The operation could not be completed.");
     }
-  }
-
-  function buyFromMarket(location: Location, commodityId: CommodityId) {
-    perform(() => purchaseGoods(game, location.id, commodityId, marketQuantity));
   }
 
   function loadSelectedShip() {
