@@ -172,8 +172,8 @@ function completeArrival(state: GameState, ship: Ship): void {
   addActivity(
     state,
     delivered.length > 0
-      ? `${ship.name} arrived at `${destination.name}`. Delivered `${delivered.join(", ")}`; market sale returned `${Math.round(revenue).toLocaleString()}` cr.`
-      : `${ship.name} arrived at `${destination.name}` after an empty repositioning leg. No goods were bought or sold.`,
+      ? `${ship.name} arrived at ${destination.name}. Delivered ${delivered.join(", ")}; market sale returned ${Math.round(revenue).toLocaleString()} cr.`
+      : `${ship.name} arrived at ${destination.name} after an empty repositioning leg. No goods were bought or sold.` ,
     "arrival"
   );
   void origin;

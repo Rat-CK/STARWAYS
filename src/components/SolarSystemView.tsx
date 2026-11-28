@@ -478,7 +478,7 @@ export default function SolarSystemView(props: Props) {
               <span className="map-inspector-icon"><Rocket size={16} /></span>
               <div><div className="eyebrow">VESSEL TRACKING · {focusedShip.id}</div><strong>{focusedShip.name}</strong><span>{design.name} · {design.propulsion}</span></div>
             </div>
-            <div className={\`map-inspector-status \${focusedShip.status}\`}>{focusedShip.status === "in_transit" ? "IN TRANSIT" : focusedShip.status.toUpperCase()}</div>
+            <div className={`map-inspector-status ${focusedShip.status}`}>{focusedShip.status === "in_transit" ? "IN TRANSIT" : focusedShip.status.toUpperCase()}</div>
           </div>
           <div className="map-inspector-route">
             <div><span>ROUTE</span><strong>{origin?.name ?? "Unknown"} {destination ? "→ " + destination.name : "· Docked"}</strong></div>
