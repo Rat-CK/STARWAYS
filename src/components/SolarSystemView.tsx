@@ -72,7 +72,7 @@ const PLANET_ELEMENTS: Record<"mercury" | "venus" | "earth" | "mars", PlanetOrbi
     ascendingNodeDeg: 76.67261496, ascendingNodeRate: -.27274174,
     perihelionLongitudeDeg: 131.76755713, perihelionRate: .05679648,
     meanLongitudeDeg: 181.97970850, meanLongitudeRate: 58517.81560260,
-    siderealRotationDays: -243.018, axialTiltDeg: 177.36, siderealOrbitDays: 224.701
+    siderealRotationDays: 243.018, axialTiltDeg: 177.36, siderealOrbitDays: 224.701
   },
   earth: {
     semiMajorAxisAU: 1.00000018, semiMajorAxisRate: -.00000003,
@@ -119,7 +119,7 @@ const MOON_ELEMENTS: MoonElements = {
   meanAnomalyAtJ2000Deg: 115.3654,
   meanAnomalyRateDegPerDay: 13.0649929,
   siderealRotationDays: 27.321661,
-  axialTiltDeg: 6.68
+  axialTiltDeg: 1.542
 };
 
 type SystemPositions = {
@@ -655,8 +655,12 @@ export default function SolarSystemView(props: Props) {
       mars: makeOrbitPath(planetSnapshot(PLANET_ELEMENTS.mars, initialDays).orbit, AU_DISPLAY_SCALE, .2),
       moon: makeOrbitPath(moonSnapshot(initialDays).orbit, MOON_VISUAL_SCALE, .38, 180)
     };
-    Object.values(orbitLines).forEach(line => scene.add(line));
+    Object.entries(orbitLines).forEach(([name, line]) => {
+      if (name !== "moon") scene.add(line);
+    });
     const moonOrbitGroup = new THREE.Group();
+    moonOrbitGroup.position.copy(initialPositions.earth);
+    moonOrbitGroup.add(orbitLines.moon);
     scene.add(moonOrbitGroup);
 
     const mercury = addSimplePlanet(scene, "Mercury", initialPositions.mercury, .27, 0x9a9a91, PLANET_ELEMENTS.mercury.axialTiltDeg);
@@ -848,11 +852,11 @@ export default function SolarSystemView(props: Props) {
         moonOrbitGroup.position.copy(positions.earth);
 
         // Axial rotations use signed sidereal periods. Venus is retrograde.
-        (mercury.userData.spinGroup as THREE.Group).rotation.y = Math.PI * 2 * days / PLANET_ELEMENTS.mercury.rotationPeriodDays;
-        (venus.userData.spinGroup as THREE.Group).rotation.y = Math.PI * 2 * days / PLANET_ELEMENTS.venus.rotationPeriodDays;
-        (earth.userData.spinGroup as THREE.Group).rotation.y = Math.PI * 2 * days / PLANET_ELEMENTS.earth.rotationPeriodDays;
-        (moon.userData.spinGroup as THREE.Group).rotation.y = Math.PI * 2 * days / MOON_ELEMENTS.rotationPeriodDays;
-        (mars.userData.spinGroup as THREE.Group).rotation.y = Math.PI * 2 * days / PLANET_ELEMENTS.mars.rotationPeriodDays;
+        (mercury.userData.spinGroup as THREE.Group).rotation.y = Math.PI * 2 * days / PLANET_ELEMENTS.mercury.siderealRotationDays;
+        (venus.userData.spinGroup as THREE.Group).rotation.y = Math.PI * 2 * days / PLANET_ELEMENTS.venus.siderealRotationDays;
+        (earth.userData.spinGroup as THREE.Group).rotation.y = Math.PI * 2 * days / PLANET_ELEMENTS.earth.siderealRotationDays;
+        (moon.userData.spinGroup as THREE.Group).rotation.y = Math.PI * 2 * days / MOON_ELEMENTS.siderealRotationDays;
+        (mars.userData.spinGroup as THREE.Group).rotation.y = Math.PI * 2 * days / PLANET_ELEMENTS.mars.siderealRotationDays;
         sun.rotation.y = Math.PI * 2 * days / 25.38;
 
         if (current.selectedLocationId !== previousFocusId) {
