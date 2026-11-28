@@ -303,7 +303,7 @@ export default function SolarSystemView(props: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const propsRef = useRef(props);
   const tickRef = useRef({ at: 0 });
-  const [webglError, setWebglError] = useState(false);
+  const [renderError, setRenderError] = useState("");
   propsRef.current = props;
 
   useEffect(() => { tickRef.current.at = performance.now(); }, [props.simHours, props.paused, props.speed]);
@@ -314,10 +314,11 @@ export default function SolarSystemView(props: Props) {
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
-    } catch {
-      setWebglError(true);
+    } catch (error) {
+      setRenderError(error instanceof Error ? error.message : "WebGL could not be initialised.");
       return;
     }
+    try {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -468,6 +469,7 @@ export default function SolarSystemView(props: Props) {
     };
 
     renderer.setAnimationLoop(() => {
+      try {
       const current = propsRef.current;
       const fraction = current.paused ? 0 : Math.min(current.speed, Math.max(0, (performance.now() - tickRef.current.at) / 1000 * current.speed));
       const gameTime = current.simHours + fraction;
@@ -534,6 +536,10 @@ export default function SolarSystemView(props: Props) {
       station.rotation.x += current.paused ? 0 : .00008 * current.speed;
       controls.update();
       renderer.render(scene, camera);
+      } catch (error) {
+        setRenderError(error instanceof Error ? error.message : "An unknown error stopped the 3D renderer.");
+        renderer.setAnimationLoop(null);
+      }
     });
 
     return () => {
@@ -554,6 +560,10 @@ export default function SolarSystemView(props: Props) {
       });
       renderer.dispose();
     };
+    } catch (error) {
+      renderer.dispose();
+      setRenderError(error instanceof Error ? error.message : "The Solar System scene could not be constructed.");
+    }
   }, []);
 
   const focusedShip = props.ships.find((ship) => ship.id === props.hoveredShipId)
@@ -569,7 +579,24 @@ export default function SolarSystemView(props: Props) {
     <div className="system-map-wrap realistic-map-wrap">
       <div className="realistic-space-stage">
         <canvas ref={canvasRef} className="solar-system-canvas" aria-label="Interactive three-dimensional Solar System with live spacecraft" role="img" />
-        {webglError && <div className="webgl-fallback"><Info size={18} /> 3D navigation requires WebGL support in your browser.</div>}
+        {renderError && (
+          <div className="world-scene-error">
+            <div className="world-scene-error-copy">
+              <span className="eyebrow">NAVIGATION DISPLAY ERROR</span>
+              <strong>The 3D scene could not start</strong>
+              <p>{renderError}</p>
+              <button onClick={() => window.location.reload()}>RELOAD DISPLAY</button>
+            </div>
+            <div className="world-scene-fallback" aria-label="Static Solar System fallback">
+              <div className="fallback-sun"/>
+              <div className="fallback-orbit orbit-one"/><div className="fallback-orbit orbit-two"/><div className="fallback-orbit orbit-three"/>
+              <div className="fallback-planet fallback-earth"><i/></div>
+              <div className="fallback-planet fallback-moon"/>
+              <div className="fallback-planet fallback-mars"/>
+              <div className="fallback-label label-earth">EARTH</div><div className="fallback-label label-moon">LUNA</div><div className="fallback-label label-mars">MARS</div>
+            </div>
+          </div>
+        )}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
         <div className="space-scene-corner space-scene-corner-right">ORBITAL VIEW · DRAG TO ORBIT · SCROLL TO ZOOM</div>
         <div className="space-scene-legend">
