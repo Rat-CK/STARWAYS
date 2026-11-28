@@ -303,7 +303,7 @@ export default function SolarSystemView(props: Props) {
     sunLabel.scale.set(1.8, .46, 1); sunLabel.position.set(PLANET_POINTS.sun.x, PLANET_POINTS.sun.y - 2.05, 0); scene.add(sunLabel);
     const marsLabel = makeLabel("Mars · Survey", "#e7ad9b");
     marsLabel.scale.set(3.2, .58, 1); marsLabel.position.set(PLANET_POINTS.mars.x, PLANET_POINTS.mars.y - 1.25, 0); scene.add(marsLabel);
-    addStation(scene);
+    const station = addStation(scene);
 
     const visuals = new Map<string, { group: THREE.Group; routeLine?: THREE.Line; designId: string }>();
     const curves = new Map<string, THREE.QuadraticBezierCurve3>();
