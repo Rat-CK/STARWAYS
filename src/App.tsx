@@ -195,6 +195,14 @@ function App() {
                   <span><i className="world-status-dot"/>{fleetInTransit} UNDERWAY</span>
                   <span>{game.ships.length} FLEET</span>
                 </div>
+                <div className="world-time-cluster">
+                  <span className="world-time-date"><CalendarClock size={12}/>{currentDate}</span>
+                  <span className={`sim-status ${paused ? "paused" : ""}`}><i/>{paused ? "PAUSED" : "LIVE"}</span>
+                  <div className="time-controls">
+                    <button className="control-button" title={paused ? "Resume simulation" : "Pause simulation"} onClick={()=>setPaused(value=>!value)}>{paused?<Play size={13}/>:<Pause size={13}/>}</button>
+                    {[1,4,16].map(value=><button key={value} className={`speed-button ${speed===value?"selected":""}`} onClick={()=>setSpeed(value)}>{value}×</button>)}
+                  </div>
+                </div>
               </div>
 
               <div className="world-map-layer">

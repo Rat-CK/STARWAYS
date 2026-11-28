@@ -225,14 +225,14 @@ button:disabled{cursor:not-allowed;opacity:.42}
 /* STARWAYS world-first command interface */
 .immersive-shell .sidebar{display:none}
 .immersive-shell .main-area{margin-left:0;width:100%;min-height:100vh}
-.immersive-shell .topbar{position:fixed;top:0;left:0;right:0;height:58px;z-index:30;padding:0 22px;background:linear-gradient(180deg,rgba(3,8,17,.94),rgba(3,8,17,.68));border-bottom:1px solid rgba(93,145,184,.26);backdrop-filter:blur(12px)}
+.immersive-shell .topbar{display:none}
 .immersive-shell .breadcrumb{color:#8ea5bd}
 .immersive-shell .breadcrumb strong{color:#d6e7f6}
 .immersive-shell .page-wrap.world-page-wrap{max-width:none;width:100%;height:100vh;min-height:650px;margin:0;padding:0;overflow:hidden}
 .immersive-shell .page-title-row{display:none}
 .immersive-shell .notice{position:fixed;top:68px;left:20px;right:20px;z-index:50;margin:0}
 .world-workspace{position:relative;width:100%;height:100vh;min-height:650px;overflow:hidden;background:#030813}
-.world-toolbar{position:absolute;z-index:22;top:70px;left:20px;right:20px;display:flex;align-items:center;gap:18px;min-height:48px;padding:7px 11px;border:1px solid rgba(77,126,165,.38);border-radius:6px;background:linear-gradient(100deg,rgba(4,13,25,.9),rgba(8,18,33,.72));backdrop-filter:blur(12px);box-shadow:0 8px 28px rgba(0,0,0,.22)}
+.world-toolbar{position:absolute;z-index:22;top:10px;left:16px;right:16px;display:flex;align-items:center;gap:18px;min-height:48px;padding:7px 11px;border:1px solid rgba(77,126,165,.38);border-radius:6px;background:linear-gradient(100deg,rgba(4,13,25,.9),rgba(8,18,33,.72));backdrop-filter:blur(12px);box-shadow:0 8px 28px rgba(0,0,0,.22)}
 .world-identity{display:flex;align-items:center;gap:10px;min-width:245px}
 .world-brand-mark{height:25px;display:flex;align-items:center;gap:3px;transform:skew(-16deg)}
 .world-brand-mark span{display:block;width:4px;border-radius:3px;background:linear-gradient(180deg,#80d9ef,#448ee6)}
@@ -419,4 +419,27 @@ button:disabled{cursor:not-allowed;opacity:.42}
   .world-tool-panel .market-table-head,.world-tool-panel .market-table-row{min-width:620px}
   .world-location-panel{z-index:18}
   .world-tool-panel{z-index:16}
+}
+
+
+/* One command bar for navigation, simulation clock and operations */
+.world-time-cluster{display:flex;align-items:center;gap:11px;margin-left:auto;flex-shrink:0}
+.world-time-date{display:flex;align-items:center;gap:6px;color:#a7bed2;font:8px 'DM Mono';white-space:nowrap}
+.world-time-date svg{color:#7caed1}
+.world-time-cluster .sim-status{white-space:nowrap;font-size:7px}
+.world-time-cluster .time-controls{flex-shrink:0}
+.world-identity{min-width:220px}
+@media(max-width:1120px){
+  .world-identity{min-width:175px}
+  .world-status-cluster{display:none}
+  .world-time-cluster{gap:7px}
+}
+@media(max-width:850px){
+  .world-time-date{display:none}
+  .world-identity{min-width:150px}
+}
+@media(max-width:720px){
+  .world-toolbar{top:7px;left:7px;right:7px}
+  .world-time-cluster{margin-left:auto}
+  .world-time-cluster .sim-status{display:none}
 }

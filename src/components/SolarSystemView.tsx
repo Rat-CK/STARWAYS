@@ -135,6 +135,14 @@ function makeLabel(text: string, color = "#c7d9ed"): THREE.Sprite {
   return sprite;
 }
 
+function setWorldLabel(sprite:THREE.Sprite,anchor:THREE.Vector3,offset:THREE.Vector3):void{
+  sprite.userData.worldLabel=true;
+  sprite.userData.baseScale=sprite.scale.clone();
+  sprite.userData.anchor=anchor.clone();
+  sprite.userData.offset=offset.clone();
+  sprite.position.copy(anchor).add(offset);
+}
+
 function makeCityLightsTexture(): THREE.CanvasTexture {
   const canvas=document.createElement("canvas");
   canvas.width=1024;canvas.height=512;
@@ -185,12 +193,26 @@ function makeNebulaBackground(): THREE.CanvasTexture {
     gradient.addColorStop(0,String(color));gradient.addColorStop(.42,softColor);gradient.addColorStop(1,"rgba(3,7,18,0)");
     ctx.fillStyle=gradient;ctx.beginPath();ctx.arc(0,0,Number(ry),0,Math.PI*2);ctx.fill();ctx.restore();
   });
-  ctx.save();ctx.globalAlpha=.12;ctx.strokeStyle="#8bb2dc";ctx.lineWidth=14;ctx.shadowColor="#5277bf";ctx.shadowBlur=40;
-  for(let i=0;i<18;i++){
-    ctx.beginPath();ctx.moveTo(-40,180+i*43);
-    ctx.bezierCurveTo(460,60+i*37,1080,420+i*21,2100,120+i*48);ctx.stroke();
-  }
-  ctx.restore();
+  // Broad, irregular dust veils provide depth without repetitive banding.
+  const wisps=[
+    [500,520,430,170,"rgba(45,86,157,.09)",-.32],
+    [1120,610,520,210,"rgba(109,55,145,.075)",.18],
+    [1570,350,390,170,"rgba(36,105,151,.075)",-.12],
+    [880,260,310,135,"rgba(72,92,160,.055)",.4]
+  ];
+  wisps.forEach(([x,y,rx,ry,color,angle])=>{
+    ctx.save();
+    ctx.translate(Number(x),Number(y));
+    ctx.rotate(Number(angle));
+    ctx.scale(Number(rx)/Number(ry),1);
+    const gradient=ctx.createRadialGradient(0,0,8,0,0,Number(ry));
+    gradient.addColorStop(0,String(color));
+    gradient.addColorStop(.55,"rgba(8,17,39,.025)");
+    gradient.addColorStop(1,"rgba(3,7,18,0)");
+    ctx.fillStyle=gradient;
+    ctx.beginPath();ctx.arc(0,0,Number(ry),0,Math.PI*2);ctx.fill();
+    ctx.restore();
+  });
   const texture=new THREE.CanvasTexture(canvas);
   texture.colorSpace=THREE.SRGBColorSpace;
   return texture;
@@ -237,7 +259,8 @@ function addStation(scene: THREE.Scene): THREE.Group {
   }
   station.scale.setScalar(.68); station.position.copy(LOCATION_POINTS["earth-orbit"]); scene.add(station);
   const label = makeLabel("Earth Orbit", "#a9d7f7");
-  label.position.set(station.position.x, station.position.y + 1.35, .2); scene.add(label);
+  setWorldLabel(label,station.position,new THREE.Vector3(0,1.35,.2));label.userData.locationId="earth-orbit";
+  scene.add(label);
   return station;
 }
 
@@ -329,9 +352,25 @@ export default function SolarSystemView(props: Props) {
     const scene = new THREE.Scene();
     scene.background = makeNebulaBackground();
     const camera = new THREE.OrthographicCamera(-21, 21, 10.5, -10.5, .1, 160);
-    camera.position.set(-3.2, 13, 46); camera.lookAt(-3.2, 0, 0);
+    camera.up.set(0,1,0);
+    camera.position.set(-3.2, 0, 46);
+    camera.lookAt(-3.2, 0, 0);
     const controls=new OrbitControls(camera,canvas);
-    controls.enableDamping=true;controls.dampingFactor=.065;controls.enablePan=true;controls.enableRotate=true;controls.enableZoom=true;controls.screenSpacePanning=true;controls.mouseButtons.LEFT=THREE.MOUSE.PAN;controls.mouseButtons.MIDDLE=THREE.MOUSE.DOLLY;controls.mouseButtons.RIGHT=THREE.MOUSE.ROTATE;controls.minZoom=.7;controls.maxZoom=5.2;controls.minPolarAngle=Math.PI/3.2;controls.maxPolarAngle=Math.PI/1.95;controls.target.set(-3.2,0,0);controls.update();
+    controls.enableDamping=true;
+    controls.dampingFactor=.075;
+    controls.enablePan=true;
+    controls.enableRotate=true;
+    controls.enableZoom=true;
+    controls.screenSpacePanning=true;
+    controls.mouseButtons.LEFT=THREE.MOUSE.PAN;
+    controls.mouseButtons.MIDDLE=THREE.MOUSE.DOLLY;
+    controls.mouseButtons.RIGHT=THREE.MOUSE.ROTATE;
+    controls.minZoom=.62;
+    controls.maxZoom=6.5;
+    controls.minPolarAngle=.12;
+    controls.maxPolarAngle=Math.PI-.12;
+    controls.target.set(-3.2,0,0);
+    controls.update();
     scene.add(new THREE.AmbientLight(0x9cb4ce, 1.15));
     const sunlight = new THREE.PointLight(0xffdda8, 1750, 90, 1.4);
     sunlight.position.copy(PLANET_POINTS.sun); scene.add(sunlight);
@@ -363,13 +402,13 @@ export default function SolarSystemView(props: Props) {
     const mars = addPlanet(scene, "Mars", PLANET_POINTS.mars, .66, "mars");
 
     const earthLabel = makeLabel("Earth", "#b9e1ff");
-    earthLabel.position.set(PLANET_POINTS.earth.x, PLANET_POINTS.earth.y - 1.75, .3); scene.add(earthLabel);
+    setWorldLabel(earthLabel,PLANET_POINTS.earth,new THREE.Vector3(0,-1.75,.3));earthLabel.userData.locationId="earth-surface";scene.add(earthLabel);
     const lunaLabel = makeLabel("Luna", "#d1dae5");
-    lunaLabel.scale.set(2.4, .58, 1); lunaLabel.position.set(PLANET_POINTS.luna.x, PLANET_POINTS.luna.y - 1.1, .4); scene.add(lunaLabel);
+    lunaLabel.scale.set(2.4,.58,1);setWorldLabel(lunaLabel,PLANET_POINTS.luna,new THREE.Vector3(0,-1.1,.4));lunaLabel.userData.locationId="luna-surface";scene.add(lunaLabel);
     const sunLabel = makeLabel("Sol", "#f2d2a0");
-    sunLabel.scale.set(1.8, .46, 1); sunLabel.position.set(PLANET_POINTS.sun.x, PLANET_POINTS.sun.y - 2.05, 0); scene.add(sunLabel);
+    sunLabel.scale.set(1.8,.46,1);setWorldLabel(sunLabel,PLANET_POINTS.sun,new THREE.Vector3(0,-2.05,0));scene.add(sunLabel);
     const marsLabel = makeLabel("Mars · Survey", "#e7ad9b");
-    marsLabel.scale.set(3.2, .58, 1); marsLabel.position.set(PLANET_POINTS.mars.x, PLANET_POINTS.mars.y - 1.25, 0); scene.add(marsLabel);
+    marsLabel.scale.set(3.2,.58,1);setWorldLabel(marsLabel,PLANET_POINTS.mars,new THREE.Vector3(0,-1.25,0));scene.add(marsLabel);
     earth.userData.locationId="earth-surface";
     moon.userData.locationId="luna-surface";
     const station = addStation(scene);
@@ -479,8 +518,8 @@ export default function SolarSystemView(props: Props) {
     const resize = () => {
       const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
-      const viewHeight = 20;
       const aspect = width / height;
+      const viewHeight = Math.max(20, 33 / aspect);
       camera.left = -viewHeight * aspect / 2; camera.right = viewHeight * aspect / 2;
       camera.top = viewHeight / 2; camera.bottom = -viewHeight / 2;
       camera.updateProjectionMatrix();
@@ -521,6 +560,22 @@ export default function SolarSystemView(props: Props) {
         }
       }
       Object.entries(selectionRings).forEach(([id,ring])=>{ring.visible=id===current.selectedLocationId;ring.rotation.z+=.0015;});
+      scene.traverse((object)=>{
+        if(!object.userData.worldLabel)return;
+        const sprite=object as THREE.Sprite;
+        const factor=1/Math.max(.62,camera.zoom);
+        const baseScale=sprite.userData.baseScale as THREE.Vector3;
+        const anchor=sprite.userData.anchor as THREE.Vector3;
+        const offset=sprite.userData.offset as THREE.Vector3;
+        sprite.scale.copy(baseScale).multiplyScalar(factor);
+        sprite.position.copy(anchor).addScaledVector(offset,factor);
+        const locationId=sprite.userData.locationId as string|undefined;
+        if(camera.zoom>2.1 && current.selectedLocationId && locationId && locationId!==current.selectedLocationId){
+          sprite.visible=false;
+        }else{
+          sprite.visible=true;
+        }
+      });
 
       for (const ship of current.ships) {
         active.add(ship.id);
