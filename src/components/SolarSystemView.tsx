@@ -612,10 +612,11 @@ export default function SolarSystemView(props: Props) {
     // Start directly above the north pole. The camera may tilt away by at most 45 degrees.
     camera.up.set(0, 1, 0);
     const cameraTarget = new THREE.Vector3(0, 0, 0);
-    // Stellaris-style strategic system view: a modest oblique angle from the north pole.
-    // Tilt is measured away from +Z, never away from the orbital plane.
-    let cameraTilt = THREE.MathUtils.degToRad(32);
-    let cameraAzimuth = THREE.MathUtils.degToRad(-24);
+    // Start on the orbital plane itself, looking sideways across the system.
+    // Drag upward to raise the view towards the +Z north pole; 0 degrees is directly overhead.
+    // 90 degrees is edge-on along the orbital plane; 110 degrees allows a small view from below.
+    let cameraTilt = THREE.MathUtils.degToRad(90);
+    let cameraAzimuth = 0;
     const cameraRadius = 48;
     const MAX_CAMERA_TILT = THREE.MathUtils.degToRad(110);
     const updateCameraPose = () => {
@@ -790,7 +791,7 @@ export default function SolarSystemView(props: Props) {
             cameraTarget.x-=dx*worldPerPixel;
             cameraTarget.y+=dy*worldPerPixel;
           }else{
-            // Right-drag or Shift+left-drag tilts within the northern 45-degree camera cone.
+            // Right-drag or Shift+left-drag tilts from orbital-plane level up to the north-pole view.
             cameraAzimuth-=dx*.006;
             cameraTilt=THREE.MathUtils.clamp(cameraTilt+dy*.006,0,MAX_CAMERA_TILT);
           }
@@ -1069,7 +1070,7 @@ export default function SolarSystemView(props: Props) {
           </div>
         )}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
-        <div className="space-scene-corner space-scene-corner-right">SYSTEM VIEW · NORTH SIDE · 32° DEFAULT / 110° MAX TILT FROM NORTH · LEFT-DRAG TO PAN · RIGHT-DRAG / SHIFT-DRAG TO TILT · SCROLL TO ZOOM</div>
+        <div className="space-scene-corner space-scene-corner-right">SYSTEM VIEW · 90° SIDE-ON START · DRAG UP TOWARDS NORTH · 110° LOWER LIMIT · LEFT-DRAG TO PAN · RIGHT-DRAG / SHIFT-DRAG TO TILT · SCROLL TO ZOOM</div>
         <div className="space-scene-legend">
           <span><i className="scene-dot sun" /> Central star</span>
           <span><i className="scene-dot inhabited" /> Active location</span>
