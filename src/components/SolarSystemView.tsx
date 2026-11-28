@@ -617,7 +617,7 @@ export default function SolarSystemView(props: Props) {
     let cameraTilt = THREE.MathUtils.degToRad(32);
     let cameraAzimuth = THREE.MathUtils.degToRad(-24);
     const cameraRadius = 48;
-    const MAX_CAMERA_TILT = Math.PI / 4;
+    const MAX_CAMERA_TILT = THREE.MathUtils.degToRad(110);
     const updateCameraPose = () => {
       const horizontal = Math.sin(cameraTilt) * cameraRadius;
       camera.position.set(
@@ -625,6 +625,12 @@ export default function SolarSystemView(props: Props) {
         Math.cos(cameraAzimuth) * horizontal,
         Math.cos(cameraTilt) * cameraRadius
       ).add(cameraTarget);
+      // Keep the north direction visually upright as the camera crosses the orbital plane.
+      const viewDirection = camera.position.clone().sub(cameraTarget).normalize();
+      const northUp = new THREE.Vector3(0, 0, 1)
+        .addScaledVector(viewDirection, -viewDirection.z);
+      if (northUp.lengthSq() > 1e-8) camera.up.copy(northUp.normalize());
+      else camera.up.set(0, 1, 0);
       camera.lookAt(cameraTarget);
     };
     updateCameraPose();
@@ -1063,7 +1069,7 @@ export default function SolarSystemView(props: Props) {
           </div>
         )}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
-        <div className="space-scene-corner space-scene-corner-right">SYSTEM VIEW · NORTH SIDE · 32° DEFAULT / 45° MAX TILT · LEFT-DRAG TO PAN · RIGHT-DRAG / SHIFT-DRAG TO TILT · SCROLL TO ZOOM</div>
+        <div className="space-scene-corner space-scene-corner-right">SYSTEM VIEW · NORTH SIDE · 32° DEFAULT / 110° MAX TILT FROM NORTH · LEFT-DRAG TO PAN · RIGHT-DRAG / SHIFT-DRAG TO TILT · SCROLL TO ZOOM</div>
         <div className="space-scene-legend">
           <span><i className="scene-dot sun" /> Central star</span>
           <span><i className="scene-dot inhabited" /> Active location</span>
