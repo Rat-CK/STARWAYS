@@ -612,7 +612,7 @@ export default function SolarSystemView(props: Props) {
     // Start directly above the north pole. The camera may tilt away by at most 45 degrees.
     camera.up.set(0, 1, 0);
     const cameraTarget = new THREE.Vector3(0, 0, 0);
-    // Start just above the northern side of the orbital plane, looking south towards the system.
+    // Start above the northern side of the orbital plane (+Z), looking south towards the system.
     // 80 degrees from +Z places the camera 10 degrees above the ecliptic, not underneath it.
     // Drag upward to look farther north; 0 degrees is directly over the North Pole.
     let cameraTilt = THREE.MathUtils.degToRad(80);
@@ -626,13 +626,13 @@ export default function SolarSystemView(props: Props) {
         Math.cos(cameraAzimuth) * horizontal,
         Math.cos(cameraTilt) * cameraRadius
       ).add(cameraTarget);
-      // Keep the orbital plane's +Y direction as screen-up.
-      // This preserves a right-handed north-side view: +X is screen-right and prograde motion is CCW.
+      // Keep celestial north (+Z) above the orbital plane in the view.
+      // The camera is on +Z and looks south (-Z) towards the Sun and Earth.
       const viewDirection = camera.position.clone().sub(cameraTarget).normalize();
-      const orbitalUp = new THREE.Vector3(0, 1, 0)
-        .addScaledVector(viewDirection, -viewDirection.y);
-      if (orbitalUp.lengthSq() > 1e-8) camera.up.copy(orbitalUp.normalize());
-      else camera.up.set(0, 0, 1);
+      const northUp = new THREE.Vector3(0, 0, 1)
+        .addScaledVector(viewDirection, -viewDirection.z);
+      if (northUp.lengthSq() > 1e-8) camera.up.copy(northUp.normalize());
+      else camera.up.set(0, -1, 0); // Stable side-view limit when the camera is exactly over the pole.
       camera.lookAt(cameraTarget);
     };
     updateCameraPose();
@@ -1071,7 +1071,7 @@ export default function SolarSystemView(props: Props) {
           </div>
         )}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
-        <div className="space-scene-corner space-scene-corner-right">SYSTEM VIEW · 10° ABOVE NORTH SIDE · TILT UP TOWARDS NORTH · 110° LOWER-SIDE EXPLORATION · LEFT-DRAG TO PAN · RIGHT-DRAG / SHIFT-DRAG TO TILT · SCROLL TO ZOOM</div>
+        <div className="space-scene-corner space-scene-corner-right">SYSTEM VIEW · NORTH (+Z) SIDE · LOOKING SOUTH · 110° LOWER-SIDE EXPLORATION · LEFT-DRAG TO PAN · RIGHT-DRAG / SHIFT-DRAG TO TILT · SCROLL TO ZOOM</div>
         <div className="space-scene-legend">
           <span><i className="scene-dot sun" /> Central star</span>
           <span><i className="scene-dot inhabited" /> Active location</span>
