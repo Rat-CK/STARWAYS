@@ -730,7 +730,7 @@ export default function SolarSystemView(props: Props) {
     const visuals = new Map<string, { group: THREE.Group; routeLine?: THREE.Line; designId: string }>();
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
-    let pointerDown: {x:number;y:number;lastX:number;lastY:number;button:number}|null=null;
+    let pointerDown: {x:number;y:number;lastX:number;lastY:number;button:number;mode:"pan"|"tilt"}|null=null;
     let dragged=false;
     const removeRoute = (visual: { group: THREE.Group; routeLine?: THREE.Line; designId: string }) => {
       if (!visual.routeLine) return;
@@ -767,7 +767,8 @@ export default function SolarSystemView(props: Props) {
     };
     const handleDown=(event:PointerEvent)=>{
       if(event.button!==0 && event.button!==2)return;
-      pointerDown={x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,button:event.button};
+      const mode=event.button===2 || event.shiftKey ? "tilt" : "pan";
+      pointerDown={x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,button:event.button,mode};
       dragged=false;
       canvas.setPointerCapture?.(event.pointerId);
     };
@@ -777,13 +778,13 @@ export default function SolarSystemView(props: Props) {
         const dy=event.clientY-pointerDown.lastY;
         if(Math.hypot(event.clientX-pointerDown.x,event.clientY-pointerDown.y)>5)dragged=true;
         if(dragged){
-          if(pointerDown.button===0){
+          if(pointerDown.mode==="pan"){
             // Pan the world in the orbital XY plane; screen-up remains +Y.
             const worldPerPixel=(camera.top-camera.bottom)/(Math.max(1,canvas.clientHeight)*camera.zoom);
             cameraTarget.x-=dx*worldPerPixel;
             cameraTarget.y+=dy*worldPerPixel;
-          }else if(pointerDown.button===2){
-            // Rotate only around the north axis and tilt no farther than 45 degrees from +Z.
+          }else{
+            // Right-drag or Shift+left-drag tilts within the northern 45-degree camera cone.
             cameraAzimuth-=dx*.006;
             cameraTilt=THREE.MathUtils.clamp(cameraTilt+dy*.006,0,MAX_CAMERA_TILT);
           }
@@ -813,6 +814,11 @@ export default function SolarSystemView(props: Props) {
       camera.zoom=THREE.MathUtils.clamp(camera.zoom*Math.exp(-event.deltaY*.001),.62,6.5);
       camera.updateProjectionMatrix();
     };
+    const handleContextMenu=(event:MouseEvent)=>{
+      // Prevent the browser's Save Image / context menu from stealing right-drag camera input.
+      event.preventDefault();
+      event.stopPropagation();
+    };
     const handleContextLost=(event:Event)=>{
       event.preventDefault();
       setRenderError("The browser lost the WebGL graphics context. Close other graphics-heavy tabs and reload STARWAYS.");
@@ -826,6 +832,7 @@ export default function SolarSystemView(props: Props) {
       else if(target.locationId){propsRef.current.onSelectShip("");propsRef.current.onSelectLocation(target.locationId);}
       else propsRef.current.onSelectShip("");
     };
+    canvas.addEventListener("contextmenu",handleContextMenu);
     canvas.addEventListener("pointerdown",handleDown);
     canvas.addEventListener("pointerup",handleUp);
     canvas.addEventListener("pointercancel",handleLeave);
@@ -998,6 +1005,7 @@ export default function SolarSystemView(props: Props) {
     return () => {
       renderer.setAnimationLoop(null);
       observer.disconnect();
+      canvas.removeEventListener("contextmenu",handleContextMenu);
       canvas.removeEventListener("pointerdown",handleDown);
       canvas.removeEventListener("pointerup",handleUp);
       canvas.removeEventListener("pointercancel",handleLeave);
@@ -1055,7 +1063,7 @@ export default function SolarSystemView(props: Props) {
           </div>
         )}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
-        <div className="space-scene-corner space-scene-corner-right">SYSTEM VIEW · NORTH SIDE · 32° DEFAULT / 45° MAX TILT · LEFT-DRAG TO PAN · RIGHT-DRAG TO ORBIT · SCROLL TO ZOOM</div>
+        <div className="space-scene-corner space-scene-corner-right">SYSTEM VIEW · NORTH SIDE · 32° DEFAULT / 45° MAX TILT · LEFT-DRAG TO PAN · RIGHT-DRAG / SHIFT-DRAG TO TILT · SCROLL TO ZOOM</div>
         <div className="space-scene-legend">
           <span><i className="scene-dot sun" /> Central star</span>
           <span><i className="scene-dot inhabited" /> Active location</span>
