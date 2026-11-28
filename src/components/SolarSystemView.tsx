@@ -150,8 +150,19 @@ function solveKepler(meanAnomaly: number, eccentricity: number): number {
 
 function planetSnapshot(elements: PlanetOrbit, days: number): { orbit: OrbitSnapshot; meanAnomaly: number } {
   const centuries = days / 36525;
+  const epochCenturies = GAME_EPOCH_DAYS_FROM_J2000 / 36525;
+  const elapsedCenturies = (days - GAME_EPOCH_DAYS_FROM_J2000) / 36525;
   const perihelion = elements.perihelionLongitudeDeg + elements.perihelionRate * centuries;
-  const meanLongitude = elements.meanLongitudeDeg + elements.meanLongitudeRate * centuries;
+
+  // STARWAYS 2.5D convention: preserve each planet's correct 2080 starting position,
+  // but run mean anomaly backwards from that epoch so the visible revolution is clockwise.
+  // Orbital periods and secular shape/orientation changes remain unchanged.
+  const meanAnomalyAtGameStart =
+    (elements.meanLongitudeDeg - elements.perihelionLongitudeDeg)
+    + (elements.meanLongitudeRate - elements.perihelionRate) * epochCenturies;
+  const meanAnomaly = meanAnomalyAtGameStart
+    - (elements.meanLongitudeRate - elements.perihelionRate) * elapsedCenturies;
+
   return {
     orbit: {
       semiMajorAxisAU: elements.semiMajorAxisAU + elements.semiMajorAxisRate * centuries,
@@ -160,13 +171,20 @@ function planetSnapshot(elements: PlanetOrbit, days: number): { orbit: OrbitSnap
       ascendingNodeDeg: elements.ascendingNodeDeg + elements.ascendingNodeRate * centuries,
       perihelionLongitudeDeg: perihelion
     },
-    meanAnomaly: radians(meanLongitude - perihelion)
+    meanAnomaly: radians(meanAnomaly)
   };
 }
 
 function moonSnapshot(days: number): { orbit: OrbitSnapshot; meanAnomaly: number } {
   const node = MOON_ELEMENTS.ascendingNodeAtJ2000Deg + MOON_ELEMENTS.ascendingNodeRateDegPerDay * days;
   const argument = MOON_ELEMENTS.argumentOfPerigeeAtJ2000Deg + MOON_ELEMENTS.argumentOfPerigeeRateDegPerDay * days;
+  const moonMeanAnomalyAtGameStart =
+    MOON_ELEMENTS.meanAnomalyAtJ2000Deg
+    + MOON_ELEMENTS.meanAnomalyRateDegPerDay * GAME_EPOCH_DAYS_FROM_J2000;
+  const elapsedSinceGameStart = days - GAME_EPOCH_DAYS_FROM_J2000;
+  // Keep the 2080 lunar position, but use the same clockwise strategic-map convention.
+  const displayMeanAnomaly = moonMeanAnomalyAtGameStart
+    - MOON_ELEMENTS.meanAnomalyRateDegPerDay * elapsedSinceGameStart;
   return {
     orbit: {
       semiMajorAxisAU: MOON_ELEMENTS.semiMajorAxisAU,
@@ -175,7 +193,7 @@ function moonSnapshot(days: number): { orbit: OrbitSnapshot; meanAnomaly: number
       ascendingNodeDeg: node,
       perihelionLongitudeDeg: node + argument
     },
-    meanAnomaly: radians(MOON_ELEMENTS.meanAnomalyAtJ2000Deg + MOON_ELEMENTS.meanAnomalyRateDegPerDay * days)
+    meanAnomaly: radians(displayMeanAnomaly)
   };
 }
 
