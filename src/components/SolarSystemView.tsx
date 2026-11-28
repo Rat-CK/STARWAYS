@@ -154,14 +154,14 @@ function planetSnapshot(elements: PlanetOrbit, days: number): { orbit: OrbitSnap
   const elapsedCenturies = (days - GAME_EPOCH_DAYS_FROM_J2000) / 36525;
   const perihelion = elements.perihelionLongitudeDeg + elements.perihelionRate * centuries;
 
-  // STARWAYS 2.5D convention: preserve each planet's correct 2080 starting position,
-  // but run mean anomaly backwards from that epoch so the visible revolution is clockwise.
-  // Orbital periods and secular shape/orientation changes remain unchanged.
+  // Preserve each planet's 2080 starting position and advance its physical mean anomaly.
+  // The display's mirrored Y projection below converts this prograde progression to clockwise on screen.
+  // Keep the published orbital periods and secular shape/orientation changes intact.
   const meanAnomalyAtGameStart =
     (elements.meanLongitudeDeg - elements.perihelionLongitudeDeg)
     + (elements.meanLongitudeRate - elements.perihelionRate) * epochCenturies;
   const meanAnomaly = meanAnomalyAtGameStart
-    - (elements.meanLongitudeRate - elements.perihelionRate) * elapsedCenturies;
+    + (elements.meanLongitudeRate - elements.perihelionRate) * elapsedCenturies;
 
   return {
     orbit: {
@@ -182,9 +182,10 @@ function moonSnapshot(days: number): { orbit: OrbitSnapshot; meanAnomaly: number
     MOON_ELEMENTS.meanAnomalyAtJ2000Deg
     + MOON_ELEMENTS.meanAnomalyRateDegPerDay * GAME_EPOCH_DAYS_FROM_J2000;
   const elapsedSinceGameStart = days - GAME_EPOCH_DAYS_FROM_J2000;
-  // Keep the 2080 lunar position, but use the same clockwise strategic-map convention.
+  // Keep the 2080 lunar position and advance the Moon's orbital phase normally.
+  // The shared mirrored-Y display projection makes its visible path clockwise as well.
   const displayMeanAnomaly = moonMeanAnomalyAtGameStart
-    - MOON_ELEMENTS.meanAnomalyRateDegPerDay * elapsedSinceGameStart;
+    + MOON_ELEMENTS.meanAnomalyRateDegPerDay * elapsedSinceGameStart;
   return {
     orbit: {
       semiMajorAxisAU: MOON_ELEMENTS.semiMajorAxisAU,
