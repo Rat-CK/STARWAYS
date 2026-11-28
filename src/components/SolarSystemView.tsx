@@ -612,8 +612,10 @@ export default function SolarSystemView(props: Props) {
     // Start directly above the north pole. The camera may tilt away by at most 45 degrees.
     camera.up.set(0, 1, 0);
     const cameraTarget = new THREE.Vector3(0, 0, 0);
-    let cameraTilt = 0;
-    let cameraAzimuth = 0;
+    // Stellaris-style strategic system view: a modest oblique angle from the north pole.
+    // Tilt is measured away from +Z, never away from the orbital plane.
+    let cameraTilt = THREE.MathUtils.degToRad(32);
+    let cameraAzimuth = THREE.MathUtils.degToRad(-24);
     const cameraRadius = 48;
     const MAX_CAMERA_TILT = Math.PI / 4;
     const updateCameraPose = () => {
@@ -1053,7 +1055,7 @@ export default function SolarSystemView(props: Props) {
           </div>
         )}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
-        <div className="space-scene-corner space-scene-corner-right">NORTH POLE VIEW · TILT LIMIT 45° · LEFT-DRAG TO PAN · RIGHT-DRAG TO ORBIT · SCROLL TO ZOOM</div>
+        <div className="space-scene-corner space-scene-corner-right">SYSTEM VIEW · NORTH SIDE · 32° DEFAULT / 45° MAX TILT · LEFT-DRAG TO PAN · RIGHT-DRAG TO ORBIT · SCROLL TO ZOOM</div>
         <div className="space-scene-legend">
           <span><i className="scene-dot sun" /> Central star</span>
           <span><i className="scene-dot inhabited" /> Active location</span>
