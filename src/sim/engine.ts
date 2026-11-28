@@ -136,14 +136,15 @@ export function launchShip(state: GameState, shipId: string, destinationId: stri
   if (!destination) throw new Error("Destination not found.");
   const design = getDesign(ship.designId);
   const cargoT = Object.values(ship.cargo).reduce((sum, value) => sum + (value ?? 0), 0);
-  if (cargoT <= 0) throw new Error("Load physical cargo before launching this service.");
   if (next.credits < design.fuelCostPerTrip) throw new Error("Insufficient credits for the vessel's fuel and departure costs.");
   next.credits -= design.fuelCostPerTrip;
   ship.status = "in_transit";
   ship.destinationId = destinationId;
   ship.journeyRemainingHours = design.travelHours;
   ship.journeyTotalHours = design.travelHours;
-  addActivity(next, `${ship.name} departed ${getLocation(next, ship.locationId).name} for ${destination.name} with ${cargoT.toFixed(1)} t aboard.`, "ship");
+  addActivity(next, cargoT > 0
+    ? `${ship.name} departed ${getLocation(next, ship.locationId).name} for ${destination.name} with ${cargoT.toFixed(1)} t aboard.`
+    : `${ship.name} departed ${getLocation(next, ship.locationId).name} for ${destination.name} on an empty repositioning leg.`, "ship");
   return next;
 }
 
@@ -170,7 +171,9 @@ function completeArrival(state: GameState, ship: Ship): void {
   ship.cargo = {};
   addActivity(
     state,
-    `${ship.name} arrived at ${destination.name}. Delivered ${delivered.join(", ")}; market sale returned ${Math.round(revenue).toLocaleString()} cr.`,
+    delivered.length > 0
+      ? `${ship.name} arrived at `${destination.name}`. Delivered `${delivered.join(", ")}`; market sale returned `${Math.round(revenue).toLocaleString()}` cr.`
+      : `${ship.name} arrived at `${destination.name}` after an empty repositioning leg. No goods were bought or sold.`,
     "arrival"
   );
   void origin;

@@ -1,0 +1,501 @@
+import { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+import { ArrowUpRight, Info, Rocket } from "lucide-react";
+import { COMMODITIES } from "../sim/seed";
+import { formatDuration, formatGameDate, getDesign } from "../sim/engine";
+import type { GameState } from "../sim/types";
+
+type Props = {
+  ships: GameState["ships"];
+  locations: GameState["locations"];
+  simHours: number;
+  speed: number;
+  paused: boolean;
+  selectedShipId: string;
+  hoveredShipId: string;
+  onSelectShip: (id: string) => void;
+  onHoverShip: (id: string) => void;
+  onOpenShip: (id: string) => void;
+};
+
+type SurfaceKind = "earth" | "moon" | "mars";
+
+const LOCATION_POINTS: Record<string, THREE.Vector3> = {
+  "earth-surface": new THREE.Vector3(-3.1, 0, 0),
+  "earth-orbit": new THREE.Vector3(-1.45, 1.75, 0.2),
+  "luna-surface": new THREE.Vector3(3.55, 2.5, 0.55)
+};
+
+const PLANET_POINTS = {
+  sun: new THREE.Vector3(-18, 0, -0.5),
+  mercury: new THREE.Vector3(-12.6, -0.1, 0),
+  venus: new THREE.Vector3(-8.9, 0.1, 0),
+  earth: LOCATION_POINTS["earth-surface"],
+  luna: LOCATION_POINTS["luna-surface"],
+  mars: new THREE.Vector3(10.5, -0.1, -0.1)
+};
+
+function makeSurfaceTexture(kind: SurfaceKind): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return new THREE.CanvasTexture(canvas);
+
+  if (kind === "earth") {
+    const ocean = ctx.createLinearGradient(0, 0, 0, 512);
+    ocean.addColorStop(0, "#17496a");
+    ocean.addColorStop(0.45, "#236c91");
+    ocean.addColorStop(1, "#102f54");
+    ctx.fillStyle = ocean;
+    ctx.fillRect(0, 0, 1024, 512);
+    const land = [
+      [[70,90],[145,58],[218,76],[250,118],[216,156],[230,194],[186,238],[164,290],[128,257],[112,203],[75,177]],
+      [[220,278],[265,301],[282,366],[258,431],[229,393],[208,330]],
+      [[440,72],[501,55],[550,84],[578,128],[543,161],[575,202],[540,252],[492,225],[464,178],[423,148]],
+      [[532,255],[589,277],[625,327],[601,396],[568,429],[544,365]],
+      [[682,93],[755,75],[814,103],[850,147],[816,179],[784,162],[744,204],[698,176]],
+      [[855,275],[914,260],[957,294],[937,338],[900,353],[865,327]]
+    ];
+    land.forEach((points, i) => {
+      ctx.beginPath();
+      points.forEach(([x,y], p) => p === 0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y));
+      ctx.closePath();
+      ctx.fillStyle = i % 2 ? "#72986d" : "#87a879";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(196,205,144,.32)";
+      ctx.lineWidth = 5;
+      ctx.stroke();
+    });
+    ctx.globalAlpha = 0.15;
+    ctx.strokeStyle = "#e4f3fb";
+    ctx.lineWidth = 12;
+    for (let i = 0; i < 9; i++) {
+      ctx.beginPath();
+      ctx.ellipse(120 + i * 112, 68 + (i % 3) * 104, 76, 8 + (i % 2) * 5, -0.2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  } else if (kind === "moon") {
+    const lunar = ctx.createLinearGradient(0, 0, 1024, 512);
+    lunar.addColorStop(0, "#707a85");
+    lunar.addColorStop(0.5, "#adb4ba");
+    lunar.addColorStop(1, "#555f6b");
+    ctx.fillStyle = lunar;
+    ctx.fillRect(0, 0, 1024, 512);
+    for (let i = 0; i < 95; i++) {
+      const x = (i * 167 + 37) % 1024;
+      const y = (i * 83 + 19) % 512;
+      const r = 5 + (i * 13) % 24;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = i % 2 ? "rgba(35,43,54,.19)" : "rgba(235,239,240,.17)";
+      ctx.fill();
+      ctx.beginPath(); ctx.arc(x-r*.13, y-r*.14, r*.72, 0, Math.PI*2);
+      ctx.strokeStyle = "rgba(35,43,54,.14)"; ctx.lineWidth = 3; ctx.stroke();
+    }
+  } else {
+    const red = ctx.createLinearGradient(0, 0, 0, 512);
+    red.addColorStop(0, "#6f3834"); red.addColorStop(.5, "#b66048"); red.addColorStop(1, "#5a302e");
+    ctx.fillStyle = red; ctx.fillRect(0, 0, 1024, 512);
+    for (let i = 0; i < 70; i++) {
+      const x = (i * 181 + 51) % 1024; const y = (i * 101 + 27) % 512; const r = 7 + (i * 11) % 31;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = i % 2 ? "rgba(43,35,35,.23)" : "rgba(232,159,119,.13)"; ctx.fill();
+    }
+    ctx.strokeStyle = "rgba(55,35,32,.25)"; ctx.lineWidth = 13;
+    for (let i = 0; i < 13; i++) {
+      ctx.beginPath(); ctx.moveTo(0, i * 42 + 12);
+      ctx.bezierCurveTo(260, i * 42 - 18, 610, i * 42 + 35, 1024, i * 42 - 5); ctx.stroke();
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function makeLabel(text: string, color = "#c7d9ed"): THREE.Sprite {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512; canvas.height = 96;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "rgba(7,15,27,.72)";
+    ctx.beginPath(); ctx.roundRect(10, 12, 492, 72, 18); ctx.fill();
+    ctx.strokeStyle = "rgba(118,158,196,.32)"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.font = "600 34px monospace"; ctx.fillStyle = color; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(text.toUpperCase(), 256, 49);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
+  sprite.scale.set(3.7, .72, 1);
+  return sprite;
+}
+
+function addPlanet(scene: THREE.Scene, name: string, pos: THREE.Vector3, radius: number, kind: SurfaceKind): THREE.Mesh {
+  const material = new THREE.MeshStandardMaterial({ map: makeSurfaceTexture(kind), roughness: kind === "earth" ? .86 : 1, metalness: .015 });
+  const sphere = new THREE.Mesh(new THREE.SphereGeometry(radius, 64, 48), material);
+  sphere.name = name; sphere.position.copy(pos); sphere.rotation.z = kind === "earth" ? -.32 : .12;
+  sphere.castShadow = true; sphere.receiveShadow = true; scene.add(sphere);
+  if (kind === "earth") {
+    const atmosphere = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.12, 48, 32), new THREE.MeshBasicMaterial({ color: 0x5fbaff, transparent: true, opacity: .12, side: THREE.BackSide }));
+    atmosphere.position.copy(pos); scene.add(atmosphere);
+    const clouds = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.018, 48, 32), new THREE.MeshBasicMaterial({ color: 0xd7ecf5, transparent: true, opacity: .075, wireframe: true }));
+    clouds.position.copy(pos); scene.add(clouds);
+  }
+  return sphere;
+}
+
+function addOrbit(scene: THREE.Scene, center: THREE.Vector3, rx: number, ry: number, opacity: number, segments = 160): THREE.Line {
+  const points: THREE.Vector3[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const a = i / segments * Math.PI * 2;
+    points.push(new THREE.Vector3(center.x + Math.cos(a) * rx, center.y + Math.sin(a) * ry, center.z - .8));
+  }
+  const geometry = new THREE.BufferGeometry().setFromPoints(points);
+  const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0x7994b2, transparent: true, opacity }));
+  scene.add(line);
+  return line;
+}
+
+function addStation(scene: THREE.Scene): THREE.Group {
+  const station = new THREE.Group();
+  const metal = new THREE.MeshStandardMaterial({ color: 0xc0cbd4, metalness: .72, roughness: .42 });
+  const solar = new THREE.MeshStandardMaterial({ color: 0x1f5b88, metalness: .38, roughness: .48, emissive: 0x071c30 });
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(.12, .12, .7, 12), metal);
+  core.rotation.z = Math.PI / 2; station.add(core);
+  station.add(new THREE.Mesh(new THREE.SphereGeometry(.16, 16, 12), metal));
+  for (const side of [-1, 1]) {
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(.08, .08, .72), metal);
+    strut.position.z = side * .38; station.add(strut);
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(.82, .035, .66), solar);
+    panel.position.z = side * .88; station.add(panel);
+  }
+  station.scale.setScalar(.68); station.position.copy(LOCATION_POINTS["earth-orbit"]); scene.add(station);
+  const label = makeLabel("Earth Orbit", "#a9d7f7");
+  label.position.set(station.position.x, station.position.y + 1.35, .2); scene.add(label);
+  return station;
+}
+
+function makeShip(shipId: string, designId: string): THREE.Group {
+  const group = new THREE.Group();
+  group.userData.shipId = shipId; group.userData.designId = designId;
+  const heavy = designId === "heavy-chemical";
+  const hull = new THREE.MeshStandardMaterial({ color: heavy ? 0xb9a995 : 0xa8c5d4, metalness: .7, roughness: .38 });
+  const accent = new THREE.MeshStandardMaterial({ color: heavy ? 0x9b6747 : 0x376a8d, metalness: .58, roughness: .4 });
+  const panels = new THREE.MeshStandardMaterial({ color: 0x174d78, metalness: .42, roughness: .5, emissive: 0x061d32 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(heavy ? .14 : .085, heavy ? .18 : .11, heavy ? 1.05 : .72, 10), hull);
+  body.rotation.z = -Math.PI / 2; group.add(body);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(heavy ? .15 : .105, heavy ? .38 : .28, 10), accent);
+  nose.rotation.z = -Math.PI / 2; nose.position.x = heavy ? .68 : .49; group.add(nose);
+  if (!heavy) {
+    for (const side of [-1, 1]) {
+      const boom = new THREE.Mesh(new THREE.BoxGeometry(.45, .035, .05), hull);
+      boom.position.set(-.12, 0, side * .35); group.add(boom);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(.48, .025, .42), panels);
+      panel.position.set(-.13, 0, side * .62); group.add(panel);
+    }
+  } else {
+    const pod = new THREE.Mesh(new THREE.BoxGeometry(.52, .32, .42), accent);
+    pod.position.x = -.12; group.add(pod);
+    for (const side of [-1, 1]) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(.24, .04, .52), hull);
+      fin.position.set(-.4, 0, side * .24); group.add(fin);
+    }
+  }
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(.115, heavy ? .52 : .34, 10), new THREE.MeshBasicMaterial({ color: heavy ? 0xffad69 : 0x8edbff, transparent: true, opacity: .78 }));
+  flame.rotation.z = Math.PI / 2; flame.position.x = heavy ? -.83 : -.58; group.add(flame);
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(heavy ? .12 : .085, 12, 10), new THREE.MeshBasicMaterial({ color: heavy ? 0xff8d4d : 0x79d6ff, transparent: true, opacity: .8 }));
+  glow.position.x = heavy ? -1.02 : -.73; group.add(glow);
+  group.scale.setScalar(heavy ? .62 : .78);
+  group.traverse((object) => {
+    if ((object as THREE.Mesh).isMesh) {
+      object.userData.shipId = shipId;
+      (object as THREE.Mesh).frustumCulled = false;
+    }
+  });
+  return group;
+}
+
+function flightCurve(from: string, to: string): THREE.QuadraticBezierCurve3 {
+  const start = (LOCATION_POINTS[from] ?? LOCATION_POINTS["earth-surface"]).clone();
+  const end = (LOCATION_POINTS[to] ?? LOCATION_POINTS["luna-surface"]).clone();
+  const distance = start.distanceTo(end);
+  const control = new THREE.Vector3((start.x + end.x) / 2, Math.max(start.y, end.y) + Math.max(2.1, distance * .42), (start.z + end.z) / 2 - 1.2);
+  return new THREE.QuadraticBezierCurve3(start, control, end);
+}
+
+function addStars(scene: THREE.Scene): void {
+  const positions = new Float32Array(2600 * 3);
+  for (let i = 0; i < 2600; i++) {
+    positions[i*3] = (Math.random() - .5) * 110;
+    positions[i*3+1] = (Math.random() - .5) * 65;
+    positions[i*3+2] = -12 - Math.random() * 35;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  scene.add(new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0xb9d2ee, size: .075, transparent: true, opacity: .68, sizeAttenuation: true })));
+}
+
+export default function SolarSystemView(props: Props) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const propsRef = useRef(props);
+  const tickRef = useRef({ at: 0 });
+  const [webglError, setWebglError] = useState(false);
+  propsRef.current = props;
+
+  useEffect(() => { tickRef.current.at = performance.now(); }, [props.simHours, props.paused, props.speed]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
+    } catch {
+      setWebglError(true);
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x050a13);
+    const camera = new THREE.OrthographicCamera(-21, 21, 10.5, -10.5, .1, 160);
+    camera.position.set(-3.2, 13, 46); camera.lookAt(-3.2, 0, 0);
+    scene.add(new THREE.AmbientLight(0x9cb4ce, 1.15));
+    const sunlight = new THREE.PointLight(0xffdda8, 1750, 90, 1.4);
+    sunlight.position.copy(PLANET_POINTS.sun); scene.add(sunlight);
+    const fill = new THREE.DirectionalLight(0x92bff1, .72);
+    fill.position.set(3, 12, 24); scene.add(fill);
+    addStars(scene);
+
+    const sun = new THREE.Mesh(new THREE.SphereGeometry(1.45, 48, 40), new THREE.MeshBasicMaterial({ color: 0xffc66f }));
+    sun.position.copy(PLANET_POINTS.sun); scene.add(sun);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(2.45, 32, 24), new THREE.MeshBasicMaterial({ color: 0xffb34d, transparent: true, opacity: .075, side: THREE.BackSide, depthWrite: false }));
+    glow.position.copy(PLANET_POINTS.sun); scene.add(glow);
+
+    addOrbit(scene, PLANET_POINTS.sun, 5.2, 1.75, .2);
+    addOrbit(scene, PLANET_POINTS.sun, 8.9, 2.9, .19);
+    addOrbit(scene, PLANET_POINTS.sun, 15.1, 4.8, .22);
+    addOrbit(scene, PLANET_POINTS.sun, 28.5, 8.7, .18);
+    addOrbit(scene, PLANET_POINTS.earth, 1.9, 1, .3, 100);
+    addOrbit(scene, PLANET_POINTS.earth, 6.7, 2.55, .33, 120);
+
+    const mercury = new THREE.Mesh(new THREE.SphereGeometry(.27, 32, 24), new THREE.MeshStandardMaterial({ color: 0x9a9a91, roughness: 1 }));
+    mercury.position.copy(PLANET_POINTS.mercury); scene.add(mercury);
+    const venus = new THREE.Mesh(new THREE.SphereGeometry(.48, 40, 32), new THREE.MeshStandardMaterial({ color: 0xc7a06d, roughness: 1 }));
+    venus.position.copy(PLANET_POINTS.venus); scene.add(venus);
+    const venusClouds = new THREE.Mesh(new THREE.SphereGeometry(.51, 32, 24), new THREE.MeshBasicMaterial({ color: 0xe5c99d, transparent: true, opacity: .12, wireframe: true }));
+    venusClouds.position.copy(PLANET_POINTS.venus); scene.add(venusClouds);
+
+    const earth = addPlanet(scene, "Earth", PLANET_POINTS.earth, .98, "earth");
+    const moon = addPlanet(scene, "Luna", PLANET_POINTS.luna, .43, "moon");
+    const mars = addPlanet(scene, "Mars", PLANET_POINTS.mars, .66, "mars");
+
+    const earthLabel = makeLabel("Earth", "#b9e1ff");
+    earthLabel.position.set(PLANET_POINTS.earth.x, PLANET_POINTS.earth.y - 1.75, .3); scene.add(earthLabel);
+    const lunaLabel = makeLabel("Luna", "#d1dae5");
+    lunaLabel.scale.set(2.4, .58, 1); lunaLabel.position.set(PLANET_POINTS.luna.x, PLANET_POINTS.luna.y - 1.1, .4); scene.add(lunaLabel);
+    const sunLabel = makeLabel("Sol", "#f2d2a0");
+    sunLabel.scale.set(1.8, .46, 1); sunLabel.position.set(PLANET_POINTS.sun.x, PLANET_POINTS.sun.y - 2.05, 0); scene.add(sunLabel);
+    const marsLabel = makeLabel("Mars · Survey", "#e7ad9b");
+    marsLabel.scale.set(3.2, .58, 1); marsLabel.position.set(PLANET_POINTS.mars.x, PLANET_POINTS.mars.y - 1.25, 0); scene.add(marsLabel);
+    addStation(scene);
+
+    const visuals = new Map<string, { group: THREE.Group; routeLine?: THREE.Line; designId: string }>();
+    const curves = new Map<string, THREE.QuadraticBezierCurve3>();
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const getCurve = (from: string, to: string) => {
+      const key = from + ">" + to;
+      let curve = curves.get(key);
+      if (!curve) { curve = flightCurve(from, to); curves.set(key, curve); }
+      return curve;
+    };
+    const removeRoute = (visual: { group: THREE.Group; routeLine?: THREE.Line; designId: string }) => {
+      if (!visual.routeLine) return;
+      scene.remove(visual.routeLine);
+      visual.routeLine.geometry.dispose();
+      (visual.routeLine.material as THREE.Material).dispose();
+      visual.routeLine = undefined;
+    };
+    const getVisual = (id: string, designId: string) => {
+      let visual = visuals.get(id);
+      if (!visual || visual.designId !== designId) {
+        if (visual) { scene.remove(visual.group); removeRoute(visual); }
+        const group = makeShip(id, designId); scene.add(group);
+        visual = { group, designId }; visuals.set(id, visual);
+      }
+      return visual;
+    };
+    const raycast = (event: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      pointer.y = -(((event.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(Array.from(visuals.values()).map((v) => v.group), true);
+      const hit = hits.find((item) => typeof item.object.userData.shipId === "string");
+      return hit?.object.userData.shipId as string | undefined ?? "";
+    };
+    const handleMove = (event: PointerEvent) => {
+      const id = raycast(event);
+      canvas.style.cursor = id ? "pointer" : "grab";
+      propsRef.current.onHoverShip(id);
+    };
+    const handleLeave = () => { canvas.style.cursor = "grab"; propsRef.current.onHoverShip(""); };
+    const handleClick = (event: MouseEvent) => { propsRef.current.onSelectShip(raycast(event as unknown as PointerEvent)); };
+    canvas.addEventListener("pointermove", handleMove);
+    canvas.addEventListener("pointerleave", handleLeave);
+    canvas.addEventListener("click", handleClick);
+    canvas.style.cursor = "grab";
+
+    const resize = () => {
+      const width = Math.max(1, canvas.clientWidth);
+      const height = Math.max(1, canvas.clientHeight);
+      const viewHeight = 20;
+      const aspect = width / height;
+      camera.left = -viewHeight * aspect / 2; camera.right = viewHeight * aspect / 2;
+      camera.top = viewHeight / 2; camera.bottom = -viewHeight / 2;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height, false);
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas); resize();
+
+    const dockPosition = (locationId: string, index: number) => {
+      const anchor = LOCATION_POINTS[locationId] ?? LOCATION_POINTS["earth-surface"];
+      if (index === 0) return anchor.clone().add(new THREE.Vector3(.75, -.55, 1.1));
+      const angle = index * 2.399;
+      const radius = .95 + Math.floor((index - 1) / 5) * .36;
+      return anchor.clone().add(new THREE.Vector3(Math.cos(angle) * radius, Math.sin(angle) * radius, 1.1 + (index % 3) * .12));
+    };
+
+    renderer.setAnimationLoop(() => {
+      const current = propsRef.current;
+      const fraction = current.paused ? 0 : Math.min(current.speed, Math.max(0, (performance.now() - tickRef.current.at) / 1000 * current.speed));
+      const gameTime = current.simHours + fraction;
+      const docked = new Map<string, number>();
+      const active = new Set<string>();
+      const focusedId = current.hoveredShipId || current.selectedShipId;
+
+      for (const ship of current.ships) {
+        active.add(ship.id);
+        const visual = getVisual(ship.id, ship.designId);
+        const group = visual.group;
+        const baseScale = ship.designId === "heavy-chemical" ? .62 : .78;
+        const selectedScale = focusedId === ship.id ? 1.18 : 1;
+        const target = new THREE.Vector3(baseScale * selectedScale, baseScale * selectedScale, baseScale * selectedScale);
+        group.scale.lerp(target, .16);
+
+        if (ship.status === "in_transit" && ship.destinationId) {
+          const curve = getCurve(ship.locationId, ship.destinationId);
+          const progress = THREE.MathUtils.clamp((ship.journeyTotalHours - ship.journeyRemainingHours + fraction) / Math.max(1, ship.journeyTotalHours), 0, 1);
+          const point = curve.getPointAt(progress);
+          const tangent = curve.getTangentAt(progress).normalize();
+          group.position.copy(point); group.position.z += 1.35;
+          group.rotation.z = Math.atan2(tangent.y, tangent.x);
+          if (!visual.routeLine) {
+            const geometry = new THREE.BufferGeometry().setFromPoints(curve.getPoints(72));
+            const material = new THREE.LineDashedMaterial({ color: 0x80c9ff, dashSize: .28, gapSize: .4, transparent: true, opacity: .35 });
+            visual.routeLine = new THREE.Line(geometry, material);
+            visual.routeLine.computeLineDistances(); scene.add(visual.routeLine);
+          }
+          const engineGlow = group.children[group.children.length - 1];
+          if (engineGlow) engineGlow.scale.setScalar(.85 + Math.sin(gameTime * .9 + ship.id.length) * .13);
+        } else {
+          removeRoute(visual);
+          const index = docked.get(ship.locationId) ?? 0;
+          docked.set(ship.locationId, index + 1);
+          group.position.copy(dockPosition(ship.locationId, index));
+          group.rotation.z = Math.sin(gameTime * .025 + index) * .06;
+        }
+      }
+      for (const [id, visual] of visuals) {
+        if (!active.has(id)) { scene.remove(visual.group); removeRoute(visual); visuals.delete(id); }
+      }
+
+      earth.rotation.y += current.paused ? 0 : .00012 * current.speed;
+      moon.rotation.y += current.paused ? 0 : .00006 * current.speed;
+      mars.rotation.y += current.paused ? 0 : .00008 * current.speed;
+      venus.rotation.y += current.paused ? 0 : .00004 * current.speed;
+      station.rotation.x += current.paused ? 0 : .00008 * current.speed;
+      renderer.render(scene, camera);
+    });
+
+    return () => {
+      renderer.setAnimationLoop(null);
+      observer.disconnect();
+      canvas.removeEventListener("pointermove", handleMove);
+      canvas.removeEventListener("pointerleave", handleLeave);
+      canvas.removeEventListener("click", handleClick);
+      scene.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (mesh.geometry) mesh.geometry.dispose();
+        const material = mesh.material;
+        if (material) {
+          if (Array.isArray(material)) material.forEach((item) => item.dispose());
+          else material.dispose();
+        }
+      });
+      renderer.dispose();
+    };
+  }, []);
+
+  const focusedShip = props.ships.find((ship) => ship.id === props.hoveredShipId)
+    ?? props.ships.find((ship) => ship.id === props.selectedShipId);
+  const origin = focusedShip ? props.locations.find((location) => location.id === focusedShip.locationId) : undefined;
+  const destination = focusedShip?.destinationId ? props.locations.find((location) => location.id === focusedShip.destinationId) : undefined;
+  const design = focusedShip ? getDesign(focusedShip.designId) : undefined;
+  const cargo = focusedShip ? COMMODITIES.filter((item) => (focusedShip.cargo[item.id] ?? 0) > 0) : [];
+  const eta = focusedShip?.status === "in_transit" ? props.simHours + focusedShip.journeyRemainingHours : undefined;
+  const etaClock = eta === undefined ? "" : String(Math.floor(eta % 24)).padStart(2, "0") + ":00";
+
+  return (
+    <div className="system-map-wrap realistic-map-wrap">
+      <div className="space-scene-header">
+        <div><span className="eyebrow">SOL SYSTEM · FLIGHT TRACKING</span><strong>Inner system operations</strong></div>
+        <div className="space-scene-live"><i /> {props.ships.filter((ship) => ship.status === "in_transit").length} SHIPS UNDERWAY</div>
+      </div>
+      <div className="realistic-space-stage">
+        <canvas ref={canvasRef} className="solar-system-canvas" aria-label="Interactive three-dimensional Solar System with live spacecraft" role="img" />
+        {webglError && <div className="webgl-fallback"><Info size={18} /> 3D navigation requires WebGL support in your browser.</div>}
+        <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
+        <div className="space-scene-corner space-scene-corner-right">ORBITAL VIEW · SCHEMATIC SCALE</div>
+        <div className="space-scene-legend">
+          <span><i className="scene-dot sun" /> Central star</span>
+          <span><i className="scene-dot inhabited" /> Active location</span>
+          <span><i className="scene-route" /> Flight path</span>
+          <span><i className="scene-ship" /> Company spacecraft</span>
+        </div>
+      </div>
+      {focusedShip && design ? (
+        <div className="map-ship-inspector">
+          <div className="map-inspector-top">
+            <div className="map-inspector-identity">
+              <span className="map-inspector-icon"><Rocket size={16} /></span>
+              <div><div className="eyebrow">VESSEL TRACKING · {focusedShip.id}</div><strong>{focusedShip.name}</strong><span>{design.name} · {design.propulsion}</span></div>
+            </div>
+            <div className={\`map-inspector-status \${focusedShip.status}\`}>{focusedShip.status === "in_transit" ? "IN TRANSIT" : focusedShip.status.toUpperCase()}</div>
+          </div>
+          <div className="map-inspector-route">
+            <div><span>ROUTE</span><strong>{origin?.name ?? "Unknown"} {destination ? "→ " + destination.name : "· Docked"}</strong></div>
+            <div><span>{eta === undefined ? "CURRENT LOCATION" : "ARRIVAL ESTIMATE"}</span><strong>{eta === undefined ? (origin?.name ?? "Unknown") : formatGameDate(eta) + " · " + etaClock}</strong></div>
+            <div><span>{eta === undefined ? "CAPACITY" : "TIME REMAINING"}</span><strong>{eta === undefined ? design.capacityT + " t" : formatDuration(focusedShip.journeyRemainingHours)}</strong></div>
+          </div>
+          <div className="map-inspector-bottom">
+            <div className="map-inspector-cargo"><span>CARGO MANIFEST</span>
+              {cargo.length ? cargo.map((item) => <b key={item.id}>{item.shortName} <i>{(focusedShip.cargo[item.id] ?? 0).toFixed(1)} t</i></b>) : <em>Empty hold · no cargo revenue</em>}
+            </div>
+            <button className="map-inspector-open" onClick={() => props.onOpenShip(focusedShip.id)}>Vessel record <ArrowUpRight size={13} /></button>
+            <button className="map-inspector-close" aria-label="Clear selected vessel" onClick={() => props.onSelectShip("")}>×</button>
+          </div>
+        </div>
+      ) : (
+        <div className="map-ship-hint"><Rocket size={14} /><span>Spacecraft are rendered in 3D and follow live simulation progress. Hover or click a vessel to inspect it.</span></div>
+      )}
+    </div>
+  );
+}
