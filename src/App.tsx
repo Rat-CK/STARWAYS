@@ -49,6 +49,8 @@ function SystemMap(props: {
   paused: boolean;
   selectedShipId: string;
   hoveredShipId: string;
+  selectedLocationId: string;
+  onSelectLocation: (id: string) => void;
   onSelectShip: (id: string) => void;
   onHoverShip: (id: string) => void;
   onOpenShip: (id: string) => void;
@@ -66,6 +68,7 @@ function App() {
   const [selectedShipId, setSelectedShipId] = useState("");
   const [mapSelectedShipId, setMapSelectedShipId] = useState("");
   const [mapHoveredShipId, setMapHoveredShipId] = useState("");
+  const [selectedLocationId, setSelectedLocationId] = useState("earth-surface");
   const [destinationId, setDestinationId] = useState("luna-surface");
   const [cargoId, setCargoId] = useState<CommodityId>("food");
   const [cargoQuantity, setCargoQuantity] = useState(1);
@@ -92,6 +95,7 @@ function App() {
     }
   }, [selectedDesign?.id, cargoId]);
   const marketLocation = game.locations.find((location) => location.id === marketLocationId) ?? game.locations[0];
+  const selectedLocation = game.locations.find((location) => location.id === selectedLocationId) ?? game.locations[0];
   const fleetInTransit = game.ships.filter((ship) => ship.status === "in_transit").length;
   const totalCargo = game.ships.reduce((sum, ship) => sum + Object.values(ship.cargo).reduce((acc, value) => acc + (value ?? 0), 0), 0);
   const lunarLocation = game.locations.find((location) => location.id === "luna-surface")!;
@@ -124,7 +128,7 @@ function App() {
   ];
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${page === "overview" ? "immersive-shell" : ""}`}>
       <aside className="sidebar">
         <div className="brand-lockup">
           <div className="brand-mark"><span /><span /><span /></div>
@@ -169,7 +173,7 @@ function App() {
           </div>
         </header>
 
-        <div className="page-wrap">
+        <div className={`page-wrap ${page === "overview" ? "world-page-wrap" : ""}`}>
           <div className="page-title-row">
             <div><div className="eyebrow">COMMERCIAL FRONTIER · SOL SYSTEM</div><h1>{page === "overview" ? "Command centre" : page === "markets" ? "Markets & trade" : page === "fleet" ? "Fleet operations" : "Government shipyard"}</h1><p>{page === "overview" ? "A small company. A vast frontier. Every tonne has a destination." : page === "markets" ? "Physical stock, local demand and prices across the first off-world markets." : page === "fleet" ? "Configure your vessels, load physical cargo and manage active journeys." : "Completed vessels, limited inventory and commissioned production."}</p></div>
             <div className="page-title-actions"><div className="year-token"><span>SIMULATION YEAR</span><strong>2080</strong></div></div>
@@ -178,51 +182,104 @@ function App() {
           {notice && <div className="notice"><Info size={16} /><span>{notice}</span><button onClick={() => setNotice("")}>Dismiss</button></div>}
 
           {page === "overview" && (
-            <>
-              <div className="metric-grid">
-                <div className="metric-card"><div className="metric-top"><span>Company balance</span><Wallet size={16} /></div><strong>{currency(game.credits)}</strong><div className="metric-foot"><span className="metric-positive"><ArrowUpRight size={13} /> Operating capital</span><span>Available</span></div></div>
-                <div className="metric-card"><div className="metric-top"><span>Active fleet</span><ShipIcon size={16} /></div><strong>{game.ships.length.toString().padStart(2, "0")} <small>vessels</small></strong><div className="metric-foot"><span>{fleetInTransit} currently in transit</span><span>Owned</span></div></div>
-                <div className="metric-card"><div className="metric-top"><span>Cargo in transit</span><Boxes size={16} /></div><strong>{tonnes(totalCargo)}</strong><div className="metric-foot"><span>Across active journeys</span><span>Physical cargo</span></div></div>
-                <div className="metric-card"><div className="metric-top"><span>Luna population</span><RadioTower size={16} /></div><strong>{lunarLocation.population.toLocaleString("en-GB")}</strong><div className="metric-foot"><span className="metric-muted">Research outpost</span><span>Residents & workers</span></div></div>
+            <div className="world-workspace">
+              <div className="world-toolbar">
+                <div className="world-identity">
+                  <div className="world-brand-mark"><span/><span/><span/></div>
+                  <div><strong>STARWAYS</strong><small>SOL SYSTEM · COMMERCIAL FRONTIER</small></div>
+                </div>
+                <nav className="world-nav" aria-label="Operations">
+                  {tabs.map(({id,label,icon:Icon}) => (
+                    <button key={id} className={`world-nav-button ${page===id?"active":""}`} onClick={()=>setPage(id)}>
+                      <Icon size={15}/><span>{id==="overview"?"System":label}</span>
+                    </button>
+                  ))}
+                </nav>
+                <div className="world-status-cluster">
+                  <span><i className="world-status-dot"/>{fleetInTransit} UNDERWAY</span>
+                  <span>{game.ships.length} FLEET</span>
+                </div>
               </div>
 
-              <div className="overview-grid">
-                <section className="panel map-panel">
-                  <div className="panel-heading"><div><div className="eyebrow">NAVIGATION CHART</div><h3>Inner Solar System</h3></div><span className="panel-chip"><span className="live-dot" /> LIVE NETWORK</span></div>
-                  <SystemMap ships={game.ships} locations={game.locations} simHours={game.simHours} speed={speed} paused={paused} selectedShipId={mapSelectedShipId} hoveredShipId={mapHoveredShipId} onSelectShip={(id) => { setMapSelectedShipId(id); if (id) setSelectedShipId(id); }} onHoverShip={setMapHoveredShipId} onOpenShip={(id) => { setSelectedShipId(id); setPage("fleet"); }} />
-                  <div className="map-footer"><div><span className="footer-label">ACTIVE LOCATIONS</span><strong>{game.locations.length.toString().padStart(2, "0")}</strong></div><div><span className="footer-label">SHIPS UNDERWAY</span><strong>{fleetInTransit.toString().padStart(2, "0")}</strong></div><div><span className="footer-label">ACTIVE CORRIDORS</span><strong>{new Set(game.ships.filter((ship) => ship.status === "in_transit" && ship.destinationId).map((ship) => [ship.locationId, ship.destinationId].sort().join(":"))).size.toString().padStart(2, "0")}</strong></div></div>
-                </section>
+              <div className="world-map-layer">
+                <SystemMap
+                  ships={game.ships}
+                  locations={game.locations}
+                  simHours={game.simHours}
+                  speed={speed}
+                  paused={paused}
+                  selectedShipId={mapSelectedShipId}
+                  hoveredShipId={mapHoveredShipId}
+                  selectedLocationId={selectedLocationId}
+                  onSelectLocation={(id)=>setSelectedLocationId(id)}
+                  onSelectShip={(id)=>{setMapSelectedShipId(id);if(id)setSelectedShipId(id);}}
+                  onHoverShip={setMapHoveredShipId}
+                  onOpenShip={(id)=>{setSelectedShipId(id);setPage("fleet");}}
+                />
 
-                <section className="panel market-snapshot">
-                  <div className="panel-heading"><div><div className="eyebrow">LOCAL ECONOMY</div><h3>Luna market</h3></div><span className="market-location-tag">LUN</span></div>
-                  <div className="market-summary"><div><span>Population</span><strong>{lunarLocation.population.toLocaleString("en-GB")}</strong></div><div><span>Market status</span><strong className="status-amber">Developing</strong></div></div>
-                  <div className="table-head"><span>COMMODITY</span><span>STOCK</span><span>PRICE / T</span></div>
-                  {COMMODITIES.map((commodity) => {
-                    const stock = lunarLocation.inventory[commodity.id];
-                    const target = lunarLocation.targetStock[commodity.id];
-                    const ratio = Math.min(100, stock / target * 100);
-                    return <div className="stock-row" key={commodity.id}><div className="stock-name"><span className={`commodity-icon ${commodity.category}`}>{commodity.id === "food" ? "F" : commodity.id === "water" ? "W" : commodity.id === "metals" ? "M" : "I"}</span><span>{commodity.shortName}</span></div><div className="stock-value"><strong>{tonnes(stock)}</strong><div className="stock-bar"><span style={{ width: `${ratio}%` }} /></div></div><strong className="stock-price">{currency(getMarketPrice(lunarLocation, commodity.id))}</strong></div>;
-                  })}
-                  <button className="text-link" onClick={() => setPage("markets")}>Open market overview <ArrowUpRight size={14} /></button>
-                </section>
-              </div>
+                {selectedLocation && (
+                  <aside className="world-location-panel">
+                    <div className="world-panel-topline">
+                      <span>LOCATION DOSSIER · {selectedLocation.kind.toUpperCase()}</span>
+                      <button aria-label="Close location dossier" onClick={()=>setSelectedLocationId("")}>×</button>
+                    </div>
+                    <div className="world-location-heading">
+                      <div><h2>{selectedLocation.name}</h2><p>{selectedLocation.subtitle}</p></div>
+                      <span className="world-location-code">{selectedLocation.id==="earth-surface"?"EAR":selectedLocation.id==="luna-surface"?"LUN":"ORB"}</span>
+                    </div>
+                    <div className="world-population">
+                      <div><span>POPULATION</span><strong>{selectedLocation.population.toLocaleString("en-GB")}</strong></div>
+                      <div><span>LOCAL MARKET</span><strong>{selectedLocation.kind==="planet"?"ESTABLISHED":selectedLocation.kind==="moon"?"EARLY OUTPOST":"TRANSFER"}</strong></div>
+                    </div>
+                    <div className="world-data-section">
+                      <div className="world-section-heading"><span>PHYSICAL INVENTORY</span><span>TONNES · LIVE</span></div>
+                      <div className="world-commodity-list">
+                        {COMMODITIES.map((commodity)=>{
+                          const stock=selectedLocation.inventory[commodity.id];
+                          const target=selectedLocation.targetStock[commodity.id]||1;
+                          const production=selectedLocation.productionPerDay[commodity.id]??0;
+                          const consumption=selectedLocation.consumptionPerDay[commodity.id]??0;
+                          const net=production-consumption;
+                          const percentage=Math.min(100,stock/target*100);
+                          return (
+                            <div className="world-commodity-row" key={commodity.id}>
+                              <div className="world-commodity-title">
+                                <span className={`commodity-icon ${commodity.category}`}>{commodity.shortName.slice(0,1)}</span>
+                                <strong>{commodity.shortName}</strong>
+                                <b>{tonnes(stock)}</b>
+                              </div>
+                              <div className="world-stock-track"><span style={{width:`${percentage}%`}}/></div>
+                              <div className="world-commodity-meta">
+                                <span>{currency(getMarketPrice(selectedLocation,commodity.id))} / t</span>
+                                <span className={net>=0?"net-positive":"net-negative"}>{net>=0?"+":""}{net.toFixed(2)} t / day</span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="world-panel-note"><Info size={13}/><span>Inventory is physically held at this location. Goods in transit are not included.</span></div>
+                    <div className="world-panel-actions">
+                      <button onClick={()=>{setMarketLocationId(selectedLocation.id);setPage("markets");}}>OPEN MARKET <ArrowUpRight size={13}/></button>
+                      <button onClick={()=>setPage("fleet")}>FLEET OPERATIONS <Rocket size={13}/></button>
+                    </div>
+                  </aside>
+                )}
 
-              <div className="bottom-grid">
-                <section className="panel activity-panel">
-                  <div className="panel-heading"><div><div className="eyebrow">COMPANY LOG</div><h3>Recent activity</h3></div><span className="small-muted">LATEST EVENTS</span></div>
-                  <div className="activity-list">
-                    {lastEvents.map((event) => <div className="activity-item" key={event.id}><div className={`activity-icon ${event.kind}`}>{event.kind === "arrival" ? <CheckCircle2 size={15} /> : event.kind === "trade" ? <ShoppingCart size={15} /> : event.kind === "ship" ? <Rocket size={15} /> : <Activity size={15} />}</div><div className="activity-copy"><p>{event.message}</p><span>{formatGameDate(event.simHours)} · {String(Math.floor(event.simHours % 24)).padStart(2, "0")}:00</span></div></div>)}
+                <div className="world-bottom-strip">
+                  <div className="world-bottom-metrics">
+                    <div><span>COMPANY CAPITAL</span><strong>{currency(game.credits)}</strong></div>
+                    <div><span>SHIPS UNDERWAY</span><strong>{fleetInTransit.toString().padStart(2,"0")}</strong></div>
+                    <div><span>CARGO IN TRANSIT</span><strong>{tonnes(totalCargo)}</strong></div>
+                    <div><span>SIMULATION DATE</span><strong>{currentDate}</strong></div>
                   </div>
-                </section>
-                <section className="panel quick-actions">
-                  <div className="panel-heading"><div><div className="eyebrow">OPERATIONS</div><h3>Quick actions</h3></div><Sparkles size={17} className="muted-icon" /></div>
-                  <button className="quick-action" onClick={() => setPage("markets")}><div className="quick-icon blue"><ShoppingCart size={16} /></div><div><strong>Purchase supplies</strong><span>Acquire goods at local markets</span></div><ArrowUpRight size={15} /></button>
-                  <button className="quick-action" onClick={() => setPage("fleet")}><div className="quick-icon violet"><Truck size={16} /></div><div><strong>Manage transportation</strong><span>Load, configure and dispatch ships</span></div><ArrowUpRight size={15} /></button>
-                  <button className="quick-action" onClick={() => setPage("shipyard")}><div className="quick-icon amber"><Factory size={16} /></div><div><strong>Visit shipyard</strong><span>Purchase or commission vessels</span></div><ArrowUpRight size={15} /></button>
-                  <div className="design-note"><Info size={14} /><span>Prototype values are tuning assumptions. The simulation clock advances one hour per second at 1×.</span></div>
-                </section>
+                  <div className="world-event-feed">
+                    <span className="world-event-label">LATEST EVENT</span>
+                    <span>{lastEvents[0]?.message??"The commercial frontier is open."}</span>
+                  </div>
+                </div>
               </div>
-            </>
+            </div>
           )}
 
           {page === "markets" && (

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { ArrowUpRight, Info, Rocket } from "lucide-react";
 import { COMMODITIES } from "../sim/seed";
 import { formatDuration, formatGameDate, getDesign } from "../sim/engine";
@@ -13,6 +14,8 @@ type Props = {
   paused: boolean;
   selectedShipId: string;
   hoveredShipId: string;
+  selectedLocationId: string;
+  onSelectLocation: (id: string) => void;
   onSelectShip: (id: string) => void;
   onHoverShip: (id: string) => void;
   onOpenShip: (id: string) => void;
@@ -132,8 +135,67 @@ function makeLabel(text: string, color = "#c7d9ed"): THREE.Sprite {
   return sprite;
 }
 
+function makeCityLightsTexture(): THREE.CanvasTexture {
+  const canvas=document.createElement("canvas");
+  canvas.width=1024;canvas.height=512;
+  const ctx=canvas.getContext("2d");
+  if(!ctx)return new THREE.CanvasTexture(canvas);
+  const clusters=[
+    [155,140,34],[205,175,30],[237,330,18],[480,125,32],[520,185,28],
+    [578,310,27],[735,137,34],[790,160,23],[900,305,18],[115,220,18]
+  ];
+  ctx.fillStyle="#fff0b0";
+  clusters.forEach(([cx,cy,radius],index)=>{
+    for(let i=0;i<110;i++){
+      const angle=(i*2.399+index)*2.4;
+      const distance=Math.sqrt((i+1)/110)*radius;
+      const x=cx+Math.cos(angle)*distance*1.55;
+      const y=cy+Math.sin(angle)*distance;
+      const size=.45+(i%4)*.32;
+      ctx.globalAlpha=.18+(i%5)*.12;
+      ctx.beginPath();ctx.arc(x,y,size,0,Math.PI*2);ctx.fill();
+    }
+  });
+  ctx.globalAlpha=1;
+  const texture=new THREE.CanvasTexture(canvas);
+  texture.colorSpace=THREE.SRGBColorSpace;
+  return texture;
+}
+
+function makeNebulaBackground(): THREE.CanvasTexture {
+  const canvas=document.createElement("canvas");
+  canvas.width=2048;canvas.height=1024;
+  const ctx=canvas.getContext("2d");
+  if(!ctx)return new THREE.CanvasTexture(canvas);
+  const base=ctx.createLinearGradient(0,0,2048,1024);
+  base.addColorStop(0,"#030714");base.addColorStop(.48,"#080d20");base.addColorStop(1,"#020611");
+  ctx.fillStyle=base;ctx.fillRect(0,0,2048,1024);
+  const clouds=[
+    [350,520,520,260,"rgba(28,55,113,.28)"],
+    [850,630,520,300,"rgba(81,43,119,.22)"],
+    [1330,420,580,270,"rgba(26,73,131,.23)"],
+    [1710,680,430,260,"rgba(64,43,110,.19)"],
+    [1030,290,390,180,"rgba(35,102,142,.13)"]
+  ];
+  clouds.forEach(([x,y,rx,ry,color])=>{
+    ctx.save();ctx.translate(Number(x),Number(y));ctx.scale(Number(rx)/Number(ry),1);
+    const gradient=ctx.createRadialGradient(0,0,5,0,0,Number(ry));
+    gradient.addColorStop(0,String(color));gradient.addColorStop(.42,String(color).replace(/\.\d+\)/,",.09)"));gradient.addColorStop(1,"rgba(3,7,18,0)");
+    ctx.fillStyle=gradient;ctx.beginPath();ctx.arc(0,0,Number(ry),0,Math.PI*2);ctx.fill();ctx.restore();
+  });
+  ctx.save();ctx.globalAlpha=.12;ctx.strokeStyle="#8bb2dc";ctx.lineWidth=14;ctx.shadowColor="#5277bf";ctx.shadowBlur=40;
+  for(let i=0;i<18;i++){
+    ctx.beginPath();ctx.moveTo(-40,180+i*43);
+    ctx.bezierCurveTo(460,60+i*37,1080,420+i*21,2100,120+i*48);ctx.stroke();
+  }
+  ctx.restore();
+  const texture=new THREE.CanvasTexture(canvas);
+  texture.colorSpace=THREE.SRGBColorSpace;
+  return texture;
+}
+
 function addPlanet(scene: THREE.Scene, name: string, pos: THREE.Vector3, radius: number, kind: SurfaceKind): THREE.Mesh {
-  const material = new THREE.MeshStandardMaterial({ map: makeSurfaceTexture(kind), roughness: kind === "earth" ? .86 : 1, metalness: .015 });
+  const material = new THREE.MeshStandardMaterial({ map: makeSurfaceTexture(kind), roughness: kind === "earth" ? .86 : 1, metalness: .015, ...(kind==="earth"?{emissiveMap:makeCityLightsTexture(),emissive:new THREE.Color(0xffc77b),emissiveIntensity:.42}:{}) });
   const sphere = new THREE.Mesh(new THREE.SphereGeometry(radius, 64, 48), material);
   sphere.name = name; sphere.position.copy(pos); sphere.rotation.z = kind === "earth" ? -.32 : .12;
   sphere.castShadow = true; sphere.receiveShadow = true; scene.add(sphere);
@@ -262,9 +324,11 @@ export default function SolarSystemView(props: Props) {
     renderer.toneMappingExposure = 1.18;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x050a13);
+    scene.background = makeNebulaBackground();
     const camera = new THREE.OrthographicCamera(-21, 21, 10.5, -10.5, .1, 160);
     camera.position.set(-3.2, 13, 46); camera.lookAt(-3.2, 0, 0);
+    const controls=new OrbitControls(camera,canvas);
+    controls.enableDamping=true;controls.dampingFactor=.065;controls.enablePan=true;controls.enableZoom=true;controls.minZoom=.7;controls.maxZoom=5.2;controls.minPolarAngle=Math.PI/3.2;controls.maxPolarAngle=Math.PI/1.95;controls.target.set(-3.2,0,0);controls.update();
     scene.add(new THREE.AmbientLight(0x9cb4ce, 1.15));
     const sunlight = new THREE.PointLight(0xffdda8, 1750, 90, 1.4);
     sunlight.position.copy(PLANET_POINTS.sun); scene.add(sunlight);
@@ -303,7 +367,22 @@ export default function SolarSystemView(props: Props) {
     sunLabel.scale.set(1.8, .46, 1); sunLabel.position.set(PLANET_POINTS.sun.x, PLANET_POINTS.sun.y - 2.05, 0); scene.add(sunLabel);
     const marsLabel = makeLabel("Mars · Survey", "#e7ad9b");
     marsLabel.scale.set(3.2, .58, 1); marsLabel.position.set(PLANET_POINTS.mars.x, PLANET_POINTS.mars.y - 1.25, 0); scene.add(marsLabel);
+    earth.userData.locationId="earth-surface";
+    moon.userData.locationId="luna-surface";
     const station = addStation(scene);
+    station.userData.locationId="earth-orbit";
+    station.traverse((child)=>{child.userData.locationId="earth-orbit";});
+    const selectableLocations:THREE.Object3D[]=[earth,moon,station];
+    const selectionRing=(position:THREE.Vector3,radius:number)=>{
+      const ring=new THREE.Mesh(new THREE.TorusGeometry(radius,.035,8,96),new THREE.MeshBasicMaterial({color:0x55d9ff,transparent:true,opacity:.82,depthWrite:false}));
+      ring.position.copy(position);ring.visible=false;scene.add(ring);return ring;
+    };
+    const selectionRings:Record<string,THREE.Mesh>={
+      "earth-surface":selectionRing(PLANET_POINTS.earth,1.2),
+      "luna-surface":selectionRing(PLANET_POINTS.luna,.56),
+      "earth-orbit":selectionRing(LOCATION_POINTS["earth-orbit"],.78)
+    };
+    let previousFocusId="";
 
     const visuals = new Map<string, { group: THREE.Group; routeLine?: THREE.Line; designId: string }>();
     const curves = new Map<string, THREE.QuadraticBezierCurve3>();
@@ -332,21 +411,34 @@ export default function SolarSystemView(props: Props) {
       return visual;
     };
     const raycast = (event: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect();
-      pointer.x = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-      pointer.y = -(((event.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1);
-      raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(Array.from(visuals.values()).map((v) => v.group), true);
-      const hit = hits.find((item) => typeof item.object.userData.shipId === "string");
-      return hit?.object.userData.shipId as string | undefined ?? "";
+      const rect=canvas.getBoundingClientRect();
+      pointer.x=((event.clientX-rect.left)/Math.max(1,rect.width))*2-1;
+      pointer.y=-(((event.clientY-rect.top)/Math.max(1,rect.height))*2-1);
+      raycaster.setFromCamera(pointer,camera);
+      const objects=[...Array.from(visuals.values()).map((visual)=>visual.group),...selectableLocations];
+      const hits=raycaster.intersectObjects(objects,true);
+      const hit=hits[0];
+      if(!hit)return {shipId:"",locationId:""};
+      let current:THREE.Object3D|null=hit.object;
+      while(current){
+        if(typeof current.userData.shipId==="string")return {shipId:current.userData.shipId as string,locationId:""};
+        if(typeof current.userData.locationId==="string")return {shipId:"",locationId:current.userData.locationId as string};
+        current=current.parent;
+      }
+      return {shipId:"",locationId:""};
     };
-    const handleMove = (event: PointerEvent) => {
-      const id = raycast(event);
-      canvas.style.cursor = id ? "pointer" : "grab";
-      propsRef.current.onHoverShip(id);
+    const handleMove=(event:PointerEvent)=>{
+      const target=raycast(event);
+      canvas.style.cursor=target.shipId||target.locationId?"pointer":"grab";
+      propsRef.current.onHoverShip(target.shipId);
     };
-    const handleLeave = () => { canvas.style.cursor = "grab"; propsRef.current.onHoverShip(""); };
-    const handleClick = (event: MouseEvent) => { propsRef.current.onSelectShip(raycast(event as unknown as PointerEvent)); };
+    const handleLeave=()=>{canvas.style.cursor="grab";propsRef.current.onHoverShip("");};
+    const handleClick=(event:MouseEvent)=>{
+      const target=raycast(event as unknown as PointerEvent);
+      if(target.shipId){propsRef.current.onSelectShip(target.shipId);}
+      else if(target.locationId){propsRef.current.onSelectShip("");propsRef.current.onSelectLocation(target.locationId);}
+      else propsRef.current.onSelectShip("");
+    };
     canvas.addEventListener("pointermove", handleMove);
     canvas.addEventListener("pointerleave", handleLeave);
     canvas.addEventListener("click", handleClick);
@@ -380,6 +472,18 @@ export default function SolarSystemView(props: Props) {
       const docked = new Map<string, number>();
       const active = new Set<string>();
       const focusedId = current.hoveredShipId || current.selectedShipId;
+      if(current.selectedLocationId!==previousFocusId){
+        previousFocusId=current.selectedLocationId;
+      }
+      const focusPoint=LOCATION_POINTS[current.selectedLocationId];
+      if(focusPoint){
+        const offset=focusPoint.clone().sub(controls.target);
+        if(offset.length()>.008){
+          offset.multiplyScalar(.035);
+          controls.target.add(offset);camera.position.add(offset);
+        }
+      }
+      Object.entries(selectionRings).forEach(([id,ring])=>{ring.visible=id===current.selectedLocationId;ring.rotation.z+=.0015;});
 
       for (const ship of current.ships) {
         active.add(ship.id);
@@ -422,11 +526,13 @@ export default function SolarSystemView(props: Props) {
       mars.rotation.y += current.paused ? 0 : .00008 * current.speed;
       venus.rotation.y += current.paused ? 0 : .00004 * current.speed;
       station.rotation.x += current.paused ? 0 : .00008 * current.speed;
+      controls.update();
       renderer.render(scene, camera);
     });
 
     return () => {
       renderer.setAnimationLoop(null);
+      controls.dispose();
       observer.disconnect();
       canvas.removeEventListener("pointermove", handleMove);
       canvas.removeEventListener("pointerleave", handleLeave);
@@ -455,22 +561,17 @@ export default function SolarSystemView(props: Props) {
 
   return (
     <div className="system-map-wrap realistic-map-wrap">
-      <div className="space-scene-header">
-        <div><span className="eyebrow">SOL SYSTEM · FLIGHT TRACKING</span><strong>Inner system operations</strong></div>
-        <div className="space-scene-live"><i /> {props.ships.filter((ship) => ship.status === "in_transit").length} SHIPS UNDERWAY</div>
-      </div>
       <div className="realistic-space-stage">
         <canvas ref={canvasRef} className="solar-system-canvas" aria-label="Interactive three-dimensional Solar System with live spacecraft" role="img" />
         {webglError && <div className="webgl-fallback"><Info size={18} /> 3D navigation requires WebGL support in your browser.</div>}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
-        <div className="space-scene-corner space-scene-corner-right">ORBITAL VIEW · SCHEMATIC SCALE</div>
+        <div className="space-scene-corner space-scene-corner-right">ORBITAL VIEW · DRAG TO ORBIT · SCROLL TO ZOOM</div>
         <div className="space-scene-legend">
           <span><i className="scene-dot sun" /> Central star</span>
           <span><i className="scene-dot inhabited" /> Active location</span>
           <span><i className="scene-route" /> Flight path</span>
           <span><i className="scene-ship" /> Company spacecraft</span>
         </div>
-      </div>
       {focusedShip && design ? (
         <div className="map-ship-inspector">
           <div className="map-inspector-top">
@@ -494,8 +595,9 @@ export default function SolarSystemView(props: Props) {
           </div>
         </div>
       ) : (
-        <div className="map-ship-hint"><Rocket size={14} /><span>Spacecraft are rendered in 3D and follow live simulation progress. Hover or click a vessel to inspect it.</span></div>
+        <div className="map-ship-hint"><Rocket size={14} /><span>Ships are tracked live. Select a planet, orbital facility or vessel to inspect it.</span></div>
       )}
+      </div>
     </div>
   );
 }
