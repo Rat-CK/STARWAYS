@@ -193,9 +193,10 @@ function orbitalPoint(orbit: OrbitSnapshot, meanAnomaly: number, displayScale: n
   const x = radius * (Math.cos(node) * Math.cos(argument) - Math.sin(node) * Math.sin(argument) * Math.cos(inclination));
   const y = radius * (Math.sin(node) * Math.cos(argument) + Math.cos(node) * Math.sin(argument) * Math.cos(inclination));
   const z = radius * Math.sin(argument) * Math.sin(inclination);
-  // Right-handed heliocentric frame: X/Y are the ecliptic plane and +Z is ecliptic north.
-  // Do not mirror Y: prograde motion is counterclockwise when viewed from the +Z (North Pole) side.
-  return new THREE.Vector3(x, y, z).multiplyScalar(displayScale);
+  // STARWAYS 2.5D display convention: mirror the rendered orbital-plane Y axis.
+  // This makes prograde planetary travel read clockwise on the strategic system map,
+  // while +Z remains the northern side and the underlying JPL timing remains unchanged.
+  return new THREE.Vector3(x, -y, z).multiplyScalar(displayScale);
 }
 
 function positionAtTime(elements: PlanetOrbit, simHours: number): THREE.Vector3 {
@@ -612,10 +613,10 @@ export default function SolarSystemView(props: Props) {
     // Start directly above the north pole. The camera may tilt away by at most 45 degrees.
     camera.up.set(0, 1, 0);
     const cameraTarget = new THREE.Vector3(0, 0, 0);
-    // Start above the northern side of the orbital plane (+Z), looking south towards the system.
-    // 80 degrees from +Z places the camera 10 degrees above the ecliptic, not underneath it.
-    // Drag upward to look farther north; 0 degrees is directly over the North Pole.
-    let cameraTilt = THREE.MathUtils.degToRad(80);
+    // Start on the northern (+Z) side, 45 degrees away from straight overhead.
+    // This is 45 degrees above the orbital plane, matching the 2.5D strategic-map view.
+    // 0 degrees is directly overhead; 90 degrees is side-on along the orbital plane.
+    let cameraTilt = THREE.MathUtils.degToRad(45);
     let cameraAzimuth = 0;
     const cameraRadius = 48;
     const MAX_CAMERA_TILT = THREE.MathUtils.degToRad(110);
@@ -1071,7 +1072,7 @@ export default function SolarSystemView(props: Props) {
           </div>
         )}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
-        <div className="space-scene-corner space-scene-corner-right">SYSTEM VIEW · NORTH (+Z) SIDE · LOOKING SOUTH · 110° LOWER-SIDE EXPLORATION · LEFT-DRAG TO PAN · RIGHT-DRAG / SHIFT-DRAG TO TILT · SCROLL TO ZOOM</div>
+        <div className="space-scene-corner space-scene-corner-right">SYSTEM VIEW · 45° FROM NORTH · CLOCKWISE ORBITS · 110° EXPERIMENTAL TILT LIMIT · LEFT-DRAG TO PAN · RIGHT-DRAG / SHIFT-DRAG TO TILT · SCROLL TO ZOOM</div>
         <div className="space-scene-legend">
           <span><i className="scene-dot sun" /> Central star</span>
           <span><i className="scene-dot inhabited" /> Active location</span>
