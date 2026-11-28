@@ -617,23 +617,21 @@ export default function SolarSystemView(props: Props) {
     // This is 45 degrees above the orbital plane, matching the 2.5D strategic-map view.
     // 0 degrees is directly overhead; 90 degrees is side-on along the orbital plane.
     let cameraTilt = THREE.MathUtils.degToRad(45);
-    let cameraAzimuth = Math.PI;
     const cameraRadius = 48;
     const MAX_CAMERA_TILT = THREE.MathUtils.degToRad(110);
     const updateCameraPose = () => {
+      // Fixed camera meridian: position stays on the -Y side of the +Z/North hemisphere.
+      // Only pitch changes. The camera never yaws around the Solar System, so the map cannot roll.
       const horizontal = Math.sin(cameraTilt) * cameraRadius;
-      camera.position.set(
-        Math.sin(cameraAzimuth) * horizontal,
-        Math.cos(cameraAzimuth) * horizontal,
-        Math.cos(cameraTilt) * cameraRadius
-      ).add(cameraTarget);
-      // Project celestial north (+Z) onto the screen as up.
-      // The camera starts at azimuth 180 degrees so +X remains screen-right.
+      camera.position.set(0, -horizontal, Math.cos(cameraTilt) * cameraRadius).add(cameraTarget);
+
+      // Keep celestial north (+Z) projected upwards in screen space at every pitch angle.
+      // At the exact North Pole the projection is singular, so use the stable +Y screen-up fallback.
       const viewDirection = camera.position.clone().sub(cameraTarget).normalize();
       const northUp = new THREE.Vector3(0, 0, 1)
         .addScaledVector(viewDirection, -viewDirection.z);
       if (northUp.lengthSq() > 1e-8) camera.up.copy(northUp.normalize());
-      else camera.up.set(0, 1, 0); // Keep +Y as screen-up for a straight-down North Pole view.
+      else camera.up.set(0, 1, 0);
       camera.lookAt(cameraTarget);
     };
     updateCameraPose();
@@ -797,8 +795,8 @@ export default function SolarSystemView(props: Props) {
             cameraTarget.addScaledVector(screenRight,-dx*worldPerPixel);
             cameraTarget.addScaledVector(screenUp,dy*worldPerPixel);
           }else{
-            // Right-drag or Shift+left-drag tilts from orbital-plane level up to the north-pole view.
-            cameraAzimuth-=dx*.006;
+            // Right-drag or Shift+left-drag changes pitch only.
+            // Horizontal pointer movement is intentionally ignored: yaw caused the scene to roll/invert.
             cameraTilt=THREE.MathUtils.clamp(cameraTilt+dy*.006,0,MAX_CAMERA_TILT);
           }
           updateCameraPose();
@@ -1076,7 +1074,7 @@ export default function SolarSystemView(props: Props) {
           </div>
         )}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
-        <div className="space-scene-corner space-scene-corner-right">SYSTEM VIEW · 45° FROM NORTH · CLOCKWISE DISPLAY · 110° EXPERIMENTAL TILT LIMIT · LEFT-DRAG TO PAN · RIGHT-DRAG / SHIFT-DRAG TO TILT · SCROLL TO ZOOM</div>
+        <div className="space-scene-corner space-scene-corner-right">SYSTEM VIEW · FIXED NORTH MERIDIAN · 45° START · 110° PITCH LIMIT · LEFT-DRAG TO PAN · RIGHT-DRAG / SHIFT-DRAG TO TILT · SCROLL TO ZOOM</div>
         <div className="space-scene-legend">
           <span><i className="scene-dot sun" /> Central star</span>
           <span><i className="scene-dot inhabited" /> Active location</span>
