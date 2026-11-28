@@ -251,7 +251,7 @@ button:disabled{cursor:not-allowed;opacity:.42}
 .world-map-layer{position:absolute;inset:0}
 .system-map-wrap.realistic-map-wrap{position:absolute;inset:0;width:100%;height:100%;display:block}
 .realistic-space-stage{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:0;background:#020712;box-shadow:none;overflow:hidden}
-.solar-system-canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation;cursor:default}
+.solar-system-canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 .space-scene-corner{top:134px;font-size:7px;color:#748ba6;text-shadow:0 1px 4px #000}
 .space-scene-corner-left{left:360px}
 .space-scene-corner-right{right:22px}
@@ -260,7 +260,7 @@ button:disabled{cursor:not-allowed;opacity:.42}
 .map-inspector-route{grid-template-columns:1fr 1fr}
 .map-inspector-route>div:last-child{grid-column:1/-1}
 .map-inspector-bottom{flex-wrap:wrap}
-.map-ship-hint{position:absolute;left:360px;bottom:88px;z-index:10;width:max-content;max-width:330px;background:rgba(3,10,19,.72);border:1px solid rgba(74,126,163,.34);padding:8px 10px;font:8px 'DM Mono';letter-spacing:.04em}
+.map-ship-hint{position:absolute;left:360px;bottom:88px;z-index:10;width:max-content;max-width:330px;background:rgba(3,10,19,.72);border:1px solid rgba(74,126,163,.34);padding:8px 10px;font:8px 'DM Mono';letter-spacing:.04em;pointer-events:none}
 .world-location-panel{position:absolute;z-index:18;left:20px;top:126px;width:320px;max-height:calc(100% - 240px);overflow:auto;padding:14px;border:1px solid rgba(71,143,190,.67);border-radius:6px;background:linear-gradient(150deg,rgba(4,12,22,.95),rgba(5,15,26,.88));box-shadow:0 12px 36px rgba(0,0,0,.45);backdrop-filter:blur(13px);color:#d8e5f1}
 .world-panel-topline{display:flex;justify-content:space-between;align-items:center;color:#76a8cd;font:8px 'DM Mono';letter-spacing:.1em}
 .world-panel-topline button{border:0;background:transparent;color:#7896b2;font-size:18px;line-height:1;padding:0 3px}
@@ -351,7 +351,8 @@ button:disabled{cursor:not-allowed;opacity:.42}
 .label-earth{left:42%;top:62%}.label-moon{left:64%;top:34%}.label-mars{left:80%;top:65%}
 
 /* Navigation gestures and renderer diagnostics */
-.solar-system-canvas{cursor:default;touch-action:manipulation}
+.solar-system-canvas{cursor:grab;touch-action:none}
+.solar-system-canvas:active{cursor:grabbing}
 .world-scene-error-copy{max-width:min(420px,calc(100% - 390px))}
 @media(max-width:720px){
   .world-scene-error-copy{left:8px;right:8px;top:128px;max-width:none}

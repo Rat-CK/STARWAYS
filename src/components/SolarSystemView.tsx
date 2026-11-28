@@ -49,7 +49,7 @@ type OrbitSnapshot = {
 };
 
 const AU_DISPLAY_SCALE = 10.8;
-const MOON_VISUAL_SCALE = 525; // Deliberately exaggerated for legibility at Solar-System scale.
+const MOON_VISUAL_SCALE = 1000; // Display-only spacing for readability; orbital elements and period remain unchanged.
 const GAME_EPOCH_DAYS_FROM_J2000 = 29219.5;
 
 const PLANET_ELEMENTS: Record<"mercury" | "venus" | "earth" | "mars", PlanetOrbit> = {
@@ -640,6 +640,7 @@ export default function SolarSystemView(props: Props) {
       .addScaledVector(viewDirection, -viewDirection.z);
     camera.up.copy(northUp.normalize());
     camera.lookAt(cameraTarget);
+    const screenRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).normalize();
     const initialPositions = getSystemPositions(0);
     scene.add(new THREE.AmbientLight(0x9cb4ce, 1.15));
     const sunlight = new THREE.PointLight(0xffdda8, 1750, 90, 1.4);
@@ -686,7 +687,9 @@ export default function SolarSystemView(props: Props) {
     (venus.userData.spinGroup as THREE.Group).add(venusClouds);
 
     const earth = addPlanet(scene, "Earth", initialPositions.earth, .98, "earth", PLANET_ELEMENTS.earth.axialTiltDeg);
+    earth.userData.locationId = "earth-surface";
     const moon = addPlanet(scene, "Luna", initialPositions.moon, .39, "moon", MOON_ELEMENTS.axialTiltDeg);
+    moon.userData.locationId = "luna-surface";
     const mars = addPlanet(scene, "Mars", initialPositions.mars, .66, "mars", PLANET_ELEMENTS.mars.axialTiltDeg);
 
     const earthLabel = makeLabel("Earth", "#b9e1ff");
@@ -771,14 +774,58 @@ export default function SolarSystemView(props: Props) {
       }
       return {shipId:"",locationId:""};
     };
+    let pointerDown: { startX:number; lastX:number } | null = null;
+    let dragMoved = false;
+    let suppressNextClick = false;
+
+    const handlePointerDown=(event:PointerEvent)=>{
+      if(event.button!==0)return;
+      pointerDown={startX:event.clientX,lastX:event.clientX};
+      dragMoved=false;
+      suppressNextClick=false;
+      canvas.setPointerCapture?.(event.pointerId);
+      canvas.style.cursor="grabbing";
+    };
     const handleMove=(event:PointerEvent)=>{
+      if(pointerDown){
+        const dx=event.clientX-pointerDown.lastX;
+        if(Math.abs(event.clientX-pointerDown.startX)>4)dragMoved=true;
+        if(dragMoved && dx!==0){
+          const worldPerPixel=(camera.top-camera.bottom)/(Math.max(1,canvas.clientHeight)*camera.zoom);
+          const shift=-dx*worldPerPixel;
+          cameraTarget.addScaledVector(screenRight,shift);
+          camera.position.addScaledVector(screenRight,shift);
+          camera.lookAt(cameraTarget);
+          camera.updateMatrixWorld(true);
+        }
+        pointerDown.lastX=event.clientX;
+        if(dragMoved){
+          propsRef.current.onHoverShip("");
+          canvas.style.cursor="grabbing";
+          return;
+        }
+      }
       const target=raycast(event);
-      canvas.style.cursor=target.shipId||target.locationId?"pointer":"default";
+      canvas.style.cursor=target.shipId||target.locationId?"pointer":pointerDown?"grabbing":"grab";
       propsRef.current.onHoverShip(target.shipId);
     };
+    const handlePointerUp=(event:PointerEvent)=>{
+      suppressNextClick=dragMoved;
+      pointerDown=null;
+      dragMoved=false;
+      try{if(canvas.hasPointerCapture?.(event.pointerId))canvas.releasePointerCapture(event.pointerId);}catch{}
+      canvas.style.cursor="grab";
+    };
     const handleLeave=()=>{
-      canvas.style.cursor="default";
+      pointerDown=null;
+      dragMoved=false;
+      canvas.style.cursor="grab";
       propsRef.current.onHoverShip("");
+    };
+    const handleWheel=(event:WheelEvent)=>{
+      event.preventDefault();
+      camera.zoom=THREE.MathUtils.clamp(camera.zoom*Math.exp(-event.deltaY*.001),.55,5.5);
+      camera.updateProjectionMatrix();
     };
     const handleContextLost=(event:Event)=>{
       event.preventDefault();
@@ -787,15 +834,23 @@ export default function SolarSystemView(props: Props) {
     };
     canvas.addEventListener("webglcontextlost",handleContextLost,false);
     const handleClick=(event:MouseEvent)=>{
+      if(suppressNextClick){
+        suppressNextClick=false;
+        return;
+      }
       const target=raycast(event);
       if(target.shipId){propsRef.current.onSelectShip(target.shipId);}
       else if(target.locationId){propsRef.current.onSelectShip("");propsRef.current.onSelectLocation(target.locationId);}
       else propsRef.current.onSelectShip("");
     };
+    canvas.addEventListener("pointerdown",handlePointerDown);
     canvas.addEventListener("pointermove",handleMove);
+    canvas.addEventListener("pointerup",handlePointerUp);
+    canvas.addEventListener("pointercancel",handleLeave);
     canvas.addEventListener("pointerleave",handleLeave);
+    canvas.addEventListener("wheel",handleWheel,{passive:false});
     canvas.addEventListener("click",handleClick);
-    canvas.style.cursor="default";
+    canvas.style.cursor="grab";
 
     const resize = () => {
       const width = Math.max(1, canvas.clientWidth);
@@ -935,8 +990,12 @@ export default function SolarSystemView(props: Props) {
     return () => {
       renderer.setAnimationLoop(null);
       observer.disconnect();
+      canvas.removeEventListener("pointerdown",handlePointerDown);
       canvas.removeEventListener("pointermove",handleMove);
+      canvas.removeEventListener("pointerup",handlePointerUp);
+      canvas.removeEventListener("pointercancel",handleLeave);
       canvas.removeEventListener("pointerleave",handleLeave);
+      canvas.removeEventListener("wheel",handleWheel);
       canvas.removeEventListener("webglcontextlost",handleContextLost);
       canvas.removeEventListener("click",handleClick);
       scene.traverse((object) => {
@@ -988,7 +1047,7 @@ export default function SolarSystemView(props: Props) {
           </div>
         )}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
-        <div className="space-scene-corner space-scene-corner-right">FIXED 2.5D SYSTEM VIEW · LIVE ORBITS & ROTATION · SELECT PLANETS OR SHIPS TO INSPECT</div>
+        <div className="space-scene-corner space-scene-corner-right">FIXED 2.5D SYSTEM VIEW · HORIZONTAL DRAG TO PAN · SCROLL TO ZOOM · SELECT PLANETS OR SHIPS</div>
         <div className="space-scene-legend">
           <span><i className="scene-dot sun" /> Central star</span>
           <span><i className="scene-dot inhabited" /> Active location</span>
