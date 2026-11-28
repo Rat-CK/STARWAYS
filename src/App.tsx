@@ -18,7 +18,7 @@ import {
   Ship as ShipIcon,
   ShoppingCart,
 } from "lucide-react";
-import { advanceHours, buyShip, commissionShip, formatDuration, formatGameDate, getDesign, getMarketPrice, launchShip, loadCargo, purchaseGoods, startAutomatedRoute, stopAutomatedRoute } from "./sim/engine";
+import { advanceHours, buyShip, commissionShip, formatDuration, formatGameDate, getCargoLoadLimit, getDepartureFuelCost, getDesign, getMarketPrice, launchShip, loadCargo, purchaseGoods, startAutomatedRoute, stopAutomatedRoute } from "./sim/engine";
 import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./sim/seed";
 import type { CommodityId, GameState } from "./sim/types";
 import SolarSystemView from "./components/SolarSystemView";
@@ -31,7 +31,46 @@ const tonnes = (value: number) => `${value.toFixed(value % 1 === 0 ? 0 : 1)} t`;
 function readSavedState(): GameState {
   try {
     const raw = localStorage.getItem("starways-save-v1");
-    return raw ? JSON.parse(raw) as GameState : createInitialState();
+    if (!raw) return createInitialState();
+    const saved = JSON.parse(raw) as GameState;
+    const earth = saved.locations.find((location) => location.id === "earth-surface");
+    const oldOrbit = saved.locations.find((location) => location.id === "earth-orbit");
+    const sum = (left: number, right: number) => (left ?? 0) + (right ?? 0);
+    if (earth && oldOrbit) {
+      for (const id of ["food", "water", "metals", "machinery"] as CommodityId[]) {
+        earth.inventory[id] = sum(earth.inventory[id], oldOrbit.inventory[id]);
+        earth.companyInventory[id] = sum(earth.companyInventory[id], oldOrbit.companyInventory[id]);
+        earth.targetStock[id] = sum(earth.targetStock[id], oldOrbit.targetStock[id]);
+        earth.productionPerDay[id] = sum(earth.productionPerDay[id] ?? 0, oldOrbit.productionPerDay[id] ?? 0);
+        earth.consumptionPerDay[id] = sum(earth.consumptionPerDay[id] ?? 0, oldOrbit.consumptionPerDay[id] ?? 0);
+      }
+      earth.population += oldOrbit.population;
+      saved.locations = saved.locations.filter((location) => location.id !== "earth-orbit");
+      const remap = (id?: string) => id === "earth-orbit" ? "earth-surface" : id;
+      for (const ship of saved.ships) {
+        ship.locationId = remap(ship.locationId) ?? "earth-surface";
+        ship.destinationId = remap(ship.destinationId);
+        if (ship.routeOrder) {
+          ship.routeOrder.originId = remap(ship.routeOrder.originId) ?? "earth-surface";
+          ship.routeOrder.destinationId = remap(ship.routeOrder.destinationId) ?? "earth-surface";
+          if (ship.routeOrder.originId === ship.routeOrder.destinationId) ship.routeOrder = undefined;
+        }
+        if (ship.status === "in_transit" && ship.locationId === ship.destinationId) {
+          ship.status = "docked";
+          ship.destinationId = undefined;
+          ship.journeyRemainingHours = 0;
+          ship.journeyTotalHours = 0;
+        }
+      }
+    }
+    for (const location of saved.locations) {
+      if (!location.logistics) {
+        location.logistics = location.id === "earth-surface"
+          ? { cargoHandlingLimitT: 24, departureFuelMultiplier: .8, perk: { name: "Space station network", description: "Orbital cargo handling supports larger vessel loads up to 24 t and reduces departure fuel costs by 20%." } }
+          : { cargoHandlingLimitT: 8, departureFuelMultiplier: 1 };
+      }
+    }
+    return saved;
   } catch {
     return createInitialState();
   }
@@ -142,6 +181,11 @@ function App() {
   const totalCargo = game.ships.reduce((sum, ship) => sum + Object.values(ship.cargo).reduce((acc, value) => acc + (value ?? 0), 0), 0);
   const lastEvents = useMemo(() => game.activities.slice(0, 5), [game.activities]);
   const routeOrigin = selectedShip ? game.locations.find((location) => location.id === selectedShip.locationId) : undefined;
+  const routeDestination = game.locations.find((location) => location.id === routeDestinationId);
+  const routeCapacity = routeOrigin && selectedDesign ? getCargoLoadLimit(routeOrigin, selectedDesign) : selectedDesign?.capacityT ?? 0;
+  const routeFuelEstimate = routeOrigin && routeDestination && selectedDesign
+    ? getDepartureFuelCost(routeOrigin, selectedDesign) + getDepartureFuelCost(routeDestination, selectedDesign)
+    : (selectedDesign?.fuelCostPerTrip ?? 0) * 2;
   const routeCargoTotal = COMMODITIES.reduce((sum, commodity) => sum + (routeManifest[commodity.id] ?? 0), 0);
   const routePurchaseEstimate = routeOrigin ? COMMODITIES.reduce((sum, commodity) => sum + getMarketPrice(routeOrigin, commodity.id) * (routeManifest[commodity.id] ?? 0), 0) : 0;
 
@@ -212,7 +256,7 @@ function App() {
           <div className="profile-copy"><strong>Starways Company</strong><span>Independent carrier</span></div>
           <span className="online-dot" />
         </div>
-        <div className="sidebar-version">PROTOTYPE 0.1.0 <span>LOCAL SAVE</span></div>
+        <div className="sidebar-version">PROTOTYPE 0.4.0 <span>LOCAL SAVE</span></div>
       </aside>
 
       <main className="main-area">
@@ -230,7 +274,7 @@ function App() {
 
         <div className="page-wrap world-page-wrap">
           <div className="page-title-row">
-            <div><div className="eyebrow">COMMERCIAL FRONTIER · SOL SYSTEM</div><h1>{page === "overview" ? "Command centre" : page === "markets" ? "Markets & trade" : page === "fleet" ? "Fleet operations" : "Government shipyard"}</h1><p>{page === "overview" ? "A small company. A vast frontier. Every tonne has a destination." : page === "markets" ? "Physical stock, local demand and prices across the first off-world markets." : page === "fleet" ? "Configure your vessels, load physical cargo and manage active journeys." : "Completed vessels, limited inventory and commissioned production."}</p></div>
+            <div><div className="eyebrow">COMMERCIAL FRONTIER · SOL SYSTEM</div><h1>{page === "overview" ? "Command centre" : page === "markets" ? "Markets & trade" : page === "fleet" ? "Fleet operations" : "Government shipyard"}</h1><p>{page === "overview" ? "A small company. A vast frontier. Every tonne has a destination." : page === "markets" ? "Physical stock, production, demand and logistics advantages across each market." : page === "fleet" ? "Configure your vessels, load physical cargo and manage active journeys." : "Completed vessels, limited inventory and commissioned production."}</p></div>
             <div className="page-title-actions"><div className="year-token"><span>SIMULATION YEAR</span><strong>2080</strong></div></div>
           </div>
 
@@ -294,6 +338,21 @@ function App() {
                       <div><span>POPULATION</span><strong>{selectedLocation.population.toLocaleString("en-GB")}</strong></div>
                       <div><span>LOCAL MARKET</span><strong>{selectedLocation.kind==="planet"?"ESTABLISHED":selectedLocation.kind==="moon"?"EARLY OUTPOST":"TRANSFER"}</strong></div>
                     </div>
+                    {selectedLocation.logistics?.perk ? (
+                      <div className="world-perk-card">
+                        <span className="eyebrow">PLANET PERK · INFRASTRUCTURE</span>
+                        <strong>{selectedLocation.logistics.perk.name}</strong>
+                        <p>{selectedLocation.logistics.perk.description}</p>
+                        <div><span>LOAD FACILITY LIMIT</span><b>{selectedLocation.logistics.cargoHandlingLimitT} t / vessel</b><span>DEPARTURE FUEL</span><b>{Math.round((selectedLocation.logistics.departureFuelMultiplier ?? 1) * 100)}% of standard</b></div>
+                      </div>
+                    ) : (
+                      <div className="world-perk-card limited">
+                        <span className="eyebrow">LOCAL INFRASTRUCTURE</span>
+                        <strong>Basic surface facilities</strong>
+                        <p>No orbital station network. Cargo handling is limited by local equipment; departure fuel is charged at the standard rate.</p>
+                        <div><span>LOAD FACILITY LIMIT</span><b>{selectedLocation.logistics?.cargoHandlingLimitT ?? 8} t / vessel</b><span>DEPARTURE FUEL</span><b>100% of standard</b></div>
+                      </div>
+                    )}
                     <div className="world-data-section">
                       <div className="world-section-heading"><span>PHYSICAL INVENTORY</span><span>TONNES · LIVE</span></div>
                       <div className="world-commodity-list">
@@ -314,7 +373,8 @@ function App() {
                               <div className="world-stock-track"><span style={{width:`${percentage}%`}}/></div>
                               <div className="world-commodity-meta">
                                 <span>{currency(getMarketPrice(selectedLocation,commodity.id))} / t</span>
-                                <span className={net>=0?"net-positive":"net-negative"}>{net>=0?"+":""}{net.toFixed(2)} t / day</span>
+                                <span>SUPPLY {production.toFixed(2)} · DEMAND {consumption.toFixed(2)} t / day</span>
+                                <span className={net>=0?"net-positive":"net-negative"}>{net>=0?"+":""}{net.toFixed(2)} t / day · {consumption>0?(stock/consumption).toFixed(1)+" days stock":"no local demand"}</span>
                               </div>
                             </div>
                           );
@@ -344,7 +404,11 @@ function App() {
                   {COMMODITIES.map((commodity) => {
                     const stock = marketLocation.inventory[commodity.id];
                     const owned = marketLocation.companyInventory[commodity.id];
-                    return <div className="market-table-row" key={commodity.id}><div className="commodity-cell"><span className={`commodity-icon large ${commodity.category}`}>{commodity.shortName.slice(0, 1)}</span><div><strong>{commodity.name}</strong><small>{commodity.description}</small></div></div><div><strong>{tonnes(stock)}</strong><span className="row-sub">Available locally</span></div><div><strong>{currency(getMarketPrice(marketLocation, commodity.id))}</strong><span className="row-sub">Per tonne</span></div><div><strong>{tonnes(owned)}</strong><span className="row-sub">Company-owned</span></div><div className="trade-cell"><button className="mini-button" disabled={stock < 1} onClick={() => perform(() => purchaseGoods(game, marketLocation.id, commodity.id, 1))}>Buy 1 t</button><button className="mini-button ghost" disabled={stock < 5} onClick={() => perform(() => purchaseGoods(game, marketLocation.id, commodity.id, 5))}>Buy 5 t</button></div></div>;
+                    const production = marketLocation.productionPerDay[commodity.id] ?? 0;
+                    const demand = marketLocation.consumptionPerDay[commodity.id] ?? 0;
+                    const net = production - demand;
+                    const cover = demand > 0 ? (stock / demand).toFixed(1) + " d stock" : "no local demand";
+                    return <div className="market-table-row" key={commodity.id}><div className="commodity-cell"><span className={`commodity-icon large ${commodity.category}`}>{commodity.shortName.slice(0, 1)}</span><div><strong>{commodity.name}</strong><small>{commodity.description}</small></div></div><div><strong>{tonnes(stock)}</strong><span className="row-sub">Supply {production.toFixed(2)} · demand {demand.toFixed(2)} t/day</span><span className={`row-sub ${net>=0?"net-positive":"net-negative"}`}>{net>=0?"+":""}{net.toFixed(2)} t/day · {cover}</span></div><div><strong>{currency(getMarketPrice(marketLocation, commodity.id))}</strong><span className="row-sub">Per tonne</span></div><div><strong>{tonnes(owned)}</strong><span className="row-sub">Company-owned</span></div><div className="trade-cell"><button className="mini-button" disabled={stock < 1} onClick={() => perform(() => purchaseGoods(game, marketLocation.id, commodity.id, 1))}>Buy 1 t</button><button className="mini-button ghost" disabled={stock < 5} onClick={() => perform(() => purchaseGoods(game, marketLocation.id, commodity.id, 5))}>Buy 5 t</button></div></div>;
                   })}
                 </div>
                 <div className="market-footnote"><Info size={15} /><span>Market prices respond to physical local stock. Goods in your company warehouse remain at this location until loaded aboard a vessel.</span></div>
@@ -391,10 +455,10 @@ function App() {
                         <span className={`ship-status ${selectedShip.status}`}>{selectedShip.status==="in_transit"?"IN TRANSIT":selectedShip.status.toUpperCase()}</span>
                       </div>
                       <div className="fleet-vessel-facts">
-                        <div><span>CAPACITY</span><strong>{selectedDesign.capacityT} t</strong></div>
+                        <div><span>HULL CAPACITY</span><strong>{selectedDesign.capacityT} t</strong></div><div><span>PORT LOAD LIMIT</span><strong>{routeOrigin ? getCargoLoadLimit(routeOrigin, selectedDesign) : selectedDesign.capacityT} t</strong></div>
                         <div><span>PROPULSION</span><strong>{selectedDesign.propulsion}</strong></div>
                         <div><span>TRAVEL TIME</span><strong>{formatDuration(selectedDesign.travelHours)}</strong></div>
-                        <div><span>FUEL / LEG</span><strong>{currency(selectedDesign.fuelCostPerTrip)}</strong></div>
+                        <div><span>FUEL / LEG FROM HERE</span><strong>{currency(routeOrigin ? getDepartureFuelCost(routeOrigin, selectedDesign) : selectedDesign.fuelCostPerTrip)}</strong></div>
                       </div>
 
                       <CargoBayGrid design={selectedDesign} cargo={selectedShip.cargo} label="CURRENT CARGO BAY"/>
@@ -432,18 +496,18 @@ function App() {
                               <label key={item.id} className="route-manifest-input">
                                 <span className={`route-good-swatch ${item.id}`}>{item.shortName.slice(0,1)}</span>
                                 <span>{item.shortName}</span>
-                                <input type="number" min="0" max={selectedDesign.capacityT} step={selectedDesign.slotSizeT} value={routeManifest[item.id]??0} onChange={event=>setRouteManifest(current=>({...current,[item.id]:Math.max(0,Number(event.target.value)||0)}))}/>
+                                <input type="number" min="0" max={routeCapacity} step={selectedDesign.slotSizeT} value={routeManifest[item.id]??0} onChange={event=>setRouteManifest(current=>({...current,[item.id]:Math.max(0,Number(event.target.value)||0)}))}/>
                               </label>
                             ))}
                           </div>
                           <CargoBayGrid design={selectedDesign} cargo={routeManifest} label="PLANNED CARGO CONFIGURATION"/>
                           <div className="route-cost-summary">
-                            <div><span>CARGO</span><strong>{routeCargoTotal.toFixed(0)} / {selectedDesign.capacityT} t</strong></div>
+                            <div><span>CARGO / PORT LIMIT</span><strong>{routeCargoTotal.toFixed(0)} / {routeCapacity} t</strong></div>
                             <div><span>EST. MARKET PURCHASE</span><strong>{currency(routePurchaseEstimate)}</strong></div>
-                            <div><span>ROUND-TRIP FUEL</span><strong>{currency(selectedDesign.fuelCostPerTrip*2)}</strong></div>
+                            <div><span>ROUND-TRIP FUEL</span><strong>{currency(routeFuelEstimate)}</strong></div>
                           </div>
                           <label className="route-repeat-toggle"><input type="checkbox" checked={repeatRoute} onChange={event=>setRepeatRoute(event.target.checked)}/><span><strong>Repeat this route automatically</strong><small>Buy and load the same manifest whenever the ship returns to {routeOrigin?.name}.</small></span></label>
-                          <button className="primary-button full-width route-start-button" disabled={routeCargoTotal<=0 || routeCargoTotal>selectedDesign.capacityT || !routeDestinationId || routeDestinationId===selectedShip.locationId} onClick={programSelectedRoute}><ShoppingCart size={15}/> BUY CARGO & START ROUND TRIP <ArrowUpRight size={14}/></button>
+                          <button className="primary-button full-width route-start-button" disabled={routeCargoTotal<=0 || routeCargoTotal>routeCapacity || !routeDestinationId || routeDestinationId===selectedShip.locationId} onClick={programSelectedRoute}><ShoppingCart size={15}/> BUY CARGO & START ROUND TRIP <ArrowUpRight size={14}/></button>
                           <p className="route-explainer">At departure, the ship purchases these goods from the local market and loads them automatically. On arrival, cargo is sold into the destination market. The ship returns empty; if repeat is enabled it buys the same manifest and departs again.</p>
                         </div>
                       )}
@@ -454,7 +518,7 @@ function App() {
                           <div className="form-row"><label>Commodity<select value={cargoId} onChange={event=>setCargoId(event.target.value as CommodityId)}>{COMMODITIES.filter(item=>selectedDesign.compatible.includes(item.id)).map(item=><option value={item.id} key={item.id}>{item.name}</option>)}</select></label><label>Quantity (tonnes)<input type="number" min="1" max={selectedDesign.capacityT} step={selectedDesign.slotSizeT} value={cargoQuantity} onChange={event=>setCargoQuantity(Number(event.target.value))}/></label></div>
                           <div className="warehouse-hint">Company-owned here: <strong>{tonnes(game.locations.find(loc=>loc.id===selectedShip.locationId)?.companyInventory[cargoId]??0)}</strong></div>
                           <button className="secondary-button full-width" onClick={loadSelectedShip}><Package size={14}/> Load from company warehouse</button>
-                          <div className="form-row destination-row"><label>Destination<select value={destinationId} onChange={event=>setDestinationId(event.target.value)}>{game.locations.filter(location=>location.id!==selectedShip.locationId).map(location=><option value={location.id} key={location.id}>{location.name}</option>)}</select></label><div className="fuel-estimate"><span>FUEL / LEG</span><strong>{currency(selectedDesign.fuelCostPerTrip)}</strong></div></div>
+                          <div className="form-row destination-row"><label>Destination<select value={destinationId} onChange={event=>setDestinationId(event.target.value)}>{game.locations.filter(location=>location.id!==selectedShip.locationId).map(location=><option value={location.id} key={location.id}>{location.name}</option>)}</select></label><div className="fuel-estimate"><span>FUEL / LEG</span><strong>{currency(routeOrigin ? getDepartureFuelCost(routeOrigin, selectedDesign) : selectedDesign.fuelCostPerTrip)}</strong></div></div>
                           <button className="primary-button full-width" disabled={Object.values(selectedShip.cargo).every(value=>!value||value<=0)} onClick={launchSelectedShip}><Rocket size={14}/> Launch one-off delivery</button>
                         </> : <p className="manual-locked-note">Manual cargo handling is available when this vessel is docked.</p>}
                       </details>
@@ -500,7 +564,7 @@ function App() {
             </div>
           )}
 
-          <footer className="page-footer"><span>STARWAYS SIMULATION ENVIRONMENT</span><span><span className="footer-green-dot" /> ALL SYSTEMS NOMINAL</span><span>LOCAL PROTOTYPE · BUILD 0.1.0</span></footer>
+          <footer className="page-footer"><span>STARWAYS SIMULATION ENVIRONMENT</span><span><span className="footer-green-dot" /> ALL SYSTEMS NOMINAL</span><span>LOCAL PROTOTYPE · BUILD 0.4.0</span></footer>
         </div>
       </main>
     </div>

@@ -548,3 +548,32 @@ button:disabled{cursor:not-allowed;opacity:.42}
   .route-destination-row{align-items:stretch;flex-direction:column;gap:7px}
   .route-roundtrip-indicator{padding:0}
 }
+
+/* STARWAYS 0.4 — Aurora-inspired plotting display */
+.realistic-space-stage.aurora-map-stage{background:#020718;box-shadow:inset 0 0 42px rgba(0,0,0,.55)}
+.aurora-system-canvas{background:#020718;cursor:grab;touch-action:none}
+.aurora-system-canvas:active{cursor:grabbing}
+.aurora-map-caption{position:absolute;top:12px;left:15px;right:15px;z-index:3;display:flex;justify-content:space-between;gap:12px;color:#559b64;font:8px 'DM Mono';letter-spacing:.11em;text-shadow:0 1px 3px #000;pointer-events:none}
+.aurora-map-legend{position:absolute;right:15px;bottom:14px;z-index:3;display:flex;gap:14px;padding:7px 9px;border:1px solid rgba(67,123,77,.35);background:rgba(0,7,20,.78);color:#80a18a;font:7px 'DM Mono';letter-spacing:.07em;pointer-events:none}
+.aurora-map-legend span{display:flex;align-items:center;gap:6px}
+.aurora-key{display:inline-block;width:9px;height:9px}
+.aurora-key.orbit-key{height:1px;background:#3dbb56}
+.aurora-key.planet-key{width:6px;height:6px;border-radius:50%;background:#6fc7ef}
+.aurora-key.ship-key{width:0;height:0;border-top:4px solid transparent;border-bottom:4px solid transparent;border-left:7px solid #ffe16a}
+.world-perk-card{display:grid;gap:6px;margin:10px 0;padding:11px 12px;border:1px solid rgba(93,155,120,.48);border-radius:5px;background:rgba(20,53,42,.35)}
+.world-perk-card.limited{border-color:rgba(112,132,151,.35);background:rgba(29,41,54,.32)}
+.world-perk-card strong{font:600 12px 'Space Grotesk';color:#ccebd6}
+.world-perk-card.limited strong{color:#c7d4df}
+.world-perk-card p{margin:0;color:#8fa99c;font-size:8px;line-height:1.5}
+.world-perk-card.limited p{color:#8e9eaf}
+.world-perk-card>div{display:grid;grid-template-columns:1fr auto;gap:5px 10px;margin-top:4px;border-top:1px solid rgba(104,148,126,.22);padding-top:7px}
+.world-perk-card>div span{color:#7f9d8a;font:7px 'DM Mono';letter-spacing:.06em}
+.world-perk-card>div b{color:#b5dac3;font:600 8px 'DM Mono'}
+.world-perk-card.limited>div span{color:#8494a5}
+.world-perk-card.limited>div b{color:#becbd7}
+.world-commodity-meta{display:grid;gap:3px;margin-left:26px;color:#839bb1;font:7px 'DM Mono'}
+.world-commodity-meta .net-positive,.row-sub.net-positive{color:#73d39a}
+.world-commodity-meta .net-negative,.row-sub.net-negative{color:#e0a06f}
+.fleet-vessel-facts{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:900px){.fleet-vessel-facts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:720px){.aurora-map-caption{font-size:6px;left:8px;right:8px}.aurora-map-legend{left:8px;right:8px;bottom:8px;justify-content:center;gap:8px;font-size:6px}.world-perk-card{padding:9px}.fleet-vessel-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}

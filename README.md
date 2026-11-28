@@ -1,45 +1,56 @@
-# STARWAYS 0.3
+# STARWAYS 0.4
 
-A continuous Solar System transportation and economic simulation beginning in 2080. Version 0.3 stabilises the live Solar System command panel and keeps planetary motion, ship traffic and economic simulation running in one persistent 2.5D environment.
+A continuous Solar System transportation and economic simulation beginning in 2080.
 
-## Development
+## 0.4 direction
 
-STARWAYS is a browser-based game designed to run locally. The simulation engine is kept separate from the presentation layer so that the economy, inventories, ships and journeys remain authoritative regardless of how the interface evolves.
+STARWAYS uses a restrained Aurora-style top-down plotting map: orbital tracks, small planetary markers, vessel symbols and dense labels. The map is 2D; there is no free 3D camera or textured planet renderer. Planetary positions, orbital progression, axial rotations and ship movement still follow the simulation clock.
+
+Earth is one unified planetary market. Its orbital station network is an infrastructure perk attached to that market, not a second market called Earth Orbit. Luna remains its own market and currently has basic surface loading facilities.
+
+## Logistics infrastructure
+
+- Earth station network: supports cargo handling up to 24 t per vessel departure and reduces departure fuel charges to 80% of the vessel's standard cost.
+- Luna surface facilities: support up to 8 t per vessel departure and charge standard departure fuel costs.
+- Vessel hull capacity remains unchanged. The local facility limit may restrict how much can be loaded at a particular market.
+- The former Earth Orbit inventory is consolidated into the Earth market. Existing local saves are migrated automatically, including ships and route orders that referenced Earth Orbit.
+
+## Simulation foundations
+
+- Physical market inventory and company-owned inventory are separate.
+- Buying transfers ownership at the current market; loading moves goods into a ship manifest.
+- Goods remain aboard ships during transit; arrivals transfer them to the destination market.
+- Local production and consumption change inventory over simulation time.
+- Prices respond to physical market stock relative to local target stock.
+- The market dossier displays net daily flow and current stock coverage.
+- Automated routes buy and load a configured manifest on departure and can repeat.
+- Government shipyard stock is finite; commissioned ships consume physical materials and production time.
 
 ## Current prototype scope
 
-- Earth, Earth orbit and Luna
-- Fixed-perspective 2.5D Solar System panel: camera orientation and framing are stable; planets, orbital tracks, axial rotations and spacecraft continue moving with simulation time
-- Clickable planets, orbital facilities and spacecraft with floating inspection panels
-- Simulation clock with pause and speed controls
-- Physical inventories and simple local production/consumption
-- Government shipyard with limited vessel stock
-- Small Solar Vessel: six 1-tonne cargo positions for light goods (food and water); three positions are reserved conceptually for a future passenger refit, but passenger manifests are not yet implemented
-- Heavy Chemical Thrust vessel: heavier industrial freight capability
-- Cargo configuration, loading, transit and delivery
-- Basic company finances and market prices
-
-## Core simulation rules
-
-- Goods have physical quantities and locations.
-- Purchasing goods changes ownership; it does not teleport them.
-- Loading moves goods from a facility inventory into a ship manifest.
-- Goods remain aboard ships during transit.
-- Delivery moves cargo into the destination inventory.
-- Production consumes physical inputs and creates physical outputs.
-- The simulation engine is independent of the user interface.
+- Earth and Luna markets, with Earth orbital logistics infrastructure represented as a market perk.
+- Mercury, Venus, Earth, Luna and Mars in the live system plotting map.
+- 2D orbital plotting and labelled ship positions; drag to pan, scroll to zoom, click to inspect.
+- Simulation clock with pause and speed controls.
+- Small Solar Vessel: 6 t nominal hull capacity, food and water compatibility.
+- Heavy Chemical Thrust vessel: 18 t nominal hull capacity, mixed freight compatibility.
+- Location facility limits can restrict usable cargo load per departure.
+- Cargo loading, automated purchases, transit and delivery.
+- Basic local production, consumption, stockpile targets and scarcity pricing.
 
 ## Local development
 
-Install Node.js (LTS), then:
+Requires Node.js 20 or newer.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite (normally http://localhost:5173). You can also download the source as a ZIP from the repository's Code → Download ZIP menu.
+Build check:
 
-## Project status
+```bash
+npm run build
+```
 
-Version 0.3.0 is a playable goods-transport prototype with a stable 2.5D system display. The camera is intentionally fixed: there is no pan, tilt, rotation, zoom or selection-driven camera movement. The planetary ephemeris and axial rotation continue to follow the simulation clock. Passenger manifests, formal transport contracts, competitor companies, full outer-planet coverage, N-body gravitational interactions and deeper production chains remain future work. Prototype values are tuning assumptions, not fixed world lore.
+Version 0.4 remains an early playable prototype. Passenger manifests, production recipes, workforce flows, signed transport contracts, competitor carriers, full outer-planet coverage and high-precision multi-body gravity remain future work.

@@ -57,7 +57,7 @@ type SystemPositions = {
 type HitTarget = { kind: "location" | "ship"; id: string; x: number; y: number; radius: number };
 
 const GAME_EPOCH_DAYS_FROM_J2000 = 29219.5;
-const MOON_VISUAL_STRETCH = 95; // Display-only exaggeration for legibility; lunar timing remains unchanged.
+const MOON_VISUAL_STRETCH = 150; // Display-only exaggeration for legibility; lunar timing remains unchanged.
 
 const PLANET_ELEMENTS: Record<"mercury" | "venus" | "earth" | "mars", PlanetOrbit> = {
   mercury: {
@@ -231,7 +231,7 @@ function drawPlanet(ctx: CanvasRenderingContext2D, point: Point, radius: number,
   ctx.fill();
   if (selected) {
     ctx.beginPath();
-    ctx.arc(point.x, point.y, radius + 5, 0, Math.PI * 2);
+    ctx.arc(point.x, point.y, radius + 5 / scale, 0, Math.PI * 2);
     ctx.strokeStyle = "#a9f0b0";
     ctx.lineWidth = 1 / scale;
     ctx.stroke();
@@ -239,7 +239,7 @@ function drawPlanet(ctx: CanvasRenderingContext2D, point: Point, radius: number,
   ctx.fillStyle = "#63e66e";
   ctx.font = (11 / scale) + "px monospace";
   ctx.textBaseline = "middle";
-  ctx.fillText(label, point.x + radius + 7, point.y - radius - 5);
+  ctx.fillText(label, point.x + radius + 7 / scale, point.y - radius - 5 / scale);
   if (locationId) hitTargets.push({ kind: "location", id: locationId, x: centerX + point.x * scale, y: centerY + point.y * scale, radius: Math.max(radius * scale + 7, 10) });
 }
 
