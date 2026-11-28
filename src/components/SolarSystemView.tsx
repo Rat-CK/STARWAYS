@@ -194,8 +194,9 @@ function orbitalPoint(orbit: OrbitSnapshot, meanAnomaly: number, displayScale: n
   const x = radius * (Math.cos(node) * Math.cos(argument) - Math.sin(node) * Math.sin(argument) * Math.cos(inclination));
   const y = radius * (Math.sin(node) * Math.cos(argument) + Math.cos(node) * Math.sin(argument) * Math.cos(inclination));
   const z = radius * Math.sin(argument) * Math.sin(inclination);
-  // Render from the chosen ecliptic convention so prograde orbital motion reads clockwise.
-  return new THREE.Vector3(x, -y, z).multiplyScalar(displayScale);
+  // Right-handed heliocentric frame: X/Y are the ecliptic plane and +Z is ecliptic north.
+  // Do not mirror Y: prograde motion is counterclockwise when viewed from the +Z (North Pole) side.
+  return new THREE.Vector3(x, y, z).multiplyScalar(displayScale);
 }
 
 function positionAtTime(elements: PlanetOrbit, simHours: number): THREE.Vector3 {
@@ -608,8 +609,8 @@ export default function SolarSystemView(props: Props) {
     const scene = new THREE.Scene();
     scene.background = makeNebulaBackground();
     const camera = new THREE.OrthographicCamera(-21, 21, 10.5, -10.5, .1, 160);
-    // Low oblique view along the ecliptic: the orbital plane projects as a shallow ellipse.
-    // Camera is ~22 degrees above the plane (rather than nearly perpendicular to it).
+    // Shallow oblique view from the +Z side of the ecliptic: the Solar System's North Pole side.
+    // Camera sits ~22 degrees above the orbital plane so paths read as a broad ellipse.
     camera.up.set(0, 1, 0);
     camera.position.set(0, 40, 16);
     camera.lookAt(0, 0, 0);
@@ -625,9 +626,12 @@ export default function SolarSystemView(props: Props) {
     controls.mouseButtons.RIGHT=THREE.MOUSE.ROTATE;
     controls.minZoom=.62;
     controls.maxZoom=6.5;
-    // Permit the intended low-ecliptic angle while preventing a fully edge-on view.
+    // Keep the camera on the +Z / North Pole side while allowing an oblique range of views.
+    // With OrbitControls' Y-up spherical coordinates, azimuth ±90° keeps camera.z positive.
+    controls.minAzimuthAngle=-Math.PI/2+.03;
+    controls.maxAzimuthAngle=Math.PI/2-.03;
     controls.minPolarAngle=.14;
-    controls.maxPolarAngle=1.46;
+    controls.maxPolarAngle=Math.PI-.14;
     controls.target.set(0,0,0);
     controls.update();
     const initialPositions = getSystemPositions(0);
@@ -1030,7 +1034,7 @@ export default function SolarSystemView(props: Props) {
           </div>
         )}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
-        <div className="space-scene-corner space-scene-corner-right">OBLIQUE ECLIPTIC VIEW · DRAG TO PAN · RIGHT-DRAG TO ROTATE · SCROLL TO ZOOM</div>
+        <div className="space-scene-corner space-scene-corner-right">NORTH-ECLIPTIC VIEW · COUNTERCLOCKWISE ORBITS · DRAG TO PAN · RIGHT-DRAG TO ROTATE · SCROLL TO ZOOM</div>
         <div className="space-scene-legend">
           <span><i className="scene-dot sun" /> Central star</span>
           <span><i className="scene-dot inhabited" /> Active location</span>
