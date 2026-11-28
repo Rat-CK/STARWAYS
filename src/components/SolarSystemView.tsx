@@ -608,9 +608,10 @@ export default function SolarSystemView(props: Props) {
     const scene = new THREE.Scene();
     scene.background = makeNebulaBackground();
     const camera = new THREE.OrthographicCamera(-21, 21, 10.5, -10.5, .1, 160);
-    // View directly down the +Z axis, perpendicular to the ecliptic plane.
+    // Oblique ecliptic view: look along the orbital plane so it reads as a broad ellipse.
+    // The camera remains on the +Z side, elevated 22.8 degrees above the plane.
     camera.up.set(0, 1, 0);
-    camera.position.set(0, 0, 48);
+    camera.position.set(0, 21, 50);
     camera.lookAt(0, 0, 0);
     const controls=new OrbitControls(camera,canvas);
     controls.enableDamping=true;
@@ -624,8 +625,9 @@ export default function SolarSystemView(props: Props) {
     controls.mouseButtons.RIGHT=THREE.MOUSE.ROTATE;
     controls.minZoom=.62;
     controls.maxZoom=6.5;
-    controls.minPolarAngle=.12;
-    controls.maxPolarAngle=Math.PI-.12;
+    // Keep the view oblique to the ecliptic: avoid snapping to face-on or edge-on extremes.
+    controls.minPolarAngle=Math.PI/4;
+    controls.maxPolarAngle=1.46;
     controls.target.set(0,0,0);
     controls.update();
     const initialPositions = getSystemPositions(0);
@@ -1028,7 +1030,7 @@ export default function SolarSystemView(props: Props) {
           </div>
         )}
         <div className="space-scene-corner space-scene-corner-left">2080 · COMMERCIAL FRONTIER</div>
-        <div className="space-scene-corner space-scene-corner-right">ECLIPTIC VIEW · CLOCKWISE ORBITS · DRAG TO PAN · RIGHT-DRAG TO ROTATE · SCROLL TO ZOOM</div>
+        <div className="space-scene-corner space-scene-corner-right">OBLIQUE ECLIPTIC VIEW · DRAG TO PAN · RIGHT-DRAG TO ROTATE · SCROLL TO ZOOM</div>
         <div className="space-scene-legend">
           <span><i className="scene-dot sun" /> Central star</span>
           <span><i className="scene-dot inhabited" /> Active location</span>
