@@ -115,6 +115,7 @@ export function loadCargo(
   const location = getLocation(next, ship.locationId);
   const quantity = round3(quantityT);
   if (!Number.isFinite(quantity) || quantity <= 0) throw new Error("Enter a quantity greater than zero.");
+  if (Math.abs(quantity / design.slotSizeT - Math.round(quantity / design.slotSizeT)) > 0.0001) throw new Error(`Cargo must be loaded in increments of ${design.slotSizeT} t.`);
   const currentCargo = Object.values(ship.cargo).reduce((sum, value) => sum + (value ?? 0), 0);
   if (currentCargo + quantity > design.capacityT + 0.0001) throw new Error("That load would exceed the vessel's usable cargo capacity.");
   if (location.companyInventory[commodityId] + 0.0001 < quantity) throw new Error("Your company does not own enough of this commodity at this location. Purchase it from the market first.");

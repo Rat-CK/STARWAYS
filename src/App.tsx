@@ -115,6 +115,12 @@ function App() {
   const currentDate = formatGameDate(game.simHours);
   const selectedShip = game.ships.find((ship) => ship.id === selectedShipId) ?? game.ships[0];
   const selectedDesign = selectedShip ? getDesign(selectedShip.designId) : undefined;
+
+  useEffect(() => {
+    if (selectedDesign && !selectedDesign.compatible.includes(cargoId)) {
+      setCargoId(selectedDesign.compatible[0]);
+    }
+  }, [selectedDesign?.id, cargoId]);
   const marketLocation = game.locations.find((location) => location.id === marketLocationId) ?? game.locations[0];
   const fleetInTransit = game.ships.filter((ship) => ship.status === "in_transit").length;
   const totalCargo = game.ships.reduce((sum, ship) => sum + Object.values(ship.cargo).reduce((acc, value) => acc + (value ?? 0), 0), 0);

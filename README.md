@@ -12,7 +12,7 @@ STARWAYS is a browser-based game designed to run locally. The simulation engine 
 - Simulation clock with pause and speed controls
 - Physical inventories and simple local production/consumption
 - Government shipyard with limited vessel stock
-- Small Solar Vessel: six 1-tonne cargo slots, compatible with light goods and passenger modules
+- Small Solar Vessel: six 1-tonne cargo positions for light goods (food and water); three positions are reserved conceptually for a future passenger refit, but passenger manifests are not yet implemented
 - Heavy Chemical Thrust vessel: heavier industrial freight capability
 - Cargo configuration, loading, transit and delivery
 - Basic company finances and market prices
@@ -36,8 +36,8 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite.
+Open the local URL printed by Vite (normally http://localhost:5173). You can also download the source as a ZIP from the repository's Code → Download ZIP menu.
 
 ## Project status
 
-The repository is being initialised. Prototype values are tuning assumptions, not fixed world lore.
+Prototype 0.1 is committed. It is a playable goods-transport foundation, not the complete game. Passenger manifests, transport contracts, competitor companies, advanced orbital mechanics and deeper production chains remain future work. Prototype values are tuning assumptions, not fixed world lore.
