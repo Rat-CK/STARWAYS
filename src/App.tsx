@@ -19,7 +19,7 @@ import {
   ShoppingCart,
   Truck,
 } from "lucide-react";
-import { advanceHours, buyShip, commissionShip, formatDuration, formatGameDate, getDesign, getMarketPrice, launchShip, loadCargo, purchaseGoods } from "./sim/engine";
+import { advanceHours, buyShip, commissionShip, formatDuration, formatGameDate, getDesign, getMarketPrice, launchShip, loadCargo, purchaseGoods, startAutomatedRoute, stopAutomatedRoute } from "./sim/engine";
 import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./sim/seed";
 import type { CommodityId, GameState } from "./sim/types";
 import SolarSystemView from "./components/SolarSystemView";
@@ -55,6 +55,43 @@ function SystemMap(props: {
   return <SolarSystemView {...props} />;
 }
 
+function CargoBayGrid({
+  design,
+  cargo,
+  label
+}: {
+  design: ReturnType<typeof getDesign>;
+  cargo: Partial<Record<CommodityId, number>>;
+  label: string;
+}) {
+  const totalSlots = Math.ceil(design.capacityT / design.slotSizeT);
+  const slots: Array<{ commodity?: typeof COMMODITIES[number]; index: number }> = [];
+  for (const commodity of COMMODITIES) {
+    const quantity = cargo[commodity.id] ?? 0;
+    const count = Math.round(quantity / design.slotSizeT);
+    for (let index = 0; index < count; index += 1) slots.push({ commodity, index });
+  }
+  return (
+    <div className="cargo-bay-module">
+      <div className="cargo-bay-heading"><span>{label}</span><strong>{slots.length} / {totalSlots} SLOTS · {design.capacityT} T</strong></div>
+      <div className="cargo-bay-grid" style={{gridTemplateColumns:`repeat(${Math.min(6,totalSlots)},minmax(0,1fr))`}}>
+        {Array.from({length:totalSlots},(_,index)=>{
+          const slot=slots[index];
+          return <div key={index} className={`cargo-bay-slot ${slot?.commodity ? `loaded ${slot.commodity.id}` : "empty"}`} title={slot?.commodity ? `${slot.commodity.shortName} · ${design.slotSizeT} t` : "Empty cargo position"}>
+            {slot?.commodity ? slot.commodity.shortName.slice(0,1).toUpperCase() : ""}
+          </div>;
+        })}
+      </div>
+      <div className="cargo-bay-legend">
+        <span><i className="food"/ >Food</span><span><i className="water"/ >Water</span>
+        {design.compatible.includes("metals") && <span><i className="metals"/ >Metals</span>}
+        {design.compatible.includes("machinery") && <span><i className="machinery"/ >Machinery</span>}
+      </div>
+    </div>
+  );
+}
+
+
 function App() {
   const [game, setGame] = useState<GameState>(readSavedState);
   const [page, setPage] = useState<Page>("overview");
@@ -69,6 +106,9 @@ function App() {
   const [destinationId, setDestinationId] = useState("luna-surface");
   const [cargoId, setCargoId] = useState<CommodityId>("food");
   const [cargoQuantity, setCargoQuantity] = useState(1);
+  const [routeDestinationId, setRouteDestinationId] = useState("luna-surface");
+  const [routeManifest, setRouteManifest] = useState<Record<CommodityId, number>>({ food: 1, water: 5, metals: 0, machinery: 0 });
+  const [repeatRoute, setRepeatRoute] = useState(true);
 
   useEffect(() => {
     if (paused) return;
@@ -91,11 +131,21 @@ function App() {
       setCargoId(selectedDesign.compatible[0]);
     }
   }, [selectedDesign?.id, cargoId]);
+  useEffect(() => {
+    if (selectedShip && selectedShip.locationId === routeDestinationId) {
+      const alternative = game.locations.find((location) => location.id !== selectedShip.locationId);
+      if (alternative) setRouteDestinationId(alternative.id);
+    }
+  }, [selectedShip?.id, selectedShip?.locationId, routeDestinationId, game.locations]);
   const marketLocation = game.locations.find((location) => location.id === marketLocationId) ?? game.locations[0];
   const selectedLocation = selectedLocationId ? game.locations.find((location) => location.id === selectedLocationId) : undefined;
   const fleetInTransit = game.ships.filter((ship) => ship.status === "in_transit").length;
   const totalCargo = game.ships.reduce((sum, ship) => sum + Object.values(ship.cargo).reduce((acc, value) => acc + (value ?? 0), 0), 0);
   const lastEvents = useMemo(() => game.activities.slice(0, 5), [game.activities]);
+  const routeOrigin = selectedShip ? game.locations.find((location) => location.id === selectedShip.locationId) : undefined;
+  const routeCargoTotal = COMMODITIES.reduce((sum, commodity) => sum + (routeManifest[commodity.id] ?? 0), 0);
+  const routePurchaseEstimate = routeOrigin ? COMMODITIES.reduce((sum, commodity) => sum + getMarketPrice(routeOrigin, commodity.id) * (routeManifest[commodity.id] ?? 0), 0) : 0;
+
 
   function perform(action: () => GameState) {
     try {
@@ -114,6 +164,16 @@ function App() {
   function launchSelectedShip() {
     if (!selectedShip) return;
     perform(() => launchShip(game, selectedShip.id, destinationId));
+  }
+
+  function programSelectedRoute() {
+    if (!selectedShip) return;
+    perform(() => startAutomatedRoute(game, selectedShip.id, routeDestinationId, routeManifest, repeatRoute));
+  }
+
+  function stopSelectedRoute() {
+    if (!selectedShip) return;
+    perform(() => stopAutomatedRoute(game, selectedShip.id));
   }
 
   const tabs: { id: Page; label: string; icon: typeof Home }[] = [
@@ -300,43 +360,113 @@ function App() {
                   </section>
                 )}
                 {page === "fleet" && (
-                  <section className="world-tool-panel fleet-tool-panel">
-                    <div className="world-tool-panel-title">
-                      <div><span>COMPANY OPERATIONS / REGISTERED VESSELS</span><strong>Fleet Operations</strong></div>
-                      <button aria-label="Close fleet panel" onClick={()=>setPage("overview")}>×</button>
-                    </div>
-                    <div className="content-grid fleet-layout">
-              <section className="panel fleet-list-panel">
-                <div className="panel-heading"><div><div className="eyebrow">REGISTERED VESSELS</div><h3>Your fleet</h3></div><span className="count-pill">{game.ships.length} VESSELS</span></div>
-                {game.ships.length === 0 ? <div className="empty-state"><div className="empty-icon"><ShipIcon size={24} /></div><strong>No vessels registered</strong><p>Purchase a completed vessel from the government shipyard to begin operating routes.</p><button className="primary-button" onClick={() => setPage("shipyard")}>Visit shipyard <ArrowUpRight size={14} /></button></div> : game.ships.map((ship) => {
-                  const design = getDesign(ship.designId);
-                  const cargo = Object.values(ship.cargo).reduce((sum, value) => sum + (value ?? 0), 0);
-                  return <button className={`ship-list-item ${selectedShip?.id === ship.id ? "selected" : ""}`} key={ship.id} onClick={() => setSelectedShipId(ship.id)}><div className="ship-list-icon"><Rocket size={18} /></div><div className="ship-list-copy"><strong>{ship.name}</strong><span>{design.name}</span><small>{ship.status === "in_transit" ? `En route · ${formatDuration(ship.journeyRemainingHours)} remaining` : `Docked · ${game.locations.find((loc) => loc.id === ship.locationId)?.name}`}</small></div><div className="ship-list-capacity">{tonnes(cargo)}<span>/ {design.capacityT} t</span></div></button>;
-                })}
-              </section>
-              <section className="panel fleet-detail-panel">
-                {!selectedShip || !selectedDesign ? <div className="empty-detail"><ShipIcon size={30} /><h3>Fleet operations</h3><p>Your vessel details and cargo controls will appear here once you purchase a ship.</p></div> : <>
-                  <div className="panel-heading"><div><div className="eyebrow">VESSEL DOSSIER · {selectedShip.id}</div><h3>{selectedShip.name}</h3><p>{selectedDesign.family} · {selectedDesign.propulsion}</p></div><span className={`ship-status ${selectedShip.status}`}>{selectedShip.status === "in_transit" ? "IN TRANSIT" : selectedShip.status.toUpperCase()}</span></div>
-                  <div className="ship-spec-strip"><div><span>CAPACITY</span><strong>{selectedDesign.capacityT} t</strong></div><div><span>PROPULSION</span><strong>{selectedDesign.propulsion}</strong></div><div><span>CREW MODEL</span><strong>{selectedDesign.crewed ? "Crewed" : "Autonomous"}</strong></div><div><span>TRAVEL TIME</span><strong>{formatDuration(selectedDesign.travelHours)}</strong></div></div>
-                  <p className="ship-description">{selectedDesign.description} {selectedDesign.limitation}</p>
-                  <div className="cargo-section"><div className="subsection-heading"><div><span className="eyebrow">MANIFEST</span><h4>Current cargo</h4></div><span className="count-pill">{tonnes(Object.values(selectedShip.cargo).reduce((sum, value) => sum + (value ?? 0), 0))} / {selectedDesign.capacityT} T</span></div>
-                    <div className="cargo-manifest">{COMMODITIES.filter((commodity) => selectedDesign.compatible.includes(commodity.id)).map((commodity) => <div className="manifest-row" key={commodity.id}><span>{commodity.name}</span><strong>{tonnes(selectedShip.cargo[commodity.id] ?? 0)}</strong></div>)}{selectedDesign.compatible.length < COMMODITIES.length && <div className="compatibility-note"><Info size={13} /> This design cannot carry heavy industrial commodities.</div>}</div>
-                  </div>
-                  {selectedShip.status === "docked" ? <div className="dispatch-controls"><div className="subsection-heading"><div><span className="eyebrow">CARGO HANDLING</span><h4>Load & dispatch</h4></div><span className="location-pill"><RadioTower size={12} /> {game.locations.find((loc) => loc.id === selectedShip.locationId)?.name}</span></div>
-                    <div className="form-row"><label>Commodity<select value={cargoId} onChange={(event) => setCargoId(event.target.value as CommodityId)}>{COMMODITIES.filter((commodity) => selectedDesign.compatible.includes(commodity.id)).map((commodity) => <option value={commodity.id} key={commodity.id}>{commodity.name}</option>)}</select></label><label>Quantity (tonnes)<input type="number" min="1" max={selectedDesign.capacityT} step="1" value={cargoQuantity} onChange={(event) => setCargoQuantity(Number(event.target.value))} /></label></div>
-                    <div className="warehouse-hint">Company-owned at this location: <strong>{tonnes(game.locations.find((loc) => loc.id === selectedShip.locationId)?.companyInventory[cargoId] ?? 0)}</strong></div>
-                    <button className="secondary-button full-width" onClick={loadSelectedShip}><Package size={15} /> Load cargo from company warehouse</button>
-                    <div className="form-row destination-row"><label>Destination<select value={destinationId} onChange={(event) => setDestinationId(event.target.value)}>{game.locations.filter((location) => location.id !== selectedShip.locationId).map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label><div className="fuel-estimate"><span>DEPARTURE COST</span><strong>{currency(selectedDesign.fuelCostPerTrip)}</strong></div></div>
-                    <button className="primary-button full-width" disabled={Object.values(selectedShip.cargo).every((value) => !value || value <= 0)} onClick={launchSelectedShip}><Rocket size={15} /> Launch cargo delivery <ArrowUpRight size={14} /></button>
-                    {selectedShip.locationId === "luna-surface" && Object.values(selectedShip.cargo).every((value) => !value || value <= 0) && <button className="secondary-button full-width return-earth-button" onClick={() => perform(() => launchShip(game, selectedShip.id, "earth-surface"))}><ArrowLeftRight size={15} /> Return to Earth · empty</button>}
-                    <div className="empty-return-note"><Info size={13} /><span>Empty repositioning does not buy or sell cargo. The vessel pays its departure cost and returns without a market transaction.</span></div>
-                  </div> : <div className="journey-card"><div className="journey-card-icon"><Truck size={19} /></div><div><span className="eyebrow">CURRENT JOURNEY</span><strong>{game.locations.find((location) => location.id === selectedShip.locationId)?.name} <ArrowUpRight size={13} /> {game.locations.find((location) => location.id === selectedShip.destinationId)?.name}</strong><p>{formatDuration(selectedShip.journeyRemainingHours)} remaining · {Object.values(selectedShip.cargo).every((value) => !value || value <= 0) ? "empty repositioning; no goods will be bought or sold on arrival." : "cargo will be sold into the destination market on arrival."}</p></div><div className="journey-progress"><span style={{ width: `${Math.max(0, 100 - selectedShip.journeyRemainingHours / selectedShip.journeyTotalHours * 100)}%` }} /></div></div>}
-                </>}
-              </section>
-            </div>
-                  </section>
-                )}
-                {page === "shipyard" && (
+            <section className="world-tool-panel fleet-tool-panel">
+              <div className="world-tool-panel-title">
+                <div><span>COMPANY OPERATIONS / REGISTERED VESSELS</span><strong>Fleet & Route Control</strong></div>
+                <button aria-label="Close fleet panel" onClick={()=>setPage("overview")}>×</button>
+              </div>
+              <div className="fleet-control-layout">
+                <section className="fleet-register">
+                  <div className="fleet-register-heading"><span>REGISTERED FLEET</span><strong>{game.ships.length.toString().padStart(2,"0")} VESSELS</strong></div>
+                  {game.ships.length===0 ? <div className="empty-state compact-empty"><ShipIcon size={23}/><strong>No vessels registered</strong><button className="primary-button" onClick={()=>setPage("shipyard")}>Visit shipyard <ArrowUpRight size={13}/></button></div> : game.ships.map(ship=>{
+                    const design=getDesign(ship.designId);
+                    const cargo=Object.values(ship.cargo).reduce((sum,value)=>sum+(value??0),0);
+                    return (
+                      <button key={ship.id} className={`fleet-register-row ${selectedShip?.id===ship.id?"selected":""}`} onClick={()=>setSelectedShipId(ship.id)}>
+                        <span className="fleet-register-icon"><Rocket size={16}/></span>
+                        <span className="fleet-register-copy"><strong>{ship.name}</strong><small>{design.name}</small><em>{ship.status==="in_transit" ? `En route · ${formatDuration(ship.journeyRemainingHours)}` : game.locations.find((loc)=>loc.id===ship.locationId)?.name}</em></span>
+                        <span className="fleet-register-capacity">{cargo.toFixed(0)}<small>/ {design.capacityT} t</small></span>
+                      </button>
+                    );
+                  })}
+                  <button className="fleet-register-add" onClick={()=>setPage("shipyard")}><Factory size={14}/> SHIPYARD & PROCUREMENT</button>
+                </section>
+
+                <section className="fleet-vessel-workspace">
+                  {!selectedShip || !selectedDesign ? (
+                    <div className="fleet-select-empty"><Rocket size={28}/><strong>Select a vessel</strong><span>Choose a ship from the register to inspect its cargo bay and program a route.</span></div>
+                  ) : (
+                    <>
+                      <div className="fleet-vessel-header">
+                        <div><span className="eyebrow">VESSEL DOSSIER · {selectedShip.id}</span><h3>{selectedShip.name}</h3><p>{selectedDesign.family} · {selectedDesign.propulsion} · {selectedDesign.crewed?"Crewed":"Autonomous"}</p></div>
+                        <span className={`ship-status ${selectedShip.status}`}>{selectedShip.status==="in_transit"?"IN TRANSIT":selectedShip.status.toUpperCase()}</span>
+                      </div>
+                      <div className="fleet-vessel-facts">
+                        <div><span>CAPACITY</span><strong>{selectedDesign.capacityT} t</strong></div>
+                        <div><span>PROPULSION</span><strong>{selectedDesign.propulsion}</strong></div>
+                        <div><span>TRAVEL TIME</span><strong>{formatDuration(selectedDesign.travelHours)}</strong></div>
+                        <div><span>FUEL / LEG</span><strong>{currency(selectedDesign.fuelCostPerTrip)}</strong></div>
+                      </div>
+
+                      <CargoBayGrid design={selectedDesign} cargo={selectedShip.cargo} label="CURRENT CARGO BAY"/>
+
+                      {selectedShip.routeOrder ? (
+                        <div className="route-active-card">
+                          <div className="route-active-heading"><div><span className="eyebrow">AUTOMATED ROUND TRIP</span><strong>{game.locations.find(loc=>loc.id===selectedShip.routeOrder?.originId)?.name} <ArrowUpRight size={13}/> {game.locations.find(loc=>loc.id===selectedShip.routeOrder?.destinationId)?.name} <ArrowUpRight size={13}/> return</strong></div><span className="route-active-state">{selectedShip.routeOrder.repeat?"REPEATING":"ONE FINAL CYCLE"}</span></div>
+                          <div className="route-active-manifest">{COMMODITIES.filter(item=>(selectedShip.routeOrder?.manifest[item.id]??0)>0).map(item=><span className={item.id} key={item.id}>{item.shortName} <b>{selectedShip.routeOrder?.manifest[item.id]} t</b></span>)}</div>
+                          <div className="route-active-summary">
+                            <span>{selectedShip.routeOrder.phase==="outbound"?"Outbound delivery":"Empty return leg"} · {formatDuration(selectedShip.journeyRemainingHours)} remaining</span>
+                            <button onClick={stopSelectedRoute}>STOP AFTER THIS ROUND TRIP</button>
+                          </div>
+                        </div>
+                      ) : selectedShip.status==="in_transit" ? (
+                        <div className="route-active-card manual-journey-card">
+                          <span className="eyebrow">CURRENT JOURNEY</span>
+                          <strong>{game.locations.find(loc=>loc.id===selectedShip.locationId)?.name} <ArrowUpRight size={13}/> {game.locations.find(loc=>loc.id===selectedShip.destinationId)?.name}</strong>
+                          <div className="journey-progress"><span style={{width:`${Math.max(0,100-selectedShip.journeyRemainingHours/selectedShip.journeyTotalHours*100)}%`}}/></div>
+                          <small>{formatDuration(selectedShip.journeyRemainingHours)} remaining</small>
+                        </div>
+                      ) : (
+                        <div className="route-programmer">
+                          <div className="route-programmer-heading"><div><span className="eyebrow">AUTOMATION / MARKET PURCHASE + LOGISTICS</span><h4>Program a route</h4></div><span className="location-pill"><RadioTower size={12}/>{routeOrigin?.name}</span></div>
+                          <div className="route-destination-row">
+                            <label>DESTINATION
+                              <select value={routeDestinationId} onChange={event=>setRouteDestinationId(event.target.value)}>
+                                {game.locations.filter(location=>location.id!==selectedShip.locationId).map(location=><option value={location.id} key={location.id}>{location.name}</option>)}
+                              </select>
+                            </label>
+                            <div className="route-roundtrip-indicator"><span>{routeOrigin?.name}</span><ArrowUpRight size={13}/><span>{game.locations.find(location=>location.id===routeDestinationId)?.name}</span><ArrowUpRight size={13}/><span>RETURN</span></div>
+                          </div>
+                          <div className="route-manifest-heading"><span>OUTBOUND CARGO MANIFEST</span><small>QUANTITY IN TONNES · AUTO-BUY AT DEPARTURE</small></div>
+                          <div className="route-manifest-inputs">
+                            {COMMODITIES.filter(item=>selectedDesign.compatible.includes(item.id)).map(item=>(
+                              <label key={item.id} className="route-manifest-input">
+                                <span className={`route-good-swatch ${item.id}`}>{item.shortName.slice(0,1)}</span>
+                                <span>{item.shortName}</span>
+                                <input type="number" min="0" max={selectedDesign.capacityT} step={selectedDesign.slotSizeT} value={routeManifest[item.id]??0} onChange={event=>setRouteManifest(current=>({...current,[item.id]:Math.max(0,Number(event.target.value)||0)}))}/>
+                              </label>
+                            ))}
+                          </div>
+                          <CargoBayGrid design={selectedDesign} cargo={routeManifest} label="PLANNED CARGO CONFIGURATION"/>
+                          <div className="route-cost-summary">
+                            <div><span>CARGO</span><strong>{routeCargoTotal.toFixed(0)} / {selectedDesign.capacityT} t</strong></div>
+                            <div><span>EST. MARKET PURCHASE</span><strong>{currency(routePurchaseEstimate)}</strong></div>
+                            <div><span>ROUND-TRIP FUEL</span><strong>{currency(selectedDesign.fuelCostPerTrip*2)}</strong></div>
+                          </div>
+                          <label className="route-repeat-toggle"><input type="checkbox" checked={repeatRoute} onChange={event=>setRepeatRoute(event.target.checked)}/><span><strong>Repeat this route automatically</strong><small>Buy and load the same manifest whenever the ship returns to {routeOrigin?.name}.</small></span></label>
+                          <button className="primary-button full-width route-start-button" disabled={routeCargoTotal<=0 || routeCargoTotal>selectedDesign.capacityT || !routeDestinationId || routeDestinationId===selectedShip.locationId} onClick={programSelectedRoute}><ShoppingCart size={15}/> BUY CARGO & START ROUND TRIP <ArrowUpRight size={14}/></button>
+                          <p className="route-explainer">At departure, the ship purchases these goods from the local market and loads them automatically. On arrival, cargo is sold into the destination market. The ship returns empty; if repeat is enabled it buys the same manifest and departs again.</p>
+                        </div>
+                      )}
+
+                      <details className="manual-handling-details">
+                        <summary>Manual cargo handling & one-off dispatch</summary>
+                        {selectedShip.status==="docked" ? <>
+                          <div className="form-row"><label>Commodity<select value={cargoId} onChange={event=>setCargoId(event.target.value as CommodityId)}>{COMMODITIES.filter(item=>selectedDesign.compatible.includes(item.id)).map(item=><option value={item.id} key={item.id}>{item.name}</option>)}</select></label><label>Quantity (tonnes)<input type="number" min="1" max={selectedDesign.capacityT} step={selectedDesign.slotSizeT} value={cargoQuantity} onChange={event=>setCargoQuantity(Number(event.target.value))}/></label></div>
+                          <div className="warehouse-hint">Company-owned here: <strong>{tonnes(game.locations.find(loc=>loc.id===selectedShip.locationId)?.companyInventory[cargoId]??0)}</strong></div>
+                          <button className="secondary-button full-width" onClick={loadSelectedShip}><Package size={14}/> Load from company warehouse</button>
+                          <div className="form-row destination-row"><label>Destination<select value={destinationId} onChange={event=>setDestinationId(event.target.value)}>{game.locations.filter(location=>location.id!==selectedShip.locationId).map(location=><option value={location.id} key={location.id}>{location.name}</option>)}</select></label><div className="fuel-estimate"><span>FUEL / LEG</span><strong>{currency(selectedDesign.fuelCostPerTrip)}</strong></div></div>
+                          <button className="primary-button full-width" disabled={Object.values(selectedShip.cargo).every(value=>!value||value<=0)} onClick={launchSelectedShip}><Rocket size={14}/> Launch one-off delivery</button>
+                        </> : <p className="manual-locked-note">Manual cargo handling is available when this vessel is docked.</p>}
+                      </details>
+                    </>
+                  )}
+                </section>
+              </div>
+            </section>
+          )}
+
+          {page === "shipyard" && (
                   <section className="world-tool-panel shipyard-tool-panel">
                     <div className="world-tool-panel-title">
                       <div><span>INDUSTRIAL AUTHORITY / VESSEL CONSTRUCTION</span><strong>Government Shipyard</strong></div>

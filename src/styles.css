@@ -443,3 +443,108 @@ button:disabled{cursor:not-allowed;opacity:.42}
   .world-time-cluster{margin-left:auto}
   .world-time-cluster .sim-status{display:none}
 }
+
+
+/* Compact vessel control and route automation */
+.fleet-tool-panel{width:min(1120px,calc(100% - 360px))}
+.fleet-control-layout{display:grid;grid-template-columns:225px minmax(0,1fr);gap:10px;flex:1;min-height:0;overflow:hidden;padding:10px}
+.fleet-register,.fleet-vessel-workspace{border:1px solid rgba(72,111,146,.46);border-radius:5px;background:rgba(10,22,36,.78);min-height:0;overflow:auto}
+.fleet-register{display:flex;flex-direction:column;padding:9px}
+.fleet-register-heading{display:flex;justify-content:space-between;align-items:center;padding:5px 4px 10px;color:#7893ad;font:7px 'DM Mono';letter-spacing:.1em;border-bottom:1px solid rgba(77,113,145,.28)}
+.fleet-register-heading strong{color:#a7c9e3}
+.fleet-register-row{display:flex;align-items:center;gap:8px;width:100%;padding:9px 5px;border:1px solid transparent;border-bottom-color:rgba(78,111,143,.23);border-radius:4px;background:transparent;color:#d5e4f1;text-align:left}
+.fleet-register-row:hover{background:rgba(34,66,96,.35)}
+.fleet-register-row.selected{background:rgba(29,75,111,.42);border-color:rgba(83,151,198,.56)}
+.fleet-register-icon{width:29px;height:29px;display:grid;place-items:center;flex-shrink:0;border-radius:5px;background:#18344e;color:#8fc8ee}
+.fleet-register-copy{display:grid;gap:3px;min-width:0;flex:1}
+.fleet-register-copy strong{font:600 10px 'Space Grotesk';color:#dceaf6}
+.fleet-register-copy small{font-size:8px;color:#8da5bc}
+.fleet-register-copy em{font:7px 'DM Mono';font-style:normal;color:#718ba5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fleet-register-capacity{text-align:right;font:9px 'DM Mono';color:#cde5f5}
+.fleet-register-capacity small{display:block;margin-top:2px;font-size:7px;color:#7188a0}
+.fleet-register-add{margin-top:auto;display:flex;align-items:center;justify-content:center;gap:6px;padding:9px 5px;border:1px solid rgba(75,130,171,.42);border-radius:4px;background:rgba(20,52,77,.48);color:#a8cfe8;font:7px 'DM Mono';letter-spacing:.06em}
+.fleet-vessel-workspace{padding:13px 15px}
+.fleet-vessel-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.fleet-vessel-header h3{margin:3px 0 2px;color:#e4eff8;font:600 19px 'Space Grotesk'}
+.fleet-vessel-header p{margin:0;color:#829bb4;font-size:9px}
+.fleet-vessel-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px;padding:9px 10px;border:1px solid #2a4058;border-radius:5px;background:rgba(15,30,47,.75)}
+.fleet-vessel-facts>div{display:grid;gap:4px;min-width:0}
+.fleet-vessel-facts span,.cargo-bay-heading span,.cargo-bay-heading strong{font:7px 'DM Mono';letter-spacing:.08em;color:#7891aa}
+.fleet-vessel-facts strong{font:600 10px 'Space Grotesk';color:#d4e4f1;overflow-wrap:anywhere}
+.cargo-bay-module{padding:10px 11px;border:1px solid #2a4058;border-radius:5px;background:linear-gradient(110deg,rgba(17,33,51,.9),rgba(9,22,36,.8));margin-bottom:11px}
+.cargo-bay-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.cargo-bay-heading strong{color:#9cb8d0}
+.cargo-bay-grid{display:grid;gap:5px;max-width:440px}
+.cargo-bay-slot{min-width:0;height:31px;display:grid;place-items:center;border:1px solid rgba(95,132,166,.42);border-radius:3px;background:rgba(5,14,25,.68);color:#e7f6ff;font:600 9px 'DM Mono';box-shadow:inset 0 1px rgba(255,255,255,.035)}
+.cargo-bay-slot.empty{border-style:dashed;background:rgba(6,15,26,.32);color:#526b84}
+.cargo-bay-slot.loaded.food{background:linear-gradient(145deg,#285c4c,#173c34);border-color:#5baf8a;color:#bff2d8}
+.cargo-bay-slot.loaded.water{background:linear-gradient(145deg,#205f81,#123a55);border-color:#5ab8e2;color:#c2edff}
+.cargo-bay-slot.loaded.metals{background:linear-gradient(145deg,#745333,#45331f);border-color:#c79b61;color:#ffe0ad}
+.cargo-bay-slot.loaded.machinery{background:linear-gradient(145deg,#4e4b72,#302e4b);border-color:#9993c6;color:#e0ddff}
+.cargo-bay-legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}
+.cargo-bay-legend span{display:flex;align-items:center;gap:5px;color:#879eb5;font:7px 'DM Mono'}
+.cargo-bay-legend i{width:8px;height:8px;border-radius:2px;display:inline-block;background:#43566d}
+.cargo-bay-legend i.food{background:#5baf8a}.cargo-bay-legend i.water{background:#5ab8e2}.cargo-bay-legend i.metals{background:#c79b61}.cargo-bay-legend i.machinery{background:#9993c6}
+.route-programmer{border-top:1px solid rgba(82,119,151,.3);padding-top:11px}
+.route-programmer-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:9px}
+.route-programmer-heading h4{margin:3px 0 0;color:#e0edf7;font:600 13px 'Space Grotesk'}
+.route-destination-row{display:flex;align-items:end;gap:12px;margin:8px 0 10px}
+.route-destination-row>label{display:grid;gap:5px;min-width:165px;color:#7f97af;font:7px 'DM Mono';letter-spacing:.08em}
+.route-destination-row select{padding:7px 9px;border:1px solid #304963;border-radius:4px;background:#101e2e;color:#dce9f5;font-size:9px}
+.route-roundtrip-indicator{display:flex;align-items:center;gap:6px;padding-bottom:8px;color:#8eabc4;font:8px 'DM Mono'}
+.route-roundtrip-indicator svg{color:#67b4e1}
+.route-manifest-heading{display:flex;justify-content:space-between;gap:8px;align-items:center;margin:7px 0;color:#9ab1c7;font:7px 'DM Mono';letter-spacing:.08em}
+.route-manifest-heading small{color:#70879e;font-size:6px}
+.route-manifest-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.route-manifest-input{display:grid;grid-template-columns:22px minmax(0,1fr) 70px;align-items:center;gap:7px;padding:5px 7px;border:1px solid rgba(67,102,134,.35);border-radius:4px;background:rgba(9,21,34,.62);color:#afc3d5;font-size:8px}
+.route-good-swatch{width:21px;height:21px;display:grid;place-items:center;border-radius:3px;font:600 8px 'DM Mono';background:#30465d;color:#dceaf6}
+.route-good-swatch.food{background:#285c4c;color:#bff2d8}.route-good-swatch.water{background:#205f81;color:#c2edff}.route-good-swatch.metals{background:#745333;color:#ffe0ad}.route-good-swatch.machinery{background:#4e4b72;color:#e0ddff}
+.route-manifest-input input{width:100%;padding:5px 6px;border:1px solid #30465e;border-radius:3px;background:#0a1726;color:#e4f1fb;text-align:right;font:9px 'DM Mono'}
+.route-programmer>.cargo-bay-module{margin-top:9px;margin-bottom:9px;padding:8px 9px}
+.route-programmer .cargo-bay-slot{height:27px}
+.route-cost-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:8px 0;padding:8px 9px;border:1px solid rgba(65,103,137,.38);border-radius:4px;background:rgba(7,18,30,.6)}
+.route-cost-summary>div{display:grid;gap:4px}
+.route-cost-summary span{color:#728aa2;font:6px 'DM Mono';letter-spacing:.08em}
+.route-cost-summary strong{color:#cfe0ee;font:600 9px 'DM Mono'}
+.route-repeat-toggle{display:flex;gap:8px;align-items:center;margin:9px 0;padding:8px;border:1px solid rgba(73,125,160,.36);border-radius:4px;background:rgba(17,43,61,.42);cursor:pointer}
+.route-repeat-toggle input{accent-color:#66b8e5}
+.route-repeat-toggle>span{display:grid;gap:3px}
+.route-repeat-toggle strong{color:#bfd8ea;font-size:8px}
+.route-repeat-toggle small{color:#7f99b1;font-size:7px;line-height:1.35}
+.route-start-button{padding:9px;font:8px 'DM Mono';letter-spacing:.07em}
+.route-explainer{margin:7px 0 0;color:#748da5;font-size:7px;line-height:1.45}
+.route-active-card{margin:9px 0;padding:11px;border:1px solid rgba(72,134,175,.48);border-radius:5px;background:linear-gradient(105deg,rgba(18,48,70,.72),rgba(10,27,42,.76))}
+.route-active-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.route-active-heading>div{display:grid;gap:5px}
+.route-active-heading strong{display:flex;align-items:center;gap:4px;color:#d8eaf6;font:600 11px 'Space Grotesk'}
+.route-active-state{padding:5px 7px;border:1px solid rgba(83,165,132,.48);border-radius:3px;color:#93d8b7;background:rgba(24,69,51,.35);font:6px 'DM Mono';letter-spacing:.07em;white-space:nowrap}
+.route-active-manifest{display:flex;gap:6px;flex-wrap:wrap;margin:9px 0}
+.route-active-manifest>span{padding:5px 7px;border-radius:3px;background:rgba(7,17,29,.65);border:1px solid rgba(87,127,160,.36);color:#a9c1d5;font:7px 'DM Mono'}
+.route-active-manifest>span b{color:#e3f0fa;margin-left:4px}
+.route-active-manifest>span.food{border-color:#4d9475}.route-active-manifest>span.water{border-color:#468eae}.route-active-manifest>span.metals{border-color:#9b764b}.route-active-manifest>span.machinery{border-color:#77739e}
+.route-active-summary{display:flex;justify-content:space-between;align-items:center;gap:10px;color:#8fa9bf;font-size:8px}
+.route-active-summary button{padding:6px 8px;border:1px solid rgba(182,141,101,.42);border-radius:3px;background:rgba(67,43,27,.3);color:#d7b58e;font:6px 'DM Mono';letter-spacing:.06em}
+.manual-handling-details{margin-top:10px;border-top:1px solid rgba(82,119,151,.28);padding-top:8px}
+.manual-handling-details summary{cursor:pointer;color:#83a0ba;font:7px 'DM Mono';letter-spacing:.07em}
+.manual-handling-details[open]{padding-bottom:5px}
+.manual-locked-note{color:#8398ae;font-size:8px}
+.fleet-select-empty{min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;color:#7993ac;text-align:center}
+.fleet-select-empty strong{font:600 14px 'Space Grotesk';color:#d5e4f0}
+.fleet-select-empty span{max-width:240px;font-size:8px;line-height:1.5}
+.compact-empty{min-height:200px;gap:10px}
+@media(max-width:1000px){
+  .fleet-tool-panel{width:calc(100% - 360px)}
+  .fleet-control-layout{grid-template-columns:190px minmax(0,1fr)}
+  .fleet-vessel-workspace{padding:10px}
+  .fleet-vessel-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:720px){
+  .fleet-tool-panel{left:8px;right:8px;top:132px;bottom:112px;width:auto}
+  .fleet-control-layout{grid-template-columns:1fr;grid-template-rows:minmax(115px,.35fr) minmax(0,1fr);overflow:auto}
+  .fleet-register{max-height:175px}
+  .fleet-register-add{margin-top:8px}
+  .fleet-vessel-workspace{overflow:visible}
+  .route-manifest-inputs{grid-template-columns:1fr}
+  .route-destination-row{align-items:stretch;flex-direction:column;gap:7px}
+  .route-roundtrip-indicator{padding:0}
+}

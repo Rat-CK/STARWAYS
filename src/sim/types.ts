@@ -42,6 +42,14 @@ export interface ShipDesign {
   limitation: string;
 }
 
+export interface ShipRouteOrder {
+  originId: string;
+  destinationId: string;
+  manifest: Partial<Record<CommodityId, number>>;
+  repeat: boolean;
+  phase: "outbound" | "returning";
+}
+
 export interface Ship {
   id: string;
   name: string;
@@ -52,6 +60,7 @@ export interface Ship {
   cargo: Partial<Record<CommodityId, number>>;
   journeyRemainingHours: number;
   journeyTotalHours: number;
+  routeOrder?: ShipRouteOrder;
 }
 
 export interface ProductionOrder {
