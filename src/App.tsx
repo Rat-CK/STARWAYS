@@ -18,7 +18,6 @@ import {
   Ship as ShipIcon,
   ShoppingCart,
   Truck,
-  Wallet
 } from "lucide-react";
 import { advanceHours, buyShip, commissionShip, formatDuration, formatGameDate, getDesign, getMarketPrice, launchShip, loadCargo, purchaseGoods } from "./sim/engine";
 import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./sim/seed";
