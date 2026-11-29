@@ -1710,12 +1710,8 @@ function dispatchAICompanyCargoContract(state: GameState, company: AICompany, sh
   if (!selected) return false;
   const { contract, origin, destination } = selected;
 
-  // This is one atomic pickup: market stock is removed directly into the
-  // AI carrier's physical manifest (not the player's warehouse).
-  origin.inventory[contract.commodityId] = round3(
-    Math.max(0, (origin.inventory[contract.commodityId] ?? 0) - contract.quantityT)
-  );
-  ship.cargo[contract.commodityId] = round3((ship.cargo[contract.commodityId] ?? 0) + contract.quantityT);
+  // AI and player carriers use the same atomic physical stock transfer.
+  transferCommodity(origin.inventory, ship.cargo, contract.commodityId, contract.quantityT);
   contract.status = "picked_up";
   contract.assignedShipId = ship.id;
   contract.pickedUpAtHours = state.simHours;
