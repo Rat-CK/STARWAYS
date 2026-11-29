@@ -167,13 +167,13 @@ export function createInitialState(): GameState {\n  assertWorldCatalogueValid()
         id: "helios-freight", name: "Helios Freight Cooperative", role: "general-carrier",
         homeLocationId: "earth-surface", credits: 420000, operatingReserveCredits: 90000,
         shipIds: ["HF-001"], preferredCommodities: ["food", "water", "medicine", "machinery", "habitation-parts"],
-        minimumMarginCredits: 1200, lastMarketReviewHours: 0, active: true
+        minimumMarginCredits: 1200, dailyOperatingCostCredits: 85, lastMarketReviewHours: 0, active: true
       },
       {
         id: "beltline-materials", name: "Beltline Materials", role: "industrial-haulier",
         homeLocationId: "belt-prospect-01", credits: 310000, operatingReserveCredits: 70000,
         shipIds: ["BM-001"], preferredCommodities: ["raw-metals", "rare-metals", "volatiles", "metals", "machinery"],
-        minimumMarginCredits: 900, lastMarketReviewHours: 0, active: true
+        minimumMarginCredits: 900, dailyOperatingCostCredits: 55, lastMarketReviewHours: 0, active: true
       }
     ],
     locations: [
