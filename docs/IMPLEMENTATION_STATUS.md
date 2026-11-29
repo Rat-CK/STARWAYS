@@ -32,7 +32,10 @@ Verification: implementation and regression tests are committed; branch CI and b
 Implemented slice:
 - Map zoom range is expanded to 0.35×–8×, with cursor-anchored wheel zoom so the world point beneath the pointer remains stationary.
 - Persistent zoom-in and zoom-out controls expose the current zoom percentage; reset restores the original system framing.
-- Focus Selected Body centres the selected planet, moon, asteroid prospect, star or orbital station without changing the current zoom level.
+- Focus Selected Body centres the selected planet, moon, asteroid prospect, star or orbital station and enters a high-magnification local view; body markers scale up with zoom so Earth and Luna become inspectable rather than remaining fixed-size dots.
+- The map zoom range extends to 10,000%; the Earth–Luna vessel trajectory uses a proportional curve instead of a fixed minimum bend, preventing short lunar legs from appearing to loop around the Moon.
+- Solar-sail vessel nominal leg time is four days. Automated trade routes support separate origin-to-destination and destination-to-origin manifests, with physical purchase at each departure and delivery at the opposite end.
+- The System information panel includes a Company Fleet tab with vessel selection, live journey status, refuelling, manual dispatch and the two-way route configurator. Selecting a ship on the map opens this tab without leaving the System workspace.
 - Ship hit targets take priority in near-overlap cases, reducing accidental body selection where vessels are plotted close to infrastructure or settlements.
 - Navigation controls are keyboard-focusable, labelled for assistive technology and adapted for narrow viewports.
 - Pan, zoom and focus are display-only transforms; simulation time, orbital calculations, ship positions and save data are not modified by map navigation.
