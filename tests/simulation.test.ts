@@ -292,6 +292,7 @@ test("AI buy orders transfer market goods directly into an assigned docked vesse
   assert.equal(playerAsk.status, "filled");
   assert.equal(rivalBid.status, "filled");
   assert.equal(rivalShip.cargo.food, 1);
+  assert.equal(rivalShip.cargo.food, 1, "the purchased stock is physically loaded aboard the assigned vessel");
   assert.equal(rival.warehouseInventory?.["earth-surface"]?.food ?? 0, 0);
   assert.equal(rivalBid.escrowedFundsCredits, 0);
 });
@@ -800,7 +801,9 @@ test("asteroid feedstock contract physically feeds the lunar refinery batch", ()
   const finishedLuna = finished.locations.find((location) => location.id === "luna-surface")!;
   const finishedRefinery = finishedLuna.facilities.find((facility) => facility.definitionId === "metal-refinery-small")!;
   assert.equal(finishedRefinery.activeBatch, undefined);
-  assert.ok(Math.abs(finishedLuna.inventory.metals - 37.808) < 0.001, "the batch should yield 16 t at 80% recovery, less 0.192 t consumed during the 16 simulated days");
+  const expectedMetals = 38 - (finished.simHours / 24) * (finishedLuna.consumptionPerDay.metals ?? 0);
+  assert.ok(Math.abs(finishedLuna.inventory.metals - expectedMetals) < 0.001,
+    "the batch yields 16 t at 80% recovery, with metal consumption accounted for across the complete travel and processing timeline");
 });
 
 test("industrial recipes report missing inputs and refuse to overfill output storage", () => {
@@ -1081,6 +1084,7 @@ test("repeat trade route buys separate cargo at destination for the return journ
   luna.inventory.water = 20;
   luna.targetStock.water = 0;
   luna.consumptionPerDay.water = 0;
+  luna.colony!.consumptionPerPersonPerDay!.water = 0;
   luna.productionPerDay.water = 0;
   luna.marketNeeds.water = { emergencyDemandT: 0, expansionDemandT: 0, operationalDemandT: 0, reserveTargetT: 0, storageCapacityT: 100 };
   const started = startAutomatedRoute(initial, ship.id, "luna-surface", { food: 1 }, true, [], { water: 1 });
@@ -1147,7 +1151,8 @@ test("buy orders escrow funds, partially fill against physical stock and release
   assert.equal(order.remainingT, 0.5);
   assert.equal(order.escrowedFundsCredits, 50_000);
   assert.equal(placedEarth.inventory.food, 0);
-  assert.equal(placedEarth.companyInventory.food, 0.5);
+  assert.equal(placed.ships.find((ship) => ship.id === "SW-001")!.cargo.food, 0.5,
+    "the filled quantity is collected directly into the docked player vessel");
   assert.ok(placed.credits < beforeCredits, "the purchase cost and remaining escrow must be unavailable");
 
   const cancelled = cancelMarketOrder(placed, order.id);
@@ -1156,7 +1161,8 @@ test("buy orders escrow funds, partially fill against physical stock and release
   assert.equal(cancelledOrder.status, "cancelled");
   assert.equal(cancelledOrder.escrowedFundsCredits, 0);
   assert.equal(cancelledOrder.remainingT, 0.5);
-  assert.equal(cancelledEarth.companyInventory.food, 0.5);
+  assert.equal(cancelled.ships.find((ship) => ship.id === "SW-001")!.cargo.food, 0.5,
+    "cancelling the unfilled remainder does not remove already collected cargo");
   assert.ok(cancelled.credits > placed.credits, "cancellation must release the remaining buy-order escrow");
   assert.throws(() => cancelMarketOrder(cancelled, order.id), /no longer active/);
 });
@@ -1714,6 +1720,9 @@ test("player purchases and freight contracts cannot strip essential reserves or 
   assert.equal(smallPurchase.locations.find((location) => location.id === luna.id)!.inventory.food, luna.inventory.food - slot);
   assert.equal(smallPurchase.ships.find((item) => item.id === ship.id)!.cargo.food, slot);
 
+  // The reserve test is about origin stock, so put the vessel at the contract origin
+  // after completing the independent Luna market-purchase assertions.
+  ship.locationId = "earth-surface";
   const contract = state.contracts.find((item) => item.originId === "earth-surface" && item.commodityId === "food")!;
   const origin = state.locations.find((location) => location.id === contract.originId)!;
   origin.inventory.food = getStockBuckets(origin, "food").essentialReserveTargetT + 2;
