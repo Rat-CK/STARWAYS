@@ -259,8 +259,9 @@ export function completeCargoContract(state: GameState, contractId: string): Gam
 function processCargoContractDeadlines(state: GameState): void {
   for (const contract of state.contracts) {
     const pickupExpired = (contract.status === "available" || contract.status === "accepted")
-      && state.simHours > contract.pickupDeadlineHours;
-    const deliveryExpired = contract.status === "picked_up" && state.simHours > contract.deliveryDeadlineHours;
+      && state.simHours + 1e-8 >= contract.pickupDeadlineHours;
+    const deliveryExpired = contract.status === "picked_up"
+      && state.simHours + 1e-8 >= contract.deliveryDeadlineHours;
     if (!pickupExpired && !deliveryExpired) continue;
 
     if (contract.status === "accepted") {
@@ -887,6 +888,10 @@ function processAICompanyReview(state: GameState): void {
 }
 
 function processDailyReview(state: GameState): void {
+  // Freight offers are created on daily reviews with whole-day deadlines, so
+  // expire due obligations at this exact scheduled boundary rather than
+  // rescanning the entire historical contract list every simulation minute.
+  processCargoContractDeadlines(state);
   for (const location of state.locations) {
     if (location.colony) {
       for (const id of ["food", "water", "medicine"] as CommodityId[]) {
@@ -1007,7 +1012,6 @@ function tickMinute(state: GameState): void {
     if (ship.journeyRemainingHours <= 1e-9) arrivingShips.push(ship);
   }
   if (arrivingShips.length > 0) completeArrivalBatch(state, arrivingShips);
-  processCargoContractDeadlines(state);
   const elapsedMinute = Math.floor(state.simHours * 60 + 1e-7);
   if (elapsedMinute % SIX_HOURS_MINUTES === 0) processSixHourEconomy(state);
   if (elapsedMinute % DAY_MINUTES === 0) processDailyReview(state);
