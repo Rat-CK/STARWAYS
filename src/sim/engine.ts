@@ -106,21 +106,37 @@ function marketOrderLimitNumber(state: GameState): number {
   return state.nextMarketOrderNumber ?? Math.max(1, state.marketOrders.length + 1);
 }
 
+/** Market purchases are physically collected by a docked company vessel, never warehoused on order fill. */
+function getDockedPurchaseShip(
+  state: GameState,
+  ownerCompanyId: string,
+  location: Location,
+  commodityId: CommodityId
+): { ship: Ship; capacityT: number } | undefined {
+  for (const ship of state.ships) {
+    const ownedByBuyer = ownerCompanyId === "player"
+      ? !ship.ownerCompanyId || ship.ownerCompanyId === "player"
+      : ship.ownerCompanyId === ownerCompanyId;
+    if (!ownedByBuyer || ship.status !== "docked" || ship.locationId !== location.id
+      || ship.activeContractId || ship.activePeopleContractId || (ship.passengersOnboard ?? 0) > 0) continue;
+    const design = getDesign(ship.designId);
+    if (!design.compatible.includes(commodityId)) continue;
+    const loadedT = Object.values(ship.cargo).reduce((sum, value) => sum + (value ?? 0), 0);
+    const capacityT = Math.max(0, getCargoLoadLimit(location, design) - loadedT);
+    if (capacityT > 0) return { ship, capacityT };
+  }
+  return undefined;
+}
+
 function matchBuyMarketOrder(state: GameState, order: MarketOrder, location: Location): void {
   if (!isActiveMarketOrder(order) || order.side !== "buy" || order.remainingT <= 0) return;
   const buyer = order.ownerCompanyId === "player"
     ? undefined
     : state.companies.find((company) => company.id === order.ownerCompanyId);
   if (order.ownerCompanyId !== "player" && !buyer) return;
-  const reservedByOtherOrdersT = buyer
-    ? state.marketOrders.filter((item) => item.id !== order.id
-      && item.ownerCompanyId === buyer.id && item.side === "buy" && isActiveMarketOrder(item))
-      .reduce((sum, item) => sum + item.remainingT, 0)
-    : 0;
-  const freeWarehouseT = buyer
-    ? Math.max(0, (buyer.warehouseCapacityT ?? 20) - getCompanyWarehouseTotalT(buyer) - reservedByOtherOrdersT)
-    : Infinity;
-  const quantityToQuote = Math.min(order.remainingT, freeWarehouseT);
+  const pickup = getDockedPurchaseShip(state, order.ownerCompanyId, location, order.commodityId);
+  if (!pickup) return;
+  const quantityToQuote = Math.min(order.remainingT, pickup.capacityT);
   if (quantityToQuote <= 0) return;
   const commodity = commodityDefinition(order.commodityId);
   const quote = quoteMarketPurchase(
@@ -145,11 +161,7 @@ function matchBuyMarketOrder(state: GameState, order: MarketOrder, location: Loc
   if (refund < -0.001) throw new Error("Market buy-order escrow invariant failed.");
 
   location.inventory[order.commodityId] = round3(Math.max(0, (location.inventory[order.commodityId] ?? 0) - filledT));
-  if (buyer) {
-    addCompanyWarehouseStock(buyer, location.id, order.commodityId, filledT, spent / filledT);
-  } else {
-    location.companyInventory[order.commodityId] = round3((location.companyInventory[order.commodityId] ?? 0) + filledT);
-  }
+  pickup.ship.cargo[order.commodityId] = round3((pickup.ship.cargo[order.commodityId] ?? 0) + filledT);
   order.remainingT = newRemaining;
   order.escrowedFundsCredits = newEscrow;
   changeCompanyCredits(state, order.ownerCompanyId, Math.max(0, refund));
@@ -157,7 +169,7 @@ function matchBuyMarketOrder(state: GameState, order: MarketOrder, location: Loc
   recordMarketTrade(state, location.id, order.commodityId, order.ownerCompanyId, "local-market", filledT, spent);
   addActivity(state,
     (buyer?.name ?? "STARWAYS") + " buy order " + order.id + " at " + location.name + " filled "
-      + filledT.toFixed(3) + " t " + commodity.shortName + " for "
+      + filledT.toFixed(3) + " t " + commodity.shortName + " loaded aboard " + pickup.ship.name + " for "
       + Math.round(spent).toLocaleString("en-GB") + " cr.",
     "trade");
 }
@@ -204,18 +216,16 @@ function matchIntercompanyOrders(state: GameState, location: Location, commodity
     if (buy.ownerCompanyId !== "player" && !buyer) continue;
     if (sell.ownerCompanyId !== "player" && !seller) continue;
 
-    const filledT = round3(Math.min(match.quantityT, buy.remainingT, sell.remainingT));
+    const pickup = getDockedPurchaseShip(state, buy.ownerCompanyId, location, commodityId);
+    if (!pickup) continue;
+    const filledT = round3(Math.min(match.quantityT, buy.remainingT, sell.remainingT, pickup.capacityT));
     const spent = round3(filledT * match.executionPriceCreditsPerT);
     const newBuyRemaining = round3(Math.max(0, buy.remainingT - filledT));
     const newEscrow = round3(newBuyRemaining * buy.limitPriceCreditsPerT);
     const refund = round3(buy.escrowedFundsCredits - spent - newEscrow);
     if (filledT <= 0 || refund < -0.001) throw new Error("Cross-company market settlement invariant failed.");
 
-    if (buy.ownerCompanyId === "player") {
-      location.companyInventory[commodityId] = round3((location.companyInventory[commodityId] ?? 0) + filledT);
-    } else {
-      addCompanyWarehouseStock(buyer!, location.id, commodityId, filledT, match.executionPriceCreditsPerT);
-    }
+    pickup.ship.cargo[commodityId] = round3((pickup.ship.cargo[commodityId] ?? 0) + filledT);
 
     changeCompanyCredits(state, buy.ownerCompanyId, Math.max(0, refund));
     changeCompanyCredits(state, sell.ownerCompanyId, spent);
@@ -230,7 +240,7 @@ function matchIntercompanyOrders(state: GameState, location: Location, commodity
     recordMarketTrade(state, location.id, commodityId, buy.ownerCompanyId, sell.ownerCompanyId, filledT, spent);
     addActivity(state,
       buyerName + " bought " + filledT.toFixed(3) + " t of " + commodityDefinition(commodityId).shortName
-        + " from " + sellerName + " at " + location.name + " for "
+        + " from " + sellerName + " at " + location.name + " aboard " + pickup.ship.name + " for "
         + Math.round(spent).toLocaleString("en-GB") + " cr.",
       "trade");
   }
