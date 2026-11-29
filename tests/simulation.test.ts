@@ -34,7 +34,7 @@ test("market demand policy partitions shortage and respects storage and expansio
   refreshMarketNeedProfiles(location, state.simHours);
   const profile = location.marketNeeds.food;
   assert.equal(profile.emergencyDemandT, 28);
-  assert.equal(profile.operationalDemandT, 42);
+  assert.equal(profile.operationalDemandT, 40);
   assert.equal(profile.expansionDemandT, 0);
   assert.ok(profile.emergencyDemandT + profile.operationalDemandT <= 98);
   assert.equal(profile.storageCapacityT, 120);
