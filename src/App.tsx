@@ -6,7 +6,7 @@ import {
 import {
   acceptCargoContract, acceptPeopleContract, advanceMinutes, boardPeopleContract, buyShip, cancelMarketOrder, commissionShip, completeCargoContract,
   formatDuration, formatGameClock, formatGameDate, getCargoLoadLimit, getDepartureFuelCost, getDepartureFuelRequirement, getShipFuelCapacity, refuelShip,
-  getDesign, getMarketPrice, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, purchaseGoods,
+  getDesign, getMarketPrice, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, purchaseGoods, sellCargoToMarket,
   startAutomatedRoute, startFacilityRepair, startResourceSurvey, stopAutomatedRoute
 } from "./sim/engine";
 import { COMMODITIES, SHIP_DESIGNS } from "./sim/seed";
@@ -864,7 +864,8 @@ function App() {
                     <div className="ship-orders">
                       <section><div className="section-line"><span>MANUAL CARGO HANDLING</span><strong>{routeOrigin?.name}</strong></div>
                         <div className="form-grid"><label>COMMODITY<select value={cargoId} onChange={(event) => setCargoId(event.target.value as CommodityId)}>{COMMODITIES.filter((item) => selectedDesign.compatible.includes(item.id)).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>QUANTITY (T)<input type="number" min="1" step={selectedDesign.slotSizeT} value={cargoQuantity} onChange={(event) => setCargoQuantity(Math.max(1, Number(event.target.value) || 1))}/></label></div>
-                        <button className="action-button secondary" onClick={loadShip}><Package size={14}/> Load company-owned cargo</button>
+                        <button className="action-button secondary" onClick={loadShip}><Package size={14}/> Purchase & load from local market</button>
+                        <div className="ship-market-sales"><div className="section-line"><span>SELL CARGO TO GENERAL MARKET</span><strong>{routeOrigin?.name}</strong></div>{COMMODITIES.filter((item) => (selectedShip.cargo[item.id] ?? 0) > 0).map((item) => <div className="ship-market-sale-row" key={item.id}><span><strong>{item.shortName}</strong><small>{tonnes(selectedShip.cargo[item.id] ?? 0)} aboard</small></span><button onClick={() => perform(() => sellCargoToMarket(game, selectedShip.id, item.id, selectedShip.cargo[item.id] ?? 0))}>Sell available</button></div>)}{COMMODITIES.every((item) => (selectedShip.cargo[item.id] ?? 0) <= 0) && <p className="empty-note">Cargo can be sold directly from the vessel after arrival, subject to local market demand and storage.</p>}</div>
                         <div className="form-grid"><label>DESTINATION<select value={destinationId} onChange={(event) => setDestinationId(event.target.value)}>{game.locations.filter((item) => item.id !== selectedShip.locationId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><div className="form-summary"><span>FUEL REQUIRED</span><strong>{getDepartureFuelRequirement(routeOrigin!, selectedDesign).toFixed(2)} t</strong></div></div>
                         <button className="action-button secondary" disabled={(selectedShip.fuelT ?? 0) >= getShipFuelCapacity(selectedDesign) - 0.0001} onClick={refuelSelectedShip}><Package size={14}/> Refuel from local market</button>
                         <button className="action-button primary" disabled={Object.values(selectedShip.cargo).every((value) => !value || value <= 0)} onClick={launchSelectedShip}><Rocket size={14}/> Dispatch vessel</button>
