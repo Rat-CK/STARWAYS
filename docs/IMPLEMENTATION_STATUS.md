@@ -17,11 +17,15 @@ Implemented slice:
 - Selecting a celestial body updates the panel's physical-world context and its associated economic location. Selecting a listed economic location updates the shared body/location context.
 - The World tab presents intrinsic environmental characteristics, class, terraforming potential, constraints and associated economic locations without conflating physical bodies and economic sites.
 - The Colony tab is enabled only when an associated economic location has a colony. It summarises population, deposits, facilities, power, facility operating state, essential supply coverage and colony finances.
-- The Market tab is enabled only when the selected body has an associated economic location. It provides a location selector, physical stock and available surplus, and direct local commodity purchase actions; detailed limit-order management and price-history tools remain outside this compact panel.
+- The Market tab is enabled only when the selected body has an associated economic location. It lists every commodity with its current local price, physical stock, available stock and an individual local price chart.
+- Price charts support 30-day, six-month and one-year windows. Daily observations are retained for up to 365 days; older saves naturally show only the history they already contain.
+- Market purchases from ship loading transfer goods directly from local market inventory to the docked vessel and debit funds at pickup. Player buy orders and AI buy orders only settle when a compatible, assigned buyer vessel is physically docked at that market; fills go directly into ship cargo rather than company warehouse stock.
+- World and celestial-body records now display short flavour descriptions below their names. These are presentation text only and do not alter physical simulation data.
 - The tab strip remains in a fixed position above a vertically scrollable content area, so changing tabs does not navigate away from the map or lose the selected body.
+- Market selling still uses the existing company-stock / sell-order flow. Direct sale of cargo from a vessel into the general market on arrival is a separate remaining logistics change; do not treat that behaviour as complete.
 - The tabbed summaries use existing simulation state and do not create placeholder colonies, markets, demand or pricing behaviour. Celestial identity, world profile and economic location remain separate model entities.
 
-Verification: the tabbed-panel refactor is committed; branch CI and browser playtesting are pending.
+Verification: implementation and regression tests are committed; branch CI and browser playtesting are pending.
 
 ## 0.6.2 — System Map & Interaction
 
