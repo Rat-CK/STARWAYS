@@ -1,7 +1,7 @@
 import { COMMODITIES, SHIP_DESIGNS } from "./seed";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "./markets";
 import { FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy";
-import type { CommodityId, GameState, Location, MarketBidQuote, Ship, ShipDesign } from "./types";
+import type { CommodityId, FacilityDefinition, FacilityInstance, GameState, Location, MarketBidQuote, Ship, ShipDesign } from "./types";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
