@@ -33,8 +33,7 @@ export function transferCommodity<TSource extends object, TDestination extends o
     : 0;
   const nextSource = round3(Math.max(0, available - quantity));
   const nextDestination = round3(destinationStock + quantity);
-  if (nextSource <= 0.0001) delete sourceAccount[commodityId];
-  else sourceAccount[commodityId] = nextSource;
+  sourceAccount[commodityId] = nextSource;
   destinationAccount[commodityId] = nextDestination;
   return quantity;
 }
