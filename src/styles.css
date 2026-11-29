@@ -1039,3 +1039,47 @@ select, input { min-height: 31px; padding: 5px 8px; border: 1px solid var(--line
   .intel-tab-content { max-height: 55vh; }
   .intel-context-line { font-size: 7px; }
 }
+
+
+/* 0.6.3 — market history cards and world flavour */
+.body-flavour {
+  margin: 4px 0 6px !important;
+  color: var(--muted);
+  font-size: 10px !important;
+  line-height: 1.45;
+  font-style: italic;
+  letter-spacing: .01em;
+  max-width: 34ch;
+}
+.market-chart-range {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 7px;
+  padding: 8px 0; border-top: 1px solid var(--line-soft);
+}
+.market-chart-range > span { color: var(--muted); font-size: 8px; letter-spacing: .09em; }
+.market-chart-range > div { display: flex; gap: 3px; }
+.market-chart-range button {
+  padding: 5px 7px; border: 1px solid var(--line); background: var(--panel-2);
+  color: var(--muted); font: inherit; font-size: 8px; cursor: pointer;
+}
+.market-chart-range button.active { border-color: var(--accent); color: var(--accent); background: rgba(180,145,84,.10); }
+.market-commodity-list { display: grid; gap: 8px; }
+.market-commodity-card {
+  min-width: 0; padding: 9px; border: 1px solid var(--line);
+  background: linear-gradient(145deg, rgba(255,255,255,.025), transparent 65%), var(--panel-2);
+}
+.market-commodity-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.market-commodity-heading > div:first-child { min-width: 0; display: grid; gap: 3px; }
+.market-commodity-heading strong { font-size: 10px; }
+.market-commodity-heading small { color: var(--muted); font-size: 8px; }
+.market-commodity-price { flex: 0 0 auto; display: flex; align-items: baseline; gap: 3px; }
+.market-commodity-price strong { color: var(--accent); font-size: 12px; font-variant-numeric: tabular-nums; }
+.market-commodity-chart { height: 48px; margin-top: 7px; border: 1px solid var(--line-soft); background: rgba(0,0,0,.13); }
+.market-commodity-chart svg { display: block; width: 100%; height: 100%; }
+.market-chart-axis { stroke: var(--line); stroke-width: 1; }
+.market-chart-line { fill: none; stroke: #d7dce0; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+.market-commodity-chart p { margin: 0; padding: 14px 7px; color: var(--muted); font-size: 8px; text-align: center; }
+.market-chart-footer { display: flex; justify-content: space-between; gap: 6px; padding: 5px 0; color: var(--muted); font-size: 7px; }
+.market-chart-footer strong { color: var(--text); font-weight: 500; text-align: right; }
+.market-commodity-pickup { display: grid; gap: 3px; padding-top: 6px; border-top: 1px solid var(--line-soft); }
+.market-commodity-pickup span { color: var(--accent); font-size: 7px; letter-spacing: .08em; }
+.market-commodity-pickup small { color: var(--muted); font-size: 8px; line-height: 1.4; }
