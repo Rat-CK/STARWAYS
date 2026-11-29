@@ -14,7 +14,7 @@ import { marketHistoryKey, recordMarketPricePoint } from "../src/sim/marketHisto
 import type { GameState } from "../src/sim/types";
 
 test("local market price history is isolated by location, ordered and bounded", () => {
-  const history = {};
+  const history: import("../src/sim/marketHistory").MarketPriceHistory = {};
   const key = marketHistoryKey("luna-surface", "food");
   recordMarketPricePoint(history, key, {
     simHours: 24, stockT: 20, referencePrice: 100,
