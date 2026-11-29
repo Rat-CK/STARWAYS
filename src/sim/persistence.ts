@@ -1,5 +1,5 @@
 import type {
-  CargoTransportContract, ColonyProfile, CommodityId, GameState, Location, ResourceSurveyMission, MarketOrder, PeopleTransportContract, ColonyProcurementOrder
+  CargoTransportContract, ColonyProfile, CommodityId, GameState, Location, ResourceSurveyMission, MarketOrder, MarketTrade, PeopleTransportContract, ColonyProcurementOrder
 } from "./types";
 import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./seed";
 import { normaliseStockAllocations } from "./inventory";
@@ -298,10 +298,38 @@ export function deserializeGameState(raw: string | null): GameState {
     for (const item of saved.surveyMissions) if (isResourceSurveyMission(item) && !unique.has(item.id)) unique.set(item.id, item);
     fresh.surveyMissions = [...unique.values()];
   }
+function isMarketTrade(value: unknown): value is MarketTrade {
+  if (!isRecord(value)) return false;
+  return typeof value.id === "string"
+    && isFiniteNumber(value.simHours) && value.simHours >= 0
+    && typeof value.locationId === "string"
+    && typeof value.commodityId === "string" && COMMODITY_IDS.has(value.commodityId)
+    && typeof value.buyerCompanyId === "string" && value.buyerCompanyId.length > 0
+    && typeof value.sellerCompanyId === "string" && value.sellerCompanyId.length > 0
+    && isFiniteNumber(value.quantityT) && value.quantityT > 0
+    && isFiniteNumber(value.priceCreditsPerT) && value.priceCreditsPerT > 0
+    && isFiniteNumber(value.totalValueCredits) && value.totalValueCredits >= 0;
+}
+
   if (Array.isArray(saved.marketOrders)) {
     const unique = new Map<string, MarketOrder>();
     for (const item of saved.marketOrders) if (isMarketOrder(item) && !unique.has(item.id)) unique.set(item.id, item);
     fresh.marketOrders = [...unique.values()];
+  }
+  if (Array.isArray(saved.marketTrades)) {
+    const unique = new Map<string, MarketTrade>();
+    for (const item of saved.marketTrades) {
+      if (isMarketTrade(item) && !unique.has(item.id)) unique.set(item.id, item);
+    }
+    fresh.marketTrades = [...unique.values()].slice(-300);
+  }
+  if (isFiniteNumber(saved.nextMarketTradeNumber) && saved.nextMarketTradeNumber >= 1) {
+    fresh.nextMarketTradeNumber = Math.floor(saved.nextMarketTradeNumber);
+  } else {
+    fresh.nextMarketTradeNumber = Math.max(1, ...fresh.marketTrades.map((trade) => {
+      const suffix = Number(trade.id.split("-").at(-1));
+      return Number.isFinite(suffix) ? suffix + 1 : 1;
+    }));
   }
   if (isRecord(saved.marketPriceHistory)) {
     const history: GameState["marketPriceHistory"] = {};
