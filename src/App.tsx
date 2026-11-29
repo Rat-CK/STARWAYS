@@ -55,7 +55,13 @@ function migrateSavedState(): GameState {
     }
     fresh.simHours = typeof saved.simHours === "number" ? saved.simHours : 0;
     fresh.credits = typeof saved.credits === "number" ? saved.credits : fresh.credits;
-    if (Array.isArray(saved.ships)) fresh.ships = saved.ships;
+    if (Array.isArray(saved.ships)) {
+      const savedPlayerShips = saved.ships.map((ship) => ({ ...ship, ownerCompanyId: ship.ownerCompanyId ?? "player" }));
+      const seededRivals = fresh.ships.filter((ship) => ship.ownerCompanyId && ship.ownerCompanyId !== "player");
+      fresh.ships = [...savedPlayerShips, ...seededRivals.filter((rival) => !savedPlayerShips.some((ship) => ship.id === rival.id))];
+    }
+    if (Array.isArray(saved.companies)) fresh.companies = saved.companies;
+    if (Array.isArray(saved.worlds)) fresh.worlds = saved.worlds;
     if (saved.shipyardStock) fresh.shipyardStock = { ...fresh.shipyardStock, ...saved.shipyardStock };
     if (saved.shipyardMaterials) fresh.shipyardMaterials = { ...fresh.shipyardMaterials, ...saved.shipyardMaterials };
     if (Array.isArray(saved.productionOrders)) fresh.productionOrders = saved.productionOrders;
