@@ -1,57 +1,47 @@
-# STARWAYS 0.5
+# STARWAYS 0.5.5 development
 
-A continuous Solar System transport and economic simulation beginning in 2080. The player operates an independent interplanetary carrier in a developing commercial system.
+## Status
 
-## Design direction
+STARWAYS is **Pre-Alpha**. The 0.5 prototype is a preserved stepping stone; work towards the bundled 0.5.5 overhaul is governed by the [Master Design Document](docs/MASTER_DESIGN_DOCUMENT.md). The project must not be labelled Alpha until the integrated behaviour and playtest criteria in §48 are met.
 
-STARWAYS is built around a simple, flat 2D command interface: clear information hierarchy, restrained colour, thin borders, compact tables and a strategic orbital plot. The interface is intended to feel like an operational tool, not a decorative dashboard.
+A continuous Solar System transport and economic simulation beginning in 2080. The player operates an independent interplanetary carrier inside a developing, autonomous economy.
 
-## Simulation clock
+## Current implemented foundations
 
-- The displayed clock has minute resolution and remains fluid while running.
-- Playback rate is adjustable from 1× to 4×.
-- Manual time controls advance by one minute, one hour, six hours, or one to four days.
-- Six-hour boundaries are internal economic-processing intervals, not forced date jumps.
-- Daily reviews run at midnight; strategic colony reviews run every seven days.
-- Ships progress continuously in minute increments and arrive only when their travel time expires.
+- A minute-resolved simulation clock with 1×–4× playback and manual time steps.
+- Earth, Luna, Mars and asteroid world/market profiles, with environmental class data and finite resource deposits.
+- Aggregate lunar population, six colony capability indicators, colony finances and an early facility/production simulation.
+- Local physical market inventories, marginal purchase quotations and fair allocation of same-minute deliveries.
+- Player ships with physical manifests, manual loading/dispatch, physical propellant tanks, local-market refuelling, basic repeatable round trips and time/material-based ship commissioning.
+- Two rival commercial actors with finite accounts and basic physical-market trading.
+- A working one-off freight-contract slice: colony-funded offers, escrow, physical stock reservation, pickup, ship transport, delivery, payment and expiry handling.
+- Passenger and fixed-term workforce transport: aggregate people occupy berths, leave the origin, arrive physically, work at a colony for its baseline term and return aboard the assigned ship.
+- Autonomous colony procurement: shortages and coverage drive funded, price-limited local buy orders; player and rival carriers can physically fulfil them, with proportional settlement for simultaneous arrivals.
+- Player buy/sell limit orders with reserved cash or stock, partial fills, price priority, cancellation and expiry.
+- Ordered multi-waypoint player routes that purchase cargo at each origin and return to base or finish at an explicit final stop.
+- Whole-state local persistence with current-schema migration, tested JSON round-trip, legacy-save defaults and corrupt-save fallback.
+- Deterministic 1-, 5- and 10-year simulation invariant checkpoints, alongside industrial, survey, passenger/workforce, market-order and procurement integration scenarios in the 41-test regression suite.
+- Navigation to System, Worlds, Colonies, Markets, Economy, Companies, Contracts, Fleet, Shipyard and Industry views, including a dedicated player Company account and operations dossier.
 
-## Economy foundations
+The implemented systems are deliberately bounded. They do not yet constitute the complete game loop described by the Master Design Document.
 
-- Earth remains one consolidated market with food, water and medicine effectively abundant at gameplay scale.
-- Luna begins as a small enclosed settlement with an environmental Class II profile and CDL 1.
-- Major moon deposits begin with approximately 60–80 years of baseline extraction life. Advanced extraction and recovery technology can extend useful life toward 100 years.
-- Asteroid deposits are smaller, more numerous feeder opportunities, generally around 3–12 years at their baseline extraction rate.
-- Deposits are local physical reserves. Extraction reduces the reserve; stock is not created by market orders.
-- The commodity catalogue distinguishes raw feedstocks, refined and manufactured industrial goods, essential provisions and three luxury tiers.
-- Local market pricing responds to essential reserves, operational demand, expansion needs, emergencies, stock coverage and over-supply.
-- Deliveries are priced marginally. A local market may buy high-priority quantities at a premium, accept top-ups at discounts, or refuse deliveries when storage is saturated.
-- Goods remain at their physical location, in company warehouses or aboard ships. They are never transferred by market abstraction.
+## Interface and design direction
 
-## Fleet and logistics
+The command interface is flat 2D, information-first and restrained. The orbital/system view is a strategic spatial tool; markets, worlds, colonies, industry and commercial operations remain accessible through their own dossiers.
 
-- Ships have physical cargo, design compatibility, hull limits, port handling limits and departure costs.
-- Manual cargo handling and repeatable round-trip orders are supported.
-- Arrival transfers only accepted cargo into the destination's market stock. Refused cargo remains aboard the vessel.
-- The system view is a top-down orbital plot with selectable bodies and company ships.
+## Remaining 0.5.5 work
 
-## Industry foundations
+The major outstanding areas are a unified deterministic event scheduler with exact-boundary tests; AI resting orders and inter-company order crossing; richer procurement forecasting, substitution and interrupted-shipment handling; deeper power allocation, maintenance and industrial-chain validation; autonomous survey and replacement-supply planning; route waits and explicit waypoint action queues; wider colony crisis/recovery and rival-company strategies; browser restart/manual save validation; and richer multi-seed economic reports and balance analysis.
 
-- Facility definitions describe dedicated power, extraction, processing, manufacturing and life-support roles.
-- The starting lunar site includes a solar installation, mining, water extraction and hydroponics.
-- Small asteroid feeder depots use maintained automated extraction.
-- Facility condition and failure timers are local to each commissioned installation.
-- Colony finance separates operating funds, committed funds and available capital. Colony maturity (CDL) is independent of environmental class.
-
-## Current prototype scope
-
-The 0.5 rebuild establishes the new simulation types, expanded market catalogue, resource deposit profiles, facility definitions, minute-resolution clock, six-hour economic processing, marginal delivery pricing and rebuilt flat interface. Detailed recipes, workforce contracts, complete AI-company trading, passenger transport, ship-part construction and full terraforming remain staged development areas rather than completed features.
+See the [Implementation Status](docs/IMPLEMENTATION_STATUS.md) for requirement-by-requirement progress and evidence.
 
 ## Local development
 
-Requires Node.js 20 or newer.
+Requires Node.js 20 or newer (CI uses Node.js 22).
 
 ```bash
 npm install
-npm run dev
+npm run test:sim
 npm run build
+npm run dev
 ```

@@ -1,5 +1,7 @@
 import type { CommodityDefinition, CommodityId, CommodityStock, GameState, Location, ShipDesign } from "./types";
 import { createDeposit } from "./economy";
+import { assertWorldCatalogueValid, WORLD_PROFILES } from "./worlds";
+import { refreshCargoContractBoard, refreshPeopleContractBoard } from "./contracts";
 
 export const COMMODITIES: CommodityDefinition[] = [
   { id: "food", name: "Food provisions", shortName: "Food", category: "life-support", basePrice: 920, unit: "t", essential: true, description: "Packaged food and nutritional supplies." },
@@ -32,10 +34,13 @@ export const SHIP_DESIGNS: ShipDesign[] = [
     family: "Light transport",
     propulsion: "Solar sail",
     capacityT: 6,
+    passengerCapacity: 4,
     slotSizeT: 1,
     compatible: ["food", "water", "medicine"],
     travelHours: 120,
     fuelCostPerTrip: 900,
+    fuelCapacityT: 1.5,
+    fuelPerTripT: 0.75,
     price: 148000,
     productionHours: 240,
     metalRequirementT: 8,
@@ -50,10 +55,13 @@ export const SHIP_DESIGNS: ShipDesign[] = [
     family: "Heavy freight",
     propulsion: "Chemical",
     capacityT: 18,
+    passengerCapacity: 24,
     slotSizeT: 1,
     compatible: COMMODITY_IDS.filter((id) => id !== "luxury-3"),
     travelHours: 96,
     fuelCostPerTrip: 4600,
+    fuelCapacityT: 12,
+    fuelPerTripT: 4,
     price: 385000,
     productionHours: 480,
     metalRequirementT: 28,
@@ -93,19 +101,24 @@ function makeAsteroidSite(
     reserveTargetT: targetStock[commodityId], storageCapacityT: marketCapacity[commodityId]
   };
   return {
-    id, name, subtitle: "Asteroid belt · automated extraction and export depot",
+    id, worldProfileId: id, name, subtitle: "Asteroid belt · automated extraction and export depot",
     kind: "asteroid", orbitalRadiusAU: 1.68, orbitalPhaseDeg: phase,
     logistics: { cargoHandlingLimitT: 4, departureFuelMultiplier: 1.35 },
     inventory, companyInventory: blankStock(), targetStock, marketCapacity,
     productionPerDay: { [commodityId]: annualExtractionT / 365 },
     consumptionPerDay: {}, marketNeeds: needs, population: 0,
-    deposits: [createDeposit(`${id}-deposit-01`, `${name} resource deposit`, commodityId, reserveT, annualExtractionT, lifeYears, 18, difficulty)],
+    deposits: [
+      createDeposit(`${id}-deposit-01`, `${name} resource deposit`, commodityId, reserveT, annualExtractionT, lifeYears, 18, difficulty),
+      ...(id === "belt-prospect-01"
+        ? [createDeposit("belt-prospect-01-deposit-02", "Unclassified metal-bearing zone", "raw-metals", 120, 20, 6, 18, "moderate", false)]
+        : [])
+    ],
     facilities: [
       { id: `${id}-mine-01`, definitionId: "small-mine", name: "Automated Extraction Unit 01", commissionedAtHours: 0, condition: 0.96, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true },
       { id: `${id}-mine-02`, definitionId: "small-mine", name: "Automated Extraction Unit 02", commissionedAtHours: 0, condition: 0.93, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true },
       { id: `${id}-mine-03`, definitionId: "small-mine", name: "Automated Extraction Unit 03", commissionedAtHours: 0, condition: 0.91, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true },
     ],
-    energy: { generationMwhPerWeek: 30, consumptionMwhPerWeek: 22, storageMwh: 12, storageCapacityMwh: 40 }
+    energy: { generationMwhPerWeek: 45, consumptionMwhPerWeek: 0, storageMwh: 12, storageCapacityMwh: 40 }
   };
 }
 const ASTEROID_SITES: Location[] = [
@@ -116,6 +129,7 @@ const ASTEROID_SITES: Location[] = [
 ];
 
 export function createInitialState(): GameState {
+  assertWorldCatalogueValid();
   const earthInventory = blankStock();
   Object.assign(earthInventory, {
     food: 2438, water: 4262, medicine: 680,
@@ -156,13 +170,29 @@ export function createInitialState(): GameState {
     "refined-fuels": 15, "luxury-1": 5, "luxury-2": 2, "luxury-3": 1
   });
 
-  return {
-    schemaVersion: 2,
+  const initialState: GameState = {
+    schemaVersion: 13,
     simHours: 0,
     credits: 620000,
+    worlds: WORLD_PROFILES,
+    companies: [
+      {
+        id: "helios-freight", name: "Helios Freight Cooperative", role: "general-carrier",
+        homeLocationId: "earth-surface", credits: 420000, operatingReserveCredits: 90000,
+        shipIds: ["HF-001"], preferredCommodities: ["food", "water", "medicine", "machinery", "habitation-parts"],
+        minimumMarginCredits: 1200, dailyOperatingCostCredits: 85, lastMarketReviewHours: 0, active: true, warehouseInventory: {}, warehouseCapacityT: 30
+      },
+      {
+        id: "beltline-materials", name: "Beltline Materials", role: "industrial-haulier",
+        homeLocationId: "belt-prospect-01", credits: 310000, operatingReserveCredits: 70000,
+        shipIds: ["BM-001"], preferredCommodities: ["raw-metals", "rare-metals", "volatiles", "metals", "machinery"],
+        minimumMarginCredits: 900, dailyOperatingCostCredits: 55, lastMarketReviewHours: 0, active: true, warehouseInventory: {}, warehouseCapacityT: 20
+      }
+    ],
     locations: [
       {
         id: "earth-surface",
+        worldProfileId: "earth",
         name: "Earth",
         subtitle: "Unified planetary market · orbital station network",
         kind: "planet",
@@ -185,6 +215,7 @@ export function createInitialState(): GameState {
       },
       {
         id: "luna-surface",
+        worldProfileId: "luna-surface",
         name: "Luna",
         subtitle: "Early enclosed research and extraction settlement",
         kind: "moon",
@@ -207,7 +238,23 @@ export function createInitialState(): GameState {
           contractTermMonths: 18,
           originLocationId: "earth-surface",
           lastStrategicReviewHours: 0,
-          expansionCooldownUntilHours: 0
+          expansionCooldownUntilHours: 0,
+          populationGroups: {
+            residents: 86, contractWorkers: 34, rotationalWorkers: 0, dependants: 0, visitors: 0,
+            birthRemainder: 0, deathRemainder: 0, immigrationRemainder: 0, emigrationRemainder: 0
+          },
+          capacities: { housingPersons: 150, lifeSupportPersons: 160, servicesPersons: 140, employmentSlots: 42 },
+          indicators: {
+            populationAndCivic: 24, productionReliability: 38, economicSurplus: 34,
+            financialHealth: 56, resilienceAndLogistics: 32, administrationAndResearch: 28,
+            updatedAtHours: 0
+          },
+          naturalBirthsPerThousandAnnual: 8,
+          naturalDeathsPerThousandAnnual: 6,
+          immigrationPerThousandAnnual: 2,
+          emigrationPerThousandAnnual: 1,
+          lastPopulationUpdateHours: 0,
+          consumptionPerPersonPerDay: { food: 0.0015, water: 0.002, medicine: 0.0000333333 }
         },
         deposits: [
           createDeposit("luna-standard-metals", "Mare-region standard metal deposits", "raw-metals", 2044, 29.2, 70, 100, "moderate"),
@@ -215,25 +262,61 @@ export function createInitialState(): GameState {
         ],
         facilities: [
           { id: "luna-solar-01", definitionId: "solar-farm-small", name: "Solar Farm 01", commissionedAtHours: 0, condition: 1, operatingMode: "automated", staffedWorkers: 0, productionEnabled: true },
-          { id: "luna-mine-01", definitionId: "small-mine", name: "Mare Mine 01", commissionedAtHours: 0, condition: 0.96, operatingMode: "maintained", staffedWorkers: 2, productionEnabled: true },
-          { id: "luna-water-01", definitionId: "water-station-small", name: "Polar Water Station 01", commissionedAtHours: 0, condition: 0.94, operatingMode: "maintained", staffedWorkers: 1, productionEnabled: true },
-          { id: "luna-hydro-01", definitionId: "hydroponic-farm-small", name: "Hydroponic Unit 01", commissionedAtHours: 0, condition: 0.98, operatingMode: "staffed", staffedWorkers: 1, productionEnabled: true }
+          { id: "luna-mine-01", definitionId: "small-mine", name: "Mare Mine 01", commissionedAtHours: 0, condition: 0.96, operatingMode: "staffed", staffedWorkers: 2, productionEnabled: true },
+          { id: "luna-water-01", definitionId: "water-station-small", name: "Polar Water Station 01", commissionedAtHours: 0, condition: 0.94, operatingMode: "staffed", staffedWorkers: 1, productionEnabled: true },
+          { id: "luna-hydro-01", definitionId: "hydroponic-farm-small", name: "Hydroponic Unit 01", commissionedAtHours: 0, condition: 0.98, operatingMode: "staffed", staffedWorkers: 1, productionEnabled: true },
+          { id: "luna-refinery-01", definitionId: "metal-refinery-small", name: "Lunar Metal Refinery 01", commissionedAtHours: 0, condition: 0.96, operatingMode: "staffed", staffedWorkers: 2, productionEnabled: true },
+          { id: "luna-machine-factory-01", definitionId: "machine-parts-factory-small", name: "Machine Parts Line 01", commissionedAtHours: 0, condition: 0.94, operatingMode: "staffed", staffedWorkers: 2, productionEnabled: true },
+          { id: "luna-habitation-factory-01", definitionId: "habitation-parts-factory-small", name: "Habitation Parts Line 01", commissionedAtHours: 0, condition: 0.95, operatingMode: "staffed", staffedWorkers: 2, productionEnabled: true }
         ],
-        energy: { generationMwhPerWeek: 100, consumptionMwhPerWeek: 125, storageMwh: 40, storageCapacityMwh: 120 }
+        energy: { generationMwhPerWeek: 0, consumptionMwhPerWeek: 0, storageMwh: 40, storageCapacityMwh: 120 }
       },
       ...ASTEROID_SITES
     ],
-    ships: [],
+    ships: [
+      {
+        id: "SW-001", name: "Wayfarer 01", designId: "heavy-chemical", ownerCompanyId: "player",
+        locationId: "earth-surface", status: "docked", cargo: {},
+        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0, fuelT: 12
+      },
+      {
+        id: "HF-001", name: "Helios Pioneer", designId: "heavy-chemical", ownerCompanyId: "helios-freight",
+        locationId: "earth-surface", status: "docked", cargo: {},
+        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0, fuelT: 8
+      },
+      {
+        id: "BM-001", name: "Beltline Prospector", designId: "heavy-chemical", ownerCompanyId: "beltline-materials",
+        locationId: "belt-prospect-01", status: "docked", cargo: {},
+        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0, fuelT: 8
+      }
+    ],
     shipyardStock: { "small-solar": 12, "heavy-chemical": 6 },
     shipyardMaterials: { metals: 260, machinery: 92 },
     productionOrders: [],
+    surveyMissions: [],
+    marketOrders: [],
+    marketPriceHistory: {},
+    marketTrades: [],
+    nextMarketTradeNumber: 1,
+    nextMarketOrderExpiryHours: -1,
+    contracts: [],
+    peopleContracts: [],
+    colonyProcurementOrders: [],
     activities: [
       { id: "welcome", simHours: 0, message: "2080. Your company has received its initial operating capital. The commercial frontier is open.", kind: "system" },
       { id: "luna", simHours: 0, message: "Luna operates as a small enclosed research and extraction settlement. Local industrial deposits are expected to support decades of development.", kind: "economy" },
       { id: "mars", simHours: 0, message: "Robotic Mars survey missions are underway. No permanent commercial market has been established.", kind: "system" }
     ],
-    nextShipNumber: 1,
+    nextShipNumber: 2,
     nextOrderNumber: 1,
+    nextContractNumber: 1,
+    nextSurveyNumber: 1,
+    nextMarketOrderNumber: 1,
+    nextPeopleContractNumber: 1,
+    nextColonyProcurementOrderNumber: 1,
     randomSeed: 2080
   };
+  refreshCargoContractBoard(initialState);
+  refreshPeopleContractBoard(initialState);
+  return initialState;
 }

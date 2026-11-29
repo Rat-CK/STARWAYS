@@ -1,0 +1,111 @@
+# STARWAYS 0.5.3 Update — Implementation Status
+
+**Snapshot:** 29 November 2026  
+**Application package version:** `0.5.3`  
+**Working branch:** `rebuild/0.5.5-master-design`  
+**Design authority:** [Master Design Document v1.0](MASTER_DESIGN_DOCUMENT.md)  
+**Current state:** Pre-Alpha — the §48 Alpha quality gate is not met.
+
+**Latest completed verification:** GitHub Actions run #349 passed at commit `22faefbfa978d0de88ca86e4a610e47d5ea219d9`: 51/51 simulation tests, TypeScript type-check and Vite production build.
+
+This is the implementation checklist required by §50 of the Master Design Document. Status describes verified behaviour, not the presence of a type, data field or screen. “Implemented slice” is deliberately bounded to the behaviour listed; it does not mean the whole requirement or Alpha scope is complete.
+
+## Verified evidence in the current branch
+
+The current simulation suite contains 51 tests. The latest fully verified build is run #349 at commit `22faefbfa978d0de88ca86e4a610e47d5ea219d9`.
+
+- World catalogue validation rejects environmental classes above the asteroid and moon limits.
+- Marginal market purchases are limited by physical stock and price progressively as stock coverage falls.
+- Simultaneous delivery allocations share a scarce demand tier proportionally.
+- Player market purchases debit credits and move the corresponding physical inventory.
+- Local buy orders escrow the full limit value; sell orders reserve uncommitted physical company stock. Price-priority partial matching, cancellation and exact-time expiry return unused funds or goods. Regression tests cover stock, escrow and order-state transitions.
+- Colony capability indicators are represented as six separate minimum-gate measures.
+- A one-week simulation advances the lunar mine, population review and rival operating costs without negative deposit reserves.
+- A funded raw-feedstock offer originates at a finite asteroid and physically delivers four tonnes to Luna; an integration test carries this into the refinery input threshold.
+- The 20 t lunar refinery batch consumes reserved feedstock and yields exactly 16 t refined metal at the baseline 80% recovery.
+- Recipe facilities expose missing-input and storage-full stoppage reasons; a completed batch waits at zero progress when output storage is full.
+- Failed facilities can be repaired only with physically local Machine Parts and a funded specialist crew; parts and funds are reserved at repair start, the 24-hour job persists across saves, and exact-time completion restores operating condition.
+- Dedicated extraction cannot fall back to seeded daily production when its extractor is stopped, and deposits are debited only for output that fits local storage.
+- A seven-day asteroid survey costs company funds and can reveal a pre-existing hidden reserve or fail; undiscovered deposits do not contribute to extraction and survey missions survive save/load.
+- New-game freight offers are funded from Luna's available capital and escrow the advertised payment.
+- One-off cargo contracts have a tested accept → reserve → pickup → travel → deliver → payment path.
+- Uncollected contracts expire, return reserved goods to the origin market and release escrow back to the issuer.
+- Simulation JSON round-trip preserves dynamic location, colony, facility, deposit, ship, company, shipyard, production-order, survey, contract and market-order state; legacy and corrupt save handling are tested.
+- The same deterministic seeded scenario advances through 1-, 5- and 10-year checkpoints while checking inventory, deposit, facility, population, fleet-capacity, contract/escrow and company-state invariants.
+- Ship arrival is triggered at the nominal minute boundary despite tiny floating-point remainders.
+- Ships carry design-specific physical refined-propellant tanks. Departures consume propellant based on the vessel design and local departure multiplier; insufficient tanks prevent launch. Refuelling purchases local surplus refined fuel, debits the owning company and transfers stock aboard, including partial refuelling when the market cannot fill the tank. Fuel persists in saves and older schemas migrate to full tanks.
+- Automated routes retain blocked-step reasons instead of discarding the route plan. Player refuelling can resume blocked outbound or return legs; rival carriers can purchase propellant and resume blocked journeys during their autonomous review.
+- Automated player routes execute ordered sequences of up to eight unique delivery stops, purchasing physical cargo at each departure location before returning to base.
+- Funded passenger transfers remove aggregate people from the origin, occupy explicit vessel berths, and add visitors to the destination only on physical arrival; the player receives escrow only after on-time arrival.
+- Funded workforce contracts move workers into a colony's contract workforce, hold the assigned vessel for the colony's 18-month baseline term, then physically return the workers before settling payment. Passenger/workforce obligations and occupied berths survive save/load.
+- People-contract offers use colony finance and housing/employment capacity, have a 30-day repeat-posting cooldown, and maintain a bounded 300-record history.
+- Colony procurement reviews calculate local stock coverage, reserved inbound shipments, usable storage and operating cash; they publish up to two funded, price-limited local buy orders per day, with emergency/operational/reserve pricing and a protected 14-day operating-cost reserve.
+- A player physically purchases and ships cargo to a colony buy order; accepted quantities consume escrow, pay the carrier and enter the destination inventory, while the next six-hour population consumption remains simulated.
+- Two simultaneous carriers share a scarce colony buy order proportionally; unfilled demand stays funded and open, and order expiry returns unspent escrow to operating funds.
+- Rival freight AI considers funded colony procurement bids in its delivery quote, checks a real purchase and departure costs, transports its own cargo and receives the buy-order payment only after arrival.
+- The player Company view provides a consolidated account, assets, operating costs, committed obligations, fleet assignments, warehouse stock and recent company activity; it remains an information surface over the current account model, not a full accounting ledger.
+- Physical stock movement now passes through a shared atomic transaction service for player purchases, player cargo loading, automated-route purchases, player and rival contract pickup, contract delivery/expiry returns, and market/procurement arrival settlement. Transfers reject invalid quantities and overdrafts without partial mutation; account zero balances are preserved while depleted ship-manifest entries are pruned. Regression tests cover mass conservation, rejected transfers and invalid operations.\n- Daily market demand profiles are calculated by a separate procurement policy module, partitioning one shortage into emergency and operational demand while respecting storage capacity and colony expansion eligibility. The policy has a direct regression test.
+- Local market price history records daily physical stock, reference price, marginal buy price and marginal sell price separately for each location and commodity. Histories are bounded to 180 observations, survive save/load, and the Markets screen displays the latest seven observations for the selected commodity.
+- Rival companies publish funded local buy and sell limit orders. A shared price-time matcher crosses player and rival orders in either direction, prevents self-trading, and executes at the earlier resting order's price. Buy-side escrow and sell-side physical stock are reserved and settled atomically; rival buyers receive physical stock into finite local warehouses, while rival sellers receive proceeds only for goods they actually reserved. AI warehouse stock carries a weighted acquisition-cost ledger; sell limits protect the company's configured minimum margin, and expired sell orders return both stock and cost basis. Rival buying respects warehouse capacity and does not compete with cargo already committed to active fleet work.
+- Market fills are recorded in a persistent local trade tape with buyer, seller, commodity, quantity, price and value. The Markets screen displays the latest ten local trades; the trade tape is save/load validated and bounded to 300 records.\n- Location inventory is still one physical pool, now allocated into derived essential reserve, explicit development commitment and surplus buckets. Market withdrawals and industrial inputs use surplus only; essential consumption can use reserves and release project commitments when required for continuity. Three new regression tests cover the bucket calculation, protected withdrawals, development allocation and save/load.
+
+## Requirements traceability
+
+| ID | Current status | Evidence / remaining work |
+|---|---|---|
+| TIME-01 | Partial | Minute clock, 1×–4× playback and manual stepping exist; add deterministic clock-control tests. |
+| TIME-02 | Partial | Six-hour processing path exists; add explicit tests for every processing boundary and exactly-once execution. |
+| TIME-03 | Partial | Daily review runs; verify midnight boundary and repeated stepping with scheduler tests. |
+| TIME-04 | Partial | Weekly colony review exists; add deterministic seven-day boundary and multi-year tests. |
+| TIME-05 | Implemented slice | Ship arrival and contract deadline events execute in the minute loop; test build completion and all event types. |
+| INV-01 | In progress | Market, contract, route, repair and industrial withdrawals use one shared surplus calculation; major market, cargo, contract and delivery movements now use atomic stock transactions. A complete auditable transaction ledger and remaining industrial transaction integration are outstanding. |
+| INV-02 | Implemented slice | Essential reserves derive from local consumption and colony reserve policy, development commitments allocate existing stock, and surplus is the ordinary market/industrial pool. Crisis reallocation and stock-bucket regression coverage are verified; project catalogue integration remains. |
+| WRL-01 | Partial | Physical world profiles and environmental data are present; validate full environmental constraints across all bodies. |
+| WRL-02 | Implemented slice | Catalogue validation and body-type class caps are tested; broaden the class 0–V eligibility matrix. |
+| WRL-03 | Implemented slice | Finite per-deposit reserves, sustainable extraction limits and hidden pre-seeded deposits are tested; broader survey geography, confidence and mass-balance scenarios remain. |
+| WRL-04 | Not implemented | No staged terraforming programme or milestone progression. |
+| CDL-01 | Partial | Six separate indicators and minimum-gate evaluation exist; threshold transition, reversal and contextual tests remain. |
+| CDL-02 | Partial | Body/colony context is represented; comparative asteroid, moon and planet benchmark tests remain. |
+| POP-01 | Partial | Aggregate population groups and daily updates exist; population conservation tests remain. |
+| POP-02 | Partial | Housing, life-support and service capacities are represented; shortage and hard-cap tests remain. |
+| POP-03 | Partial | Aggregate demographic rates and updates exist; multi-year birth, death and migration tests remain. |
+| POP-04 | Implemented slice | Aggregate workers are removed from origin, counted in the colony contract workforce for its 18-month baseline term, and physically returned by the assigned ship before escrow payment; late/failed return and alternate origin cases remain. |
+| FAC-01 | Implemented slice | Recipe facilities reserve inputs, respect output storage and report stoppages; failed facilities can consume physical Machine Parts and timed labour for repair; preventive maintenance and broader lifecycle remain. |
+| FAC-02 | Implemented slice | Recipe operation is constrained by staffing, condition, power, inputs and storage; failed facilities pause and require funded, timed physical repair; broader curtailment and maintenance cycles remain. |
+| FAC-03 | Partial | Condition and commissioning data exist; full degradation, failure, repair and service-cycle validation remains. |
+| IND-01 | Implemented slice | Dedicated extraction requires a real deposit and is bounded by extraction rate, reserve and physical storage; multi-deposit scenarios remain. |
+| IND-02 | Implemented slice | Integrated 20 t → 16 t lunar refinery batch is tested through a physical asteroid freight delivery; advanced yields and broader batch-boundary tests remain. |
+| IND-03 | Partial | Machine Parts, Habitation Parts and Ship Parts use separate executable mass-accounted recipes; demand allocation, technology and chain tests remain. |
+| IND-04 | Partial | Hydroponic and water facilities are represented; essential production/consumption integration tests remain. |
+| IND-05 | Partial | Facility energy profiles exist; local generation/load priority and curtailment tests remain. |
+| MKT-01 | Implemented slice | Player and rival buy/sell limit orders reserve funds or physical stock; a shared matcher applies price-time priority and crosses orders between distinct companies in either direction. AI orders also match against local market stock/demand within real funds, warehouse capacity and physical inventory; cancellation, expiry and settlement release the correct escrow. Wider order types and full market-depth analytics remain. |
+| MKT-02 | Partial | Buy/sell limit prices filter marginal price tiers and deliveries consume emergency/expansion/operational/reserve/surplus tiers; broader tier-boundary and price-history tests remain. |
+| MKT-03 | Implemented slice | Same-minute scarce delivery is allocated proportionally and covered by a regression test. |
+| MKT-04 | Implemented slice | Daily local price observations are stored separately by location and commodity, bounded to 180 points, validated on load and preserved in saves; the Markets screen shows the latest seven observations and ten recent settled trades with counterparties and execution values. Cross-location comparison and longer-term analysis remain. |
+| BUY-01 | Implemented slice | Colony daily reviews place funded local buy orders based on shortage, coverage, incoming cargo, storage, priority and operating-fund reserves; player and rival carriers can fulfil the bids with physical shipments, proportional same-minute settlement and escrow payment. Full procurement substitution, local production forecasting and more complex budgets remain. |
+| BUY-02 | Implemented slice | Freight contracts and colony procurement reserve receiving capacity; ordinary in-transit ship cargo is included in procurement forecasts until physical arrival. Diversion, damage/loss and more detailed arrival forecasts remain. |
+| AI-01 | Partial | Rule-based colony reviews exist; complete survival, future-security and growth priority scenarios remain. |
+| AI-02 | Partial | Colony finance buckets and limited development commitments exist; project viability, payback and solvency testing remain. |
+| AI-03 | Partial | Player survey missions consume funds and time, with deterministic success/failure against pre-existing deposits; autonomous survey and replacement-supply planning remain. |
+| AI-04 | Implemented slice | Rival carriers pay their own stock purchases, fuel and overhead, fulfil colony freight contracts and evaluate funded colony procurement bids. AI companies now post escrow-backed buy and cost-basis-protected sell orders, trade physical goods with the player and other firms, and obey warehouse capacity, fleet commitments and minimum-margin rules. Autonomous investment, extraction/processing strategies and broader strategic competition remain. |
+| SHP-01 | Implemented slice | Design-specific tank capacity and per-leg propellant consumption are physical ship state; launch consumes fuel, capacity is enforced and schema migration preserves or safely defaults tank state. Hull condition, broader engine/performance and maintenance/refit state remain. |
+| SHP-02 | Implemented slice | Manual controls expose tank level and per-leg propellant requirement, allow local-market refuelling and prevent unfuelled departures; manual playtesting and broader operational controls remain. |
+| SHP-03 | In progress | Ordered multi-waypoint legs consume physical propellant and retain a blocked reason when the next step cannot execute. Player and rival refuelling can resume blocked route legs; explicit waypoint action queues and wait conditions remain. |
+| CON-01 | Implemented slice | One-off colony-funded physical cargo contracts, escrow, pickup, delivery, deadline and expiry are tested; recurring, bilateral and AI-carried contracts remain. |
+| CON-02 | Implemented slice | Passenger transfers reserve funded colony rewards, occupy explicit passenger berths, remove people from origin and add destination visitors on physical arrival; service classes and multi-leg passenger itineraries remain. |
+| YRD-01 | Partial | Ship purchase and material/time-based commissioning exist; construction progression and completion tests remain. |
+| UI-01 | Partial | System, Worlds, Colonies, Markets, Economy, Companies, Contracts, Fleet, Shipyard and Industry views are reachable; authoritative-state and usability audit remains. |
+| SAV-01 | Partial | Full-state JSON round-trip includes freight/people contracts, passenger berth occupancy, resource surveys, player market orders, colony procurement orders/escrow and development stock allocation metadata; legacy migration and corrupt-save fallback are automated; browser restart/manual validation and broader no-duplication tests remain. |
+| TEST-01 | Partial | Deterministic 1-, 5- and 10-year checkpoints plus industrial, survey, passenger/workforce, market order, colony procurement and rival fulfilment scenarios run; richer metric reports, balance analysis and multi-seed scenarios remain. |
+| TEST-02 | Not met | The integrated §48 Alpha quality gate has not been demonstrated. |
+
+## Next implementation sequence
+
+1. Extend deterministic scheduler, inventory conservation and save/load round-trip tests before extending long-running simulation behaviour; atomic stock-transfer and market-demand policy slices now pass CI.
+2. Complete the physical logistics layer: multi-waypoint route execution, blocked-step reasons, and contract edge cases.
+3. Expand passenger/workforce edge cases: alternate origins, late arrivals, unavailable return ships/fuel and interrupted assignments.
+4. Extend autonomous procurement with explicit production forecasts, substitution/discretionary-demand reductions, more detailed cash budgets and interrupted/lost-shipment handling; the funded buy-order and physical rival/player fulfilment slice is now tested.
+5. Complete facility repair/replacement logistics, the full power allocation/failure cycle, demand-driven specialist production and industrial chain balancing.
+6. Add survey/replacement-supply planning and stronger colony/company responses, then run reproducible 1/5/10-year scenarios.
+
+Do not promote this branch to Alpha based on build success or interface completeness. The acceptance gate is the behaviour and playtest evidence defined in §48 of the Master Design Document.

@@ -42,6 +42,16 @@ export interface ResourceDeposit {
   discovered: boolean;
   extractionDifficulty: "low" | "moderate" | "high" | "extreme";
 }
+export interface FacilityBatch {
+  recipeId: string;
+  remainingHours: number;
+  totalHours: number;
+  reservedInputs: Partial<Record<CommodityId, number>>;
+}
+export type FacilityBlockedReason =
+  | "disabled" | "failed" | "condition" | "no-power" | "understaffed"
+  | "missing-input" | "storage-full" | "repairing";
+
 export interface FacilityInstance {
   id: string;
   definitionId: string;
@@ -53,10 +63,71 @@ export interface FacilityInstance {
   failureStartedAtHours?: number;
   replacementPartsRequiredT?: number;
   productionEnabled: boolean;
+  activeBatch?: FacilityBatch;
+  lastServicedAtHours?: number;
+  lastBlockedReason?: FacilityBlockedReason;
+  repairStartedAtHours?: number;
+  repairCompletesAtHours?: number;
+  repairPartsReservedT?: number;
 }
+export interface WorldAtmosphereComponent {
+  species: string;
+  fraction: number;
+}
+export interface WorldProfile {
+  id: string;
+  name: string;
+  bodyType: "terrestrial" | "rocky-moon" | "metallic-asteroid" | "carbonaceous-asteroid" | "icy-body" | "gas-giant";
+  intrinsicEnvironmentalClass: 0 | 1 | 2 | 3 | 4 | 5;
+  radiusKm: number;
+  gravityG: number;
+  surfacePressureKPa: number;
+  atmosphere: WorldAtmosphereComponent[];
+  meanSurfaceTemperatureK: number;
+  temperatureRangeK: [number, number];
+  radiationBand: "low" | "moderate" | "high" | "extreme";
+  accessibleLiquidWater: "none" | "trace" | "local" | "abundant";
+  subsurfaceWater: "none" | "trace" | "local" | "abundant";
+  solarFluxRelativeEarth: number;
+  geologicalActivity: "inactive" | "low" | "moderate" | "high";
+  volatileAvailability: "none" | "trace" | "local" | "abundant";
+  terraformingPotential: "none" | "limited" | "stage-i" | "stage-i-ii" | "stage-i-iii";
+  terraformingProgress: { stageI: number; stageII: number; stageIII: number };
+  environmentalConstraints: string[];
+  terrainAndSites: string[];
+}
+
+export interface PopulationGroups {
+  residents: number;
+  contractWorkers: number;
+  rotationalWorkers: number;
+  dependants: number;
+  visitors: number;
+  birthRemainder?: number;
+  deathRemainder?: number;
+  immigrationRemainder?: number;
+  emigrationRemainder?: number;
+}
+export interface ColonyCapacities {
+  housingPersons: number;
+  lifeSupportPersons: number;
+  servicesPersons: number;
+  employmentSlots: number;
+}
+export interface ColonyIndicators {
+  populationAndCivic: number;
+  productionReliability: number;
+  economicSurplus: number;
+  financialHealth: number;
+  resilienceAndLogistics: number;
+  administrationAndResearch: number;
+  updatedAtHours: number;
+}
+
 export interface ColonyFinances {
   operatingFunds: number;
   committedFunds: number;
+  escrowedFunds?: number;
   availableCapital: number;
   annualOperatingCosts: number;
   expectedAnnualRevenue: number;
@@ -72,13 +143,28 @@ export interface ColonyProfile {
   originLocationId: string;
   lastStrategicReviewHours: number;
   expansionCooldownUntilHours: number;
+  populationGroups?: PopulationGroups;
+  capacities?: ColonyCapacities;
+  indicators?: ColonyIndicators;
+  naturalBirthsPerThousandAnnual?: number;
+  naturalDeathsPerThousandAnnual?: number;
+  immigrationPerThousandAnnual?: number;
+  emigrationPerThousandAnnual?: number;
+  lastPopulationUpdateHours?: number;
+  consumptionPerPersonPerDay?: Partial<Record<CommodityId, number>>;
 }
 export interface EnergyProfile {
   generationMwhPerWeek: number;
   consumptionMwhPerWeek: number;
   storageMwh: number;
   storageCapacityMwh: number;
+  baseGenerationMwhPerWeek?: number;
+  baseConsumptionMwhPerWeek?: number;
 }
+export interface StockAllocation {
+  developmentCommittedT: number;
+}
+
 export interface Location {
   id: string;
   name: string;
@@ -86,6 +172,8 @@ export interface Location {
   kind: LocationKind;
   logistics?: MarketLogistics;
   inventory: CommodityStock;
+  /** Allocation metadata over inventory; never a second physical stock pool. */
+  stockAllocations?: Partial<Record<CommodityId, StockAllocation>>;
   companyInventory: CommodityStock;
   targetStock: CommodityStock;
   marketCapacity: CommodityStock;
@@ -99,6 +187,27 @@ export interface Location {
   energy?: EnergyProfile;
   orbitalRadiusAU?: number;
   orbitalPhaseDeg?: number;
+  worldProfileId?: string;
+}
+export interface AICompany {
+  id: string;
+  name: string;
+  role: "general-carrier" | "industrial-haulier";
+  homeLocationId: string;
+  credits: number;
+  operatingReserveCredits: number;
+  shipIds: string[];
+  preferredCommodities: CommodityId[];
+  minimumMarginCredits: number;
+  dailyOperatingCostCredits: number;
+  lastMarketReviewHours: number;
+  active: boolean;
+  /** Physical goods owned by this company, indexed by local warehouse. */
+  warehouseInventory?: Record<string, Partial<Record<CommodityId, number>>>;
+  /** Aggregate physical storage available to this company across local warehouses. */
+  warehouseCapacityT?: number;
+  /** Quantity-weighted acquisition cost per tonne for each local warehouse commodity. */
+  warehouseAverageCostCreditsPerT?: Record<string, Partial<Record<CommodityId, number>>>;
 }
 export interface ShipDesign {
   id: string;
@@ -106,10 +215,13 @@ export interface ShipDesign {
   family: string;
   propulsion: "Solar sail" | "Chemical";
   capacityT: number;
+  passengerCapacity: number;
   slotSizeT: number;
   compatible: CommodityId[];
   travelHours: number;
   fuelCostPerTrip: number;
+  fuelCapacityT: number;
+  fuelPerTripT: number;
   price: number;
   productionHours: number;
   metalRequirementT: number;
@@ -124,11 +236,22 @@ export interface ShipRouteOrder {
   manifest: Partial<Record<CommodityId, number>>;
   repeat: boolean;
   phase: "outbound" | "returning";
+  /** Ordered outbound delivery stops, first stop included. */
+  waypoints?: string[];
+  waypointIndex?: number;
+  /** Retained when a route leg cannot execute; the player can resolve and resume it. */
+  blockedReason?: string;
 }
 export interface Ship {
   id: string;
   name: string;
   designId: string;
+  ownerCompanyId?: string;
+  activeContractId?: string;
+  activePeopleContractId?: string;
+  passengersOnboard: number;
+  /** Physical refined propellant aboard the vessel, in tonnes. */
+  fuelT: number;
   locationId: string;
   status: "docked" | "in_transit" | "maintenance";
   destinationId?: string;
@@ -143,6 +266,116 @@ export interface ProductionOrder {
   remainingHours: number;
   totalHours: number;
 }
+export interface ResourceSurveyMission {
+  id: string;
+  locationId: string;
+  depositId: string;
+  startedAtHours: number;
+  completesAtHours: number;
+  costCredits: number;
+  status: "active" | "revealed" | "failed";
+  resolvedAtHours?: number;
+}
+export type CargoTransportContractStatus = "available" | "accepted" | "picked_up" | "completed" | "expired" | "breached";
+
+export interface CargoTransportContract {
+  id: string;
+  issuerName: string;
+  issuerLocationId: string;
+  originId: string;
+  destinationId: string;
+  commodityId: CommodityId;
+  quantityT: number;
+  rewardCredits: number;
+  createdAtHours: number;
+  pickupDeadlineHours: number;
+  deliveryDeadlineHours: number;
+  status: CargoTransportContractStatus;
+  assignedShipId?: string;
+  pickedUpAtHours?: number;
+  completedAtHours?: number;
+  escrowedCredits: number;
+}
+
+export type PeopleTransportPurpose = "passenger" | "workforce";
+export type PeopleTransportContractStatus =
+  | "available" | "accepted" | "aboard" | "working" | "return_due" | "returning"
+  | "completed" | "expired" | "breached";
+export type PeoplePopulationSource =
+  | "general" | "residents" | "contractWorkers" | "rotationalWorkers" | "dependants" | "visitors";
+
+export interface PeopleTransportContract {
+  id: string;
+  issuerName: string;
+  issuerLocationId: string;
+  originId: string;
+  destinationId: string;
+  purpose: PeopleTransportPurpose;
+  passengerCount: number;
+  rewardCredits: number;
+  createdAtHours: number;
+  departureDeadlineHours: number;
+  arrivalDeadlineHours: number;
+  employmentTermHours?: number;
+  workEndsAtHours?: number;
+  lastReturnAttemptHours?: number;
+  breachedAtHours?: number;
+  sourcePopulation?: Partial<Record<PeoplePopulationSource, number>>;
+  status: PeopleTransportContractStatus;
+  assignedShipId?: string;
+  boardedAtHours?: number;
+  arrivedAtHours?: number;
+  completedAtHours?: number;
+  escrowedCredits: number;
+}
+
+export interface MarketTrade {
+  id: string;
+  simHours: number;
+  locationId: string;
+  commodityId: CommodityId;
+  buyerCompanyId: string;
+  sellerCompanyId: string;
+  quantityT: number;
+  priceCreditsPerT: number;
+  totalValueCredits: number;
+}
+
+export interface MarketOrder {
+  id: string;
+  locationId: string;
+  ownerCompanyId: string;
+  side: "buy" | "sell";
+  commodityId: CommodityId;
+  quantityT: number;
+  remainingT: number;
+  limitPriceCreditsPerT: number;
+  createdAtHours: number;
+  expiresAtHours: number;
+  status: "open" | "partial" | "filled" | "cancelled" | "expired";
+  /** Buy orders reserve credits; sell orders reserve the matching physical tonnes in this record. */
+  escrowedFundsCredits: number;
+  /** Average acquisition cost per tonne held in sell-order escrow; AI orders only. */
+  reservedCostBasisCreditsPerT?: number;
+}
+
+export type ColonyProcurementPriority = "emergency" | "operational" | "reserve";
+export type ColonyProcurementOrderStatus = "open" | "partial" | "filled" | "cancelled" | "expired";
+
+export interface ColonyProcurementOrder {
+  id: string;
+  locationId: string;
+  commodityId: CommodityId;
+  quantityT: number;
+  remainingT: number;
+  priority: ColonyProcurementPriority;
+  limitPriceCreditsPerT: number;
+  createdAtHours: number;
+  expiresAtHours: number;
+  status: ColonyProcurementOrderStatus;
+  escrowedFundsCredits: number;
+}
+
 export interface Activity {
   id: string;
   simHours: number;
@@ -158,18 +391,44 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 2;
+  schemaVersion: 13;
+  marketPriceHistory: import("./marketHistory").MarketPriceHistory;
+  marketTrades: MarketTrade[];
+  nextMarketTradeNumber: number;
+  /** Cached next market-order expiry; negative means no active expiry is scheduled. */
+  nextMarketOrderExpiryHours?: number;
   simHours: number;
   credits: number;
   locations: Location[];
+  worlds: WorldProfile[];
+  companies: AICompany[];
   ships: Ship[];
   shipyardStock: Record<string, number>;
   shipyardMaterials: { metals: number; machinery: number };
   productionOrders: ProductionOrder[];
+  surveyMissions: ResourceSurveyMission[];
+  marketOrders: MarketOrder[];
+  contracts: CargoTransportContract[];
+  peopleContracts: PeopleTransportContract[];
+  colonyProcurementOrders: ColonyProcurementOrder[];
   activities: Activity[];
   nextShipNumber: number;
   nextOrderNumber: number;
+  nextContractNumber: number;
+  nextSurveyNumber: number;
+  nextMarketOrderNumber: number;
+  nextPeopleContractNumber: number;
+  nextColonyProcurementOrderNumber: number;
   randomSeed: number;
+}
+export interface IndustryRecipe {
+  id: string;
+  facilityDefinitionId: string;
+  batchHours: number;
+  inputs: Partial<Record<CommodityId, number>>;
+  outputs: Partial<Record<CommodityId, number>>;
+  energyMwhPerWeek: number;
+  workforce: number;
 }
 export interface FacilityDefinition {
   id: string;
@@ -181,6 +440,7 @@ export interface FacilityDefinition {
   commissioning: Partial<Record<CommodityId, number>>;
   energyMwhPerWeek: number;
   outputPerWeek?: Partial<Record<CommodityId, number>>;
+  recipeId?: string;
   workforce: number;
   notes: string[];
 }

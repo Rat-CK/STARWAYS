@@ -1,67 +1,35 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowLeftRight, ArrowUpRight, CalendarClock, Factory, Gauge, Info, Package,
-  Pause, Play, RadioTower, Rocket, ShoppingCart, Ship as ShipIcon, X
+  ArrowLeftRight, ArrowUpRight, CalendarClock, ClipboardList, Factory, Gauge, Info, Package,
+  PackageCheck, Pause, Play, RadioTower, Rocket, ShoppingCart, Ship as ShipIcon, X
 } from "lucide-react";
 import {
-  advanceMinutes, buyShip, commissionShip, formatDuration, formatGameClock, formatGameDate,
-  getCargoLoadLimit, getDepartureFuelCost, getDesign, getMarketPrice, launchShip, loadCargo,
-  purchaseGoods, startAutomatedRoute, stopAutomatedRoute
+  acceptCargoContract, acceptPeopleContract, advanceMinutes, boardPeopleContract, buyShip, cancelMarketOrder, commissionShip, completeCargoContract,
+  formatDuration, formatGameClock, formatGameDate, getCargoLoadLimit, getDepartureFuelCost, getDepartureFuelRequirement, getShipFuelCapacity, refuelShip,
+  getDesign, getMarketPrice, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, purchaseGoods,
+  startAutomatedRoute, startFacilityRepair, startResourceSurvey, stopAutomatedRoute
 } from "./sim/engine";
-import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./sim/seed";
+import { COMMODITIES, SHIP_DESIGNS } from "./sim/seed";
+import { deserializeGameState, SAVE_KEY, serializeGameState } from "./sim/persistence";
 import { FACILITY_DEFINITIONS, getDepositLifeYears } from "./sim/economy";
+import { quoteMarketPurchase } from "./sim/markets";
+import { marketHistoryKey } from "./sim/marketHistory";
+import { getMarketAvailableStock, getMarketSurplusTargetT, getStockBuckets } from "./sim/inventory";
+import { calculateColonyIndicators, evaluateColonyCdl } from "./sim/colonies";
+import { getEnvironmentalClassName } from "./sim/worlds";
 import type { CommodityId, GameState, Location } from "./sim/types";
 import SolarSystemView from "./components/SolarSystemView";
 
-type Page = "system" | "markets" | "fleet" | "shipyard" | "industry";
+type Page = "system" | "worlds" | "colonies" | "markets" | "contracts" | "economy" | "companies" | "fleet" | "shipyard" | "industry";
 const currency = (value: number) => `₡ ${Math.round(value).toLocaleString("en-GB")}`;
 const tonnes = (value: number) => `${value.toLocaleString("en-GB", { maximumFractionDigits: 1 })} t`;
 const minutesPerDay = 1440;
 
 function migrateSavedState(): GameState {
-  const fresh = createInitialState();
   try {
-    const raw = localStorage.getItem("starways-save-v1");
-    if (!raw) return fresh;
-    const saved = JSON.parse(raw) as Partial<GameState> & { locations?: Array<Record<string, unknown>> };
-    if (!Array.isArray(saved.locations)) return fresh;
-    const oldLocations = saved.locations as unknown as Array<Location>;
-    // Version-one saves are migrated into the expanded commodity and colony schema.
-    for (const old of oldLocations) {
-      const target = fresh.locations.find((location) => location.id === old.id);
-      if (!target) continue;
-      for (const commodity of COMMODITIES) {
-        const oldValue = (old.inventory as Record<string, number> | undefined)?.[commodity.id];
-        const oldCompany = (old.companyInventory as Record<string, number> | undefined)?.[commodity.id];
-        const oldTarget = (old.targetStock as Record<string, number> | undefined)?.[commodity.id];
-        if (typeof oldValue === "number") target.inventory[commodity.id] = oldValue;
-        if (typeof oldCompany === "number") target.companyInventory[commodity.id] = oldCompany;
-        if (typeof oldTarget === "number") target.targetStock[commodity.id] = oldTarget;
-      }
-      if (typeof old.population === "number") target.population = old.population;
-    }
-    const oldEarthOrbit = oldLocations.find((location) => location.id === "earth-orbit");
-    if (oldEarthOrbit) {
-      const earth = fresh.locations.find((location) => location.id === "earth-surface");
-      if (earth) {
-        for (const commodity of COMMODITIES) {
-          const value = (oldEarthOrbit.inventory as Record<string, number> | undefined)?.[commodity.id] ?? 0;
-          earth.inventory[commodity.id] += value;
-        }
-      }
-    }
-    fresh.simHours = typeof saved.simHours === "number" ? saved.simHours : 0;
-    fresh.credits = typeof saved.credits === "number" ? saved.credits : fresh.credits;
-    if (Array.isArray(saved.ships)) fresh.ships = saved.ships;
-    if (saved.shipyardStock) fresh.shipyardStock = { ...fresh.shipyardStock, ...saved.shipyardStock };
-    if (saved.shipyardMaterials) fresh.shipyardMaterials = { ...fresh.shipyardMaterials, ...saved.shipyardMaterials };
-    if (Array.isArray(saved.productionOrders)) fresh.productionOrders = saved.productionOrders;
-    if (Array.isArray(saved.activities)) fresh.activities = saved.activities.slice(0, 60);
-    if (typeof saved.nextShipNumber === "number") fresh.nextShipNumber = saved.nextShipNumber;
-    if (typeof saved.nextOrderNumber === "number") fresh.nextOrderNumber = saved.nextOrderNumber;
-    return fresh;
+    return deserializeGameState(localStorage.getItem(SAVE_KEY));
   } catch {
-    return fresh;
+    return deserializeGameState(null);
   }
 }
 
@@ -83,7 +51,7 @@ function CargoBay({ designId, cargo }: { designId: string; cargo: Partial<Record
 }
 
 function LocationFacts({ location }: { location: Location }) {
-  const deposits = location.deposits;
+  const deposits = location.deposits.filter((deposit) => deposit.discovered);
   return (
     <div className="dossier-facts">
       <div><span>POPULATION</span><strong>{location.population.toLocaleString("en-GB")}</strong></div>
@@ -101,14 +69,23 @@ function App() {
   const [speed, setSpeed] = useState(1);
   const [notice, setNotice] = useState("");
   const [marketLocationId, setMarketLocationId] = useState("earth-surface");
+  const [marketPurchaseQuantity, setMarketPurchaseQuantity] = useState(1);
+  const [marketOrderCommodity, setMarketOrderCommodity] = useState<CommodityId>("food");
+  const [marketOrderSide, setMarketOrderSide] = useState<"buy" | "sell">("buy");
+  const [marketOrderQuantity, setMarketOrderQuantity] = useState(1);
+  const [marketOrderLimitPrice, setMarketOrderLimitPrice] = useState(0);
+  const [selectedWorldId, setSelectedWorldId] = useState("mars");
   const [selectedLocationId, setSelectedLocationId] = useState("luna-surface");
   const [selectedShipId, setSelectedShipId] = useState("");
+  const [contractShipId, setContractShipId] = useState("SW-001");
   const [destinationId, setDestinationId] = useState("luna-surface");
   const [cargoId, setCargoId] = useState<CommodityId>("food");
   const [cargoQuantity, setCargoQuantity] = useState(1);
   const [routeDestinationId, setRouteDestinationId] = useState("luna-surface");
   const [routeManifest, setRouteManifest] = useState<Record<CommodityId, number>>({ food: 1, water: 5, medicine: 0, "raw-metals": 0, "rare-metals": 0, volatiles: 0, "raw-fuels": 0, metals: 0, machinery: 0, "habitation-parts": 0, "ship-parts": 0, "refined-fuels": 0, "luxury-1": 0, "luxury-2": 0, "luxury-3": 0 });
   const [repeatRoute, setRepeatRoute] = useState(true);
+  const [routeWaypointIds, setRouteWaypointIds] = useState<string[]>([]);
+  const [routeWaypointChoice, setRouteWaypointChoice] = useState("");
 
   useEffect(() => {
     if (paused) return;
@@ -118,26 +95,79 @@ function App() {
   }, [paused, speed]);
 
   useEffect(() => {
-    try { localStorage.setItem("starways-save-v1", JSON.stringify(game)); } catch { /* Local saves are optional. */ }
+    try { localStorage.setItem(SAVE_KEY, serializeGameState(game)); } catch { /* Local saves are optional. */ }
   }, [game]);
 
   const currentDate = formatGameDate(game.simHours);
   const currentClock = formatGameClock(game.simHours);
   const currentYear = new Date(Date.UTC(2080, 0, 1) + game.simHours * 3600000).getUTCFullYear();
   const selectedLocation = game.locations.find((location) => location.id === selectedLocationId) ?? game.locations[0];
+  const knownDeposits = selectedLocation.deposits.filter((deposit) => deposit.discovered);
+  const undiscoveredDeposits = selectedLocation.deposits.filter((deposit) => !deposit.discovered);
+  const activeSurvey = game.surveyMissions.find((mission) => mission.locationId === selectedLocation.id && mission.status === "active");
+  const localSurveyVessel = game.ships.find((ship) => (!ship.ownerCompanyId || ship.ownerCompanyId === "player") && ship.locationId === selectedLocation.id && ship.status === "docked");
+  const localSurveyHistory = game.surveyMissions.filter((mission) => mission.locationId === selectedLocation.id);
+  const selectedWorld = game.worlds.find((world) => world.id === selectedWorldId) ?? game.worlds[0];
+  const colonyLocations = game.locations.filter((location) => !!location.colony);
   const marketLocation = game.locations.find((location) => location.id === marketLocationId) ?? game.locations[0];
-  const selectedShip = game.ships.find((ship) => ship.id === selectedShipId) ?? game.ships[0];
+  const marketOrderLimit = marketOrderLimitPrice > 0 ? marketOrderLimitPrice : getMarketPrice(marketLocation, marketOrderCommodity);
+  const selectedMarketPriceHistory = game.marketPriceHistory[marketHistoryKey(marketLocation.id, marketOrderCommodity)] ?? [];
+  const marketOrderOpen = game.marketOrders.filter((order) => order.locationId === marketLocation.id && (order.status === "open" || order.status === "partial"))
+    .sort((a, b) => a.createdAtHours - b.createdAtHours || a.id.localeCompare(b.id));
+  const marketOrderHistory = game.marketOrders.filter((order) => order.locationId === marketLocation.id && !["open", "partial"].includes(order.status)).slice(-8).reverse();
+  const marketTradeHistory = game.marketTrades.filter((trade) => trade.locationId === marketLocation.id).slice(-10).reverse();
+  const colonyProcurementOpen = game.colonyProcurementOrders.filter((order) => order.locationId === marketLocation.id && ["open", "partial"].includes(order.status))
+    .sort((a, b) => ["emergency", "operational", "reserve"].indexOf(a.priority) - ["emergency", "operational", "reserve"].indexOf(b.priority) || a.createdAtHours - b.createdAtHours);
+  const colonyProcurementHistory = game.colonyProcurementOrders.filter((order) => order.locationId === marketLocation.id && !["open", "partial"].includes(order.status)).slice(-6).reverse();
+  const playerShips = game.ships.filter((ship) => !ship.ownerCompanyId || ship.ownerCompanyId === "player");
+  const selectedShip = playerShips.find((ship) => ship.id === selectedShipId) ?? playerShips[0];
+  const contractShip = playerShips.find((ship) => ship.id === contractShipId) ?? selectedShip;
   const selectedDesign = selectedShip ? getDesign(selectedShip.designId) : undefined;
-  const fleetInTransit = game.ships.filter((ship) => ship.status === "in_transit").length;
-  const cargoInTransit = game.ships.reduce((sum, ship) => sum + Object.values(ship.cargo).reduce((value, quantity) => value + (quantity ?? 0), 0), 0);
+  const fleetInTransit = playerShips.filter((ship) => ship.status === "in_transit").length;
+  const cargoInTransit = playerShips.reduce((sum, ship) => sum + Object.values(ship.cargo).reduce((value, quantity) => value + (quantity ?? 0), 0), 0);
+  const playerShipIds = new Set(playerShips.map((ship) => ship.id));
+  const playerActiveCargoContracts = game.contracts.filter((contract) =>
+    !!contract.assignedShipId && playerShipIds.has(contract.assignedShipId)
+    && (contract.status === "accepted" || contract.status === "picked_up")
+  );
+  const playerActivePeopleContracts = game.peopleContracts.filter((contract) =>
+    !!contract.assignedShipId && playerShipIds.has(contract.assignedShipId)
+    && ["accepted", "aboard", "working", "return_due", "returning"].includes(contract.status)
+  );
+  const playerBuyOrderEscrow = game.marketOrders.filter((order) => order.ownerCompanyId === "player"
+    && order.side === "buy" && ["open", "partial"].includes(order.status))
+    .reduce((sum, order) => sum + order.escrowedFundsCredits, 0);
+  const playerReservedSellStock = game.marketOrders.filter((order) => order.ownerCompanyId === "player"
+    && order.side === "sell" && ["open", "partial"].includes(order.status))
+    .reduce((sum, order) => sum + order.remainingT, 0);
+  const playerContractEscrowReceivable =
+    playerActiveCargoContracts.reduce((sum, contract) => sum + contract.escrowedCredits, 0)
+    + playerActivePeopleContracts.reduce((sum, contract) => sum + contract.escrowedCredits, 0);
+  const playerCompletedContractReceipts =
+    game.contracts.filter((contract) => contract.status === "completed" && !!contract.assignedShipId && playerShipIds.has(contract.assignedShipId))
+      .reduce((sum, contract) => sum + contract.rewardCredits, 0)
+    + game.peopleContracts.filter((contract) => contract.status === "completed" && !!contract.assignedShipId && playerShipIds.has(contract.assignedShipId))
+      .reduce((sum, contract) => sum + contract.rewardCredits, 0);
+  const playerSellOrderReceipts = game.marketOrders.filter((order) => order.ownerCompanyId === "player" && order.side === "sell")
+    .reduce((sum, order) => sum + (order.quantityT - order.remainingT) * order.limitPriceCreditsPerT, 0);
+  const playerWarehouseTotals = COMMODITIES.reduce((totals, commodity) => {
+    totals[commodity.id] = game.locations.reduce((sum, location) => sum + (location.companyInventory[commodity.id] ?? 0), 0);
+    return totals;
+  }, {} as Partial<Record<CommodityId, number>>);
+  const playerWarehouseTonnes = Object.values(playerWarehouseTotals).reduce((sum, quantity) => sum + (quantity ?? 0), 0);
+  const playerPassengersOnboard = playerShips.reduce((sum, ship) => sum + (ship.passengersOnboard ?? 0), 0);
   const events = useMemo(() => game.activities.slice(0, 12), [game.activities]);
   const routeOrigin = selectedShip ? game.locations.find((location) => location.id === selectedShip.locationId) : undefined;
   const routeDestination = game.locations.find((location) => location.id === routeDestinationId);
   const routeCapacity = routeOrigin && selectedDesign ? getCargoLoadLimit(routeOrigin, selectedDesign) : selectedDesign?.capacityT ?? 0;
   const routeCargoTotal = COMMODITIES.reduce((sum, item) => sum + (routeManifest[item.id] ?? 0), 0);
   const routePurchaseEstimate = routeOrigin ? COMMODITIES.reduce((sum, item) => sum + getMarketPrice(routeOrigin, item.id) * (routeManifest[item.id] ?? 0), 0) : 0;
-  const routeFuelEstimate = routeOrigin && routeDestination && selectedDesign
-    ? getDepartureFuelCost(routeOrigin, selectedDesign) + getDepartureFuelCost(routeDestination, selectedDesign)
+  const orderedRouteLocations = [routeDestination, ...routeWaypointIds.map((id) => game.locations.find((location) => location.id === id))].filter((location): location is Location => !!location);
+  const routeFuelEstimate = routeOrigin && selectedDesign
+    ? getDepartureFuelCost(routeOrigin, selectedDesign) + orderedRouteLocations.reduce((sum, location, index) => {
+      const isFinalBaseWaypoint = index === orderedRouteLocations.length - 1 && location.id === routeOrigin.id;
+      return sum + (isFinalBaseWaypoint ? 0 : getDepartureFuelCost(location, selectedDesign));
+    }, 0)
     : (selectedDesign?.fuelCostPerTrip ?? 0) * 2;
 
   useEffect(() => {
@@ -156,13 +186,53 @@ function App() {
     setPaused(true);
     setGame((current) => advanceMinutes(current, minutes));
   }
+  function submitMarketOrder() {
+    perform(() => placeMarketOrder(game, marketLocation.id, marketOrderCommodity, marketOrderSide, marketOrderQuantity, marketOrderLimit));
+  }
+  function withdrawMarketOrder(orderId: string) {
+    perform(() => cancelMarketOrder(game, orderId));
+  }
   function loadShip() { if (selectedShip) perform(() => loadCargo(game, selectedShip.id, cargoId, cargoQuantity)); }
   function launchSelectedShip() { if (selectedShip) perform(() => launchShip(game, selectedShip.id, destinationId)); }
-  function programRoute() { if (selectedShip) perform(() => startAutomatedRoute(game, selectedShip.id, routeDestinationId, routeManifest, repeatRoute)); }
+  function refuelSelectedShip() { if (selectedShip) perform(() => refuelShip(game, selectedShip.id)); }
+  function programRoute() {
+    if (selectedShip) {
+      perform(() => startAutomatedRoute(game, selectedShip.id, routeDestinationId, routeManifest, repeatRoute, routeWaypointIds));
+      setRouteWaypointIds([]);
+      setRouteWaypointChoice("");
+    }
+  }
   function stopRoute() { if (selectedShip) perform(() => stopAutomatedRoute(game, selectedShip.id)); }
+  function acceptFreightContract(contractId: string) {
+    if (contractShip) perform(() => acceptCargoContract(game, contractId, contractShip.id));
+  }
+  function collectFreightContract(contractId: string) {
+    perform(() => pickupCargoContract(game, contractId));
+  }
+  function acceptPeopleTransport(contractId: string) {
+    if (contractShip) perform(() => acceptPeopleContract(game, contractId, contractShip.id));
+  }
+  function boardPeopleTransport(contractId: string) {
+    perform(() => boardPeopleContract(game, contractId));
+  }
+  function dispatchPeopleTransport(contractId: string) {
+    const contract = game.peopleContracts.find((item) => item.id === contractId);
+    const ship = contract?.assignedShipId ? game.ships.find((item) => item.id === contract.assignedShipId) : undefined;
+    if (contract && ship) perform(() => launchShip(game, ship.id, contract.status === "returning" ? contract.originId : contract.destinationId));
+  }
+  function dispatchFreightContract(contractId: string) {
+    const contract = game.contracts.find((item) => item.id === contractId);
+    if (contract?.assignedShipId) perform(() => launchShip(game, contract.assignedShipId!, contract.destinationId));
+  }
+  function settleFreightContract(contractId: string) {
+    perform(() => completeCargoContract(game, contractId));
+  }
   const tabs: Array<{ id: Page; label: string }> = [
-    { id: "system", label: "System" }, { id: "markets", label: "Markets" },
-    { id: "fleet", label: "Fleet" }, { id: "shipyard", label: "Shipyard" }, { id: "industry", label: "Industry" }
+    { id: "system", label: "System" }, { id: "worlds", label: "Worlds" },
+    { id: "colonies", label: "Colonies" }, { id: "markets", label: "Markets" },
+    { id: "economy", label: "Economy" }, { id: "companies", label: "Companies" },
+    { id: "contracts", label: "Contracts" }, { id: "fleet", label: "Fleet" },
+    { id: "shipyard", label: "Shipyard" }, { id: "industry", label: "Industry" }
   ];
 
   return (
@@ -200,7 +270,7 @@ function App() {
             <section className="map-panel">
               <div className="panel-top"><div><span className="eyebrow">SOL SYSTEM · STRATEGIC PLOT</span><h1>System overview</h1></div><div className="map-tools"><span><i className="legend-dot planet"/>PLANETS</span><span><i className="legend-dot ship"/>VESSELS</span><span><i className="legend-dot orbit"/>ORBITAL PATHS</span></div></div>
               <div className="map-frame">
-                <SolarSystemView ships={game.ships} locations={game.locations} simHours={game.simHours} speed={speed} paused={paused}
+                <SolarSystemView ships={playerShips} locations={game.locations} simHours={game.simHours} speed={speed} paused={paused}
                   selectedShipId={selectedShip?.id ?? ""} hoveredShipId="" selectedLocationId={selectedLocation?.id ?? ""}
                   onSelectLocation={setSelectedLocationId} onSelectShip={setSelectedShipId} onHoverShip={() => undefined}
                   onOpenShip={(id) => { setSelectedShipId(id); setPage("fleet"); }}/>
@@ -219,8 +289,8 @@ function App() {
                 <div className="panel-actions"><button onClick={() => { setMarketLocationId(selectedLocation.id); setPage("markets"); }}>Open market <ArrowUpRight size={13}/></button><button onClick={() => setPage("industry")}>Industry dossier <ArrowUpRight size={13}/></button></div>
               </section>
               <section className="panel fleet-summary">
-                <div className="section-line"><span>COMPANY FLEET</span><strong>{game.ships.length} REGISTERED</strong></div>
-                <div className="fleet-summary-grid"><div><strong>{fleetInTransit}</strong><span>UNDERWAY</span></div><div><strong>{game.ships.length - fleetInTransit}</strong><span>DOCKED</span></div><div><strong>{tonnes(cargoInTransit)}</strong><span>IN TRANSIT</span></div></div>
+                <div className="section-line"><span>COMPANY FLEET</span><strong>{playerShips.length} REGISTERED</strong></div>
+                <div className="fleet-summary-grid"><div><strong>{fleetInTransit}</strong><span>UNDERWAY</span></div><div><strong>{playerShips.length - fleetInTransit}</strong><span>DOCKED</span></div><div><strong>{tonnes(cargoInTransit)}</strong><span>IN TRANSIT</span></div></div>
                 <button className="text-action" onClick={() => setPage("fleet")}>Manage vessels <ArrowUpRight size={13}/></button>
               </section>
             </aside>
@@ -231,23 +301,83 @@ function App() {
           <div className="page-grid markets-layout">
             <section className="panel">
               <div className="panel-top"><div><span className="eyebrow">COMMODITY EXCHANGE</span><h1>Local markets</h1><p>Market prices reflect uncovered needs, reserve levels and local oversupply. Goods remain at their physical location until loaded aboard a ship.</p></div>
+                <div className="market-select-controls">
                 <label className="select-wrap">MARKET<select value={marketLocationId} onChange={(event) => setMarketLocationId(event.target.value)}>{game.locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
+                <label className="select-wrap">PURCHASE QUANTITY (T)<input type="number" min="0.1" max="100000" step="0.1" value={marketPurchaseQuantity} onChange={(event) => setMarketPurchaseQuantity(Math.max(0.1, Number(event.target.value) || 0.1))}/></label>
+              </div>
               </div>
               <div className="market-grid-head"><span>COMMODITY</span><span>PHYSICAL STOCK</span><span>BUY PRICE / T</span><span>OWNED STOCK</span><span>TRADE</span></div>
               {COMMODITIES.map((item) => {
                 const stock = marketLocation.inventory[item.id] ?? 0;
+                const buckets = getStockBuckets(marketLocation, item.id);
+                const availableStock = getMarketAvailableStock(marketLocation, item.id);
                 const target = marketLocation.targetStock[item.id] ?? 0;
                 const production = marketLocation.productionPerDay[item.id] ?? 0;
                 const demand = marketLocation.consumptionPerDay[item.id] ?? 0;
                 const net = production - demand;
+                const needs = marketLocation.marketNeeds[item.id];
+                const purchaseQuote = quoteMarketPurchase(item.basePrice, availableStock, getMarketSurplusTargetT(marketLocation, item.id), marketPurchaseQuantity);
                 return <div className="market-row" key={item.id}>
                   <div className="market-good"><i className={item.category}/><div><strong>{item.name}</strong><small>{item.description}</small></div></div>
-                  <div><strong>{tonnes(stock)}</strong><small>{target > 0 ? `${(stock / target).toFixed(1)}× reserve target` : "No local target"}</small><small className={net >= 0 ? "positive" : "negative"}>{net >= 0 ? "+" : ""}{net.toFixed(2)} t/day net</small></div>
+                  <div><strong>{tonnes(stock)}</strong><small>{target > 0 ? `${(stock / target).toFixed(1)}× reserve target` : "No local target"}</small><small>Essential reserve {tonnes(buckets.essentialReserveT)} · Development {tonnes(buckets.developmentCommittedT)}</small><small>Surplus available {tonnes(buckets.surplusT)}</small><small className={net >= 0 ? "positive" : "negative"}>{net >= 0 ? "+" : ""}{net.toFixed(2)} t/day net</small><small>Emergency {(needs?.emergencyDemandT ?? 0).toFixed(1)} · Expansion {(needs?.expansionDemandT ?? 0).toFixed(1)} · Operational {(needs?.operationalDemandT ?? 0).toFixed(1)} t</small></div>
                   <div className="price-cell"><strong>{currency(getMarketPrice(marketLocation, item.id))}</strong><small>per tonne</small></div>
                   <div><strong>{tonnes(marketLocation.companyInventory[item.id] ?? 0)}</strong><small>company stock</small></div>
-                  <div className="trade-buttons"><button disabled={stock < 1} onClick={() => perform(() => purchaseGoods(game, marketLocation.id, item.id, 1))}>Buy 1</button><button disabled={stock < 5} onClick={() => perform(() => purchaseGoods(game, marketLocation.id, item.id, 5))}>Buy 5</button></div>
+                  <div className="trade-buttons"><strong>{purchaseQuote.purchasedT >= marketPurchaseQuantity ? currency(purchaseQuote.totalCost) : "Insufficient stock"}</strong><small>{purchaseQuote.purchasedT > 0 ? `${currency(purchaseQuote.averagePrice)} / t average` : "No executable quote"}</small><button disabled={purchaseQuote.purchasedT + 0.0001 < marketPurchaseQuantity || purchaseQuote.totalCost > game.credits} onClick={() => perform(() => purchaseGoods(game, marketLocation.id, item.id, marketPurchaseQuantity))}>Buy {marketPurchaseQuantity.toFixed(1)} t</button></div>
                 </div>;
               })}
+              <div className="market-history-panel">
+                <div className="section-line"><span>LOCAL PRICE HISTORY · {COMMODITIES.find((item) => item.id === marketOrderCommodity)?.shortName ?? marketOrderCommodity}</span><strong>{selectedMarketPriceHistory.length} DAILY OBSERVATIONS</strong></div>
+                {selectedMarketPriceHistory.length === 0 && <p className="empty-note">Daily local price history will appear after the next market review.</p>}
+                {selectedMarketPriceHistory.slice(-7).reverse().map((point) => <div className="market-order-history" key={point.simHours}>
+                  <span>{formatGameDate(point.simHours)} · stock {tonnes(point.stockT)}</span>
+                  <strong>Buy {currency(point.marginalBuyPrice)} / t</strong>
+                  <small>Reference {currency(point.referencePrice)} · local bid {currency(point.marginalSellPrice)} / t</small>
+                </div>)}
+              </div>
+              <div className="market-order-panel">
+              <div className="panel-top"><div><span className="eyebrow">LIMIT ORDER BOOK</span><h2>Trade instructions</h2><p>Buy orders reserve available capital. Sell orders reserve physical company stock. Partial fills remain open until filled, withdrawn or expired.</p></div></div>
+              <div className="market-order-form">
+                <label>COMMODITY<select value={marketOrderCommodity} onChange={(event) => { setMarketOrderCommodity(event.target.value as CommodityId); setMarketOrderLimitPrice(0); }}>{COMMODITIES.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                <label>SIDE<select value={marketOrderSide} onChange={(event) => setMarketOrderSide(event.target.value as "buy" | "sell")}><option value="buy">Buy · acquire market stock</option><option value="sell">Sell · offer warehouse stock</option></select></label>
+                <label>QUANTITY (T)<input type="number" min="0.1" step="0.1" value={marketOrderQuantity} onChange={(event) => setMarketOrderQuantity(Math.max(0.1, Number(event.target.value) || 0.1))}/></label>
+                <label>LIMIT PRICE (CR / T)<input type="number" min="1" step="1" value={Math.round(marketOrderLimit)} onChange={(event) => setMarketOrderLimitPrice(Math.max(1, Number(event.target.value) || 1))}/></label>
+                <button className="action-button primary" onClick={submitMarketOrder}>Place {marketOrderSide} order</button>
+              </div>
+              <div className="market-order-note"><span>GOOD FOR 7 DAYS</span>{marketOrderSide === "buy"
+                ? <small>Maximum reservation: {currency(marketOrderQuantity * marketOrderLimit)}. Unused funds are returned as the order fills or is withdrawn.</small>
+                : <small>Available warehouse stock: {tonnes(Math.max(0, (marketLocation.companyInventory[marketOrderCommodity] ?? 0) - game.contracts.filter((item) => item.status === "accepted" && item.originId === marketLocation.id && item.commodityId === marketOrderCommodity).reduce((sum, item) => sum + item.quantityT, 0)))}</small>}
+              </div>
+              <div className="section-line"><span>OPEN ORDERS</span><strong>{marketOrderOpen.length}</strong></div>
+              {marketOrderOpen.length === 0 && <p className="empty-note">No open orders at this market.</p>}
+              {marketOrderOpen.map((order) => {
+                const commodity = COMMODITIES.find((item) => item.id === order.commodityId);
+                const filled = order.quantityT - order.remainingT;
+                return <div className="market-order-row" key={order.id}>
+                  <div><strong>{order.id} · {order.ownerCompanyId === "player" ? "STARWAYS" : (game.companies.find((company) => company.id === order.ownerCompanyId)?.name ?? order.ownerCompanyId)} · {order.side.toUpperCase()} {commodity?.shortName ?? order.commodityId}</strong><small>{filled.toFixed(2)} t filled · {order.remainingT.toFixed(2)} t remaining · limit {currency(order.limitPriceCreditsPerT)}/t</small><small>Expires in {formatDuration(Math.max(0, order.expiresAtHours - game.simHours))}{order.side === "buy" ? " · " + currency(order.escrowedFundsCredits) + " reserved" : " · physical stock reserved"}</small></div>
+                  <button className="text-action" disabled={order.ownerCompanyId !== "player"} onClick={() => withdrawMarketOrder(order.id)}>{order.ownerCompanyId === "player" ? "Withdraw" : "Rival order"}</button>
+                </div>;
+              })}
+              <div className="colony-procurement-panel">
+                <div className="section-line"><span>COLONY PROCUREMENT · PHYSICAL DELIVERY</span><strong>{colonyProcurementOpen.length} OPEN BIDS</strong></div>
+                <p className="empty-note">These are funded local buy orders. Deliver matching cargo here by ship to receive the quoted price; the colony reserves operating funds and receiving capacity until filled or expired.</p>
+                {colonyProcurementOpen.length === 0 && <p className="empty-note">No outstanding colony buy orders at this location.</p>}
+                {colonyProcurementOpen.map((order) => <div className="colony-procurement-row" key={order.id}>
+                  <div><strong>{order.id} · {COMMODITIES.find((item) => item.id === order.commodityId)?.shortName ?? order.commodityId}</strong><small>{order.priority.toUpperCase()} · {(order.quantityT - order.remainingT).toFixed(1)} t filled · {order.remainingT.toFixed(1)} t remaining</small></div>
+                  <div><strong>{currency(order.limitPriceCreditsPerT)} / t</strong><small>{currency(order.escrowedFundsCredits)} reserved · expires in {formatDuration(Math.max(0, order.expiresAtHours - game.simHours))}</small></div>
+                </div>)}
+                {colonyProcurementHistory.length > 0 && <><div className="section-line"><span>RECENT BUY ORDER SETTLEMENTS</span></div>{colonyProcurementHistory.map((order) => <div className="market-order-history" key={order.id}><span>{order.id} · {COMMODITIES.find((item) => item.id === order.commodityId)?.shortName ?? order.commodityId}</span><strong>{order.status.toUpperCase()}</strong><small>{(order.quantityT - order.remainingT).toFixed(1)} t filled · {order.remainingT.toFixed(1)} t unfilled</small></div>)}</>}
+              </div>
+              <div className="section-line"><span>RECENT SETTLEMENTS</span></div>
+              {marketOrderHistory.length === 0 && <p className="empty-note">Completed and withdrawn orders will appear here.</p>}
+              {marketOrderHistory.map((order) => <div className="market-order-history" key={order.id}><span>{order.id} · {order.side.toUpperCase()} {COMMODITIES.find((item) => item.id === order.commodityId)?.shortName ?? order.commodityId}</span><strong>{order.status.toUpperCase()}</strong><small>{(order.quantityT - order.remainingT).toFixed(2)} t filled · {order.remainingT.toFixed(2)} t unfilled</small></div>)}
+              <div className="section-line"><span>RECENT MARKET TRADES</span><strong>{marketTradeHistory.length}</strong></div>
+              {marketTradeHistory.length === 0 && <p className="empty-note">No market trades have settled at this location yet.</p>}
+              {marketTradeHistory.map((trade) => <div className="market-order-history" key={trade.id}>
+                <span>{formatGameDate(trade.simHours)} · {COMMODITIES.find((item) => item.id === trade.commodityId)?.shortName ?? trade.commodityId}</span>
+                <strong>{trade.quantityT.toFixed(2)} t · {currency(trade.priceCreditsPerT)} / t</strong>
+                <small>{trade.sellerCompanyId === "player" ? "STARWAYS" : trade.sellerCompanyId === "local-market" ? "Local Market" : (game.companies.find((company) => company.id === trade.sellerCompanyId)?.name ?? trade.sellerCompanyId)} → {trade.buyerCompanyId === "player" ? "STARWAYS" : trade.buyerCompanyId === "local-market" ? "Local Market" : (game.companies.find((company) => company.id === trade.buyerCompanyId)?.name ?? trade.buyerCompanyId)} · {currency(trade.totalValueCredits)}</small>
+              </div>)}
+              </div>
             </section>
             <aside className="panel account-panel">
               <span className="eyebrow">COMPANY ACCOUNT</span><h2>Warehouse · {marketLocation.name}</h2>
@@ -258,11 +388,264 @@ function App() {
           </div>
         )}
 
+        {page === "companies" && (
+          <div className="companies-layout">
+            <section className="panel player-company-panel">
+              <div className="panel-top">
+                <div><span className="eyebrow">OWNER-OPERATED COMMERCIAL CARRIER</span><h1>STARWAYS Logistics</h1><p>Your independent transport business: cash, physical stock, fleet, contracted work and outstanding commitments.</p></div>
+                <span className="company-status active">YOUR COMPANY</span>
+              </div>
+              <div className="player-account-grid">
+                <div><span>AVAILABLE CASH</span><strong>{currency(game.credits)}</strong></div>
+                <div><span>BUY-ORDER ESCROW</span><strong>{currency(playerBuyOrderEscrow)}</strong></div>
+                <div><span>SELL STOCK RESERVED</span><strong>{tonnes(playerReservedSellStock)}</strong></div>
+                <div><span>CONTRACT ESCROW RECEIVABLE</span><strong>{currency(playerContractEscrowReceivable)}</strong></div>
+                <div><span>COMPLETED CONTRACT PAYMENTS</span><strong>{currency(playerCompletedContractReceipts)}</strong></div>
+                <div><span>SELL-ORDER RECEIPTS</span><strong>{currency(playerSellOrderReceipts)}</strong></div>
+              </div>
+              <div className="player-company-pulse">
+                <div><strong>{playerShips.length}</strong><span>FLEET VESSELS</span></div>
+                <div><strong>{fleetInTransit}</strong><span>UNDERWAY</span></div>
+                <div><strong>{tonnes(playerWarehouseTonnes)}</strong><span>WAREHOUSE STOCK</span></div>
+                <div><strong>{tonnes(cargoInTransit)}</strong><span>CARGO ABOARD</span></div>
+                <div><strong>{playerPassengersOnboard}</strong><span>PASSENGERS ABOARD</span></div>
+                <div><strong>{playerActiveCargoContracts.length + playerActivePeopleContracts.length}</strong><span>ACTIVE CONTRACTS</span></div>
+              </div>
+              <div className="player-company-columns">
+                <section>
+                  <div className="section-line"><span>COMPANY WAREHOUSES</span><strong>{game.locations.filter((location) => Object.values(location.companyInventory).some((quantity) => (quantity ?? 0) > 0)).length} LOCATIONS</strong></div>
+                  {game.locations.map((location) => {
+                    const localStock = COMMODITIES.filter((item) => (location.companyInventory[item.id] ?? 0) > 0);
+                    if (localStock.length === 0) return null;
+                    const localTonnes = localStock.reduce((sum, item) => sum + (location.companyInventory[item.id] ?? 0), 0);
+                    return <div className="player-warehouse-row" key={location.id}>
+                      <div><strong>{location.name}</strong><small>{localStock.map((item) => item.shortName + " " + tonnes(location.companyInventory[item.id] ?? 0)).join(" · ")}</small></div>
+                      <b>{tonnes(localTonnes)}</b>
+                    </div>;
+                  })}
+                  {playerWarehouseTonnes <= 0 && <p className="empty-note">No company-owned goods are currently held in local warehouses.</p>}
+                  <div className="section-line"><span>SHIPYARD MATERIAL ASSETS</span></div>
+                  <div className="player-warehouse-row"><div><strong>Earth shipyard</strong><small>{tonnes(game.shipyardMaterials.metals)} refined metals · {tonnes(game.shipyardMaterials.machinery)} machine parts</small></div><b>{Object.values(game.shipyardStock).reduce((sum, stock) => sum + stock, 0)} completed ships</b></div>
+                </section>
+                <section>
+                  <div className="section-line"><span>FLEET & CURRENT ASSIGNMENTS</span><strong>{playerShips.length} SHIPS</strong></div>
+                  {playerShips.map((ship) => {
+                    const location = game.locations.find((item) => item.id === ship.locationId);
+                    const destination = ship.destinationId ? game.locations.find((item) => item.id === ship.destinationId) : undefined;
+                    const design = getDesign(ship.designId);
+                    const cargo = COMMODITIES.filter((item) => (ship.cargo[item.id] ?? 0) > 0);
+                    const assignment = ship.activeContractId ? "FREIGHT " + ship.activeContractId
+                      : ship.activePeopleContractId ? "PEOPLE " + ship.activePeopleContractId
+                        : ship.routeOrder ? "AUTOMATED ROUTE"
+                          : "AVAILABLE";
+                    return <div className="player-fleet-row" key={ship.id}>
+                      <div className="player-fleet-row-top"><strong>{ship.name}</strong><span>{assignment}</span></div>
+                      <small>{design.name} · {ship.status === "in_transit" ? (location?.name ?? ship.locationId) + " → " + (destination?.name ?? ship.destinationId) + " · " + formatDuration(ship.journeyRemainingHours) : (location?.name ?? ship.locationId)}</small>
+                      <small>{cargo.length ? cargo.map((item) => item.shortName + " " + tonnes(ship.cargo[item.id] ?? 0)).join(" · ") : "No cargo"} · {ship.passengersOnboard ?? 0} passengers</small>
+                    </div>;
+                  })}
+                  {playerShips.length === 0 && <p className="empty-note">No vessels are registered to the company.</p>}
+                </section>
+              </div>
+              <div className="player-company-columns player-company-lower">
+                <section>
+                  <div className="section-line"><span>ACTIVE COMMERCIAL OBLIGATIONS</span><strong>{playerActiveCargoContracts.length + playerActivePeopleContracts.length}</strong></div>
+                  {playerActiveCargoContracts.map((contract) => <div className="player-commitment-row" key={contract.id}><span>{contract.id} · {COMMODITIES.find((item) => item.id === contract.commodityId)?.shortName ?? contract.commodityId}</span><strong>{contract.status.replaceAll("_", " ").toUpperCase()}</strong><small>{contract.quantityT} t · {currency(contract.rewardCredits)} gross reward</small></div>)}
+                  {playerActivePeopleContracts.map((contract) => <div className="player-commitment-row" key={contract.id}><span>{contract.id} · {contract.purpose === "workforce" ? "WORKFORCE" : "PASSENGERS"}</span><strong>{contract.status.replaceAll("_", " ").toUpperCase()}</strong><small>{contract.passengerCount} people · {currency(contract.rewardCredits)} gross reward</small></div>)}
+                  {playerActiveCargoContracts.length + playerActivePeopleContracts.length === 0 && <p className="empty-note">No active transport contracts.</p>}
+                </section>
+                <section>
+                  <div className="section-line"><span>RECENT SYSTEM ACTIVITY</span><strong>LATEST 8 EVENTS</strong></div>
+                  {game.activities.slice(0, 8).map((activity) => <div className="player-activity-row" key={activity.id}><small>{formatGameDate(activity.simHours)} · {activity.kind.toUpperCase()}</small><span>{activity.message}</span></div>)}
+                </section>
+              </div>
+              <p className="player-account-footnote">Receipts are gross, not net profit. Completed transport-contract payments and filled sell-limit orders are summarised above; ordinary spot-market delivery revenue, fuel, maintenance and other route costs are not yet reconciled into a complete route-by-route profit statement.</p>
+            </section>
+            <section className="panel">
+              <div className="panel-top"><div><span className="eyebrow">INDEPENDENT COMMERCIAL OPERATORS</span><h1>Competing companies</h1><p>Rival firms own their ships, maintain finite accounts and trade against the same physical inventories and local market rules as your company.</p></div></div>
+              <div className="company-register">
+                {game.companies.map((company) => {
+                  const ships = game.ships.filter((ship) => ship.ownerCompanyId === company.id);
+                  const underway = ships.filter((ship) => ship.status === "in_transit").length;
+                  const reserveCoverage = company.operatingReserveCredits > 0 ? company.credits / company.operatingReserveCredits : 0;
+                  return <article className="company-card" key={company.id}>
+                    <div className="company-card-head">
+                      <div><span className="eyebrow">{company.role.replaceAll("-", " ").toUpperCase()}</span><h2>{company.name}</h2></div>
+                      <span className={company.active ? "company-status active" : "company-status"}>{company.active ? "OPERATING" : "SUSPENDED"}</span>
+                    </div>
+                    <div className="company-finance-line">
+                      <div><span>OPERATING ACCOUNT</span><strong>{currency(company.credits)}</strong></div>
+                      <div><span>OPERATING RESERVE</span><strong>{currency(company.operatingReserveCredits)}</strong></div>
+                      <div><span>DAILY OVERHEAD</span><strong>{currency(company.dailyOperatingCostCredits)}</strong></div>
+                    </div>
+                    <div className="company-reserve-track"><i style={{ width: `${Math.min(100, reserveCoverage * 50)}%` }}/></div>
+                    <div className="company-fleet-line">
+                      <span>{ships.length} owned vessels · {underway} underway</span>
+                      <span>Home base: {game.locations.find((location) => location.id === company.homeLocationId)?.name ?? company.homeLocationId}</span>
+                    </div>
+                    {ships.map((ship) => <div className="company-ship-row" key={ship.id}>
+                      <strong>{ship.name}</strong>
+                      <span>{ship.status.replaceAll("_", " ").toUpperCase()}</span>
+                      <small>{game.locations.find((location) => location.id === ship.locationId)?.name ?? ship.locationId}{ship.destinationId ? ` → ${game.locations.find((location) => location.id === ship.destinationId)?.name ?? ship.destinationId}` : ""}</small>
+                    </div>)}
+                    <div className="section-line"><span>TRADE SPECIALISATION</span><strong>{company.preferredCommodities.length} COMMODITIES</strong></div>
+                    <div className="company-specialisms">{company.preferredCommodities.map((id) => <span key={id}>{COMMODITIES.find((item) => item.id === id)?.shortName ?? id}</span>)}</div>
+                    <p className="company-footnote">Last market review: {formatGameDate(company.lastMarketReviewHours)} · Minimum forecast route margin: {currency(company.minimumMarginCredits)}</p>
+                  </article>;
+                })}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {page === "contracts" && (
+          <div className="contracts-layout">
+            <section className="panel contracts-board">
+              <div className="panel-top">
+                <div><span className="eyebrow">COMMERCIAL NOTICE BOARD</span><h1>Freight contracts</h1><p>Colony-funded cargo work. Accept an offer, collect its physical goods, transport them and receive the escrowed payment on delivery.</p></div>
+                <div className="contract-board-count"><strong>{game.contracts.filter((item) => item.status === "available").length}</strong><span>OPEN OFFERS</span></div>
+              </div>
+              <div className="contract-assignment">
+                <label>ASSIGN COMPANY VESSEL
+                  <select value={contractShip?.id ?? ""} onChange={(event) => setContractShipId(event.target.value)}>
+                    {playerShips.map((ship) => {
+                      const location = game.locations.find((item) => item.id === ship.locationId);
+                      return <option key={ship.id} value={ship.id}>{ship.name} · {ship.status === "in_transit" ? "In transit" : location?.name ?? "Unknown"}</option>;
+                    })}
+                  </select>
+                </label>
+                {contractShip && <span>{getDesign(contractShip.designId).capacityT} t cargo · {getDesign(contractShip.designId).passengerCapacity} berths · {contractShip.status.replace("_", " ")}</span>}
+              </div>
+              <div className="contract-card-list">
+                {game.contracts.length === 0 && <div className="empty-state"><ClipboardList size={25}/><strong>No freight offers are currently published</strong><span>Colonies will post work when they have a funded need and a viable receiving slot.</span></div>}
+                {[...game.contracts].sort((left, right) => {
+                  const order = { available: 0, accepted: 1, picked_up: 2, breached: 3, expired: 4, completed: 5 } as const;
+                  return order[left.status] - order[right.status] || left.createdAtHours - right.createdAtHours;
+                }).map((contract) => {
+                  const origin = game.locations.find((item) => item.id === contract.originId);
+                  const destination = game.locations.find((item) => item.id === contract.destinationId);
+                  const commodity = COMMODITIES.find((item) => item.id === contract.commodityId);
+                  const assignedShip = contract.assignedShipId ? game.ships.find((item) => item.id === contract.assignedShipId) : undefined;
+                  const assignedLocation = assignedShip ? game.locations.find((item) => item.id === assignedShip.locationId) : undefined;
+                  const assignedDesign = contractShip ? getDesign(contractShip.designId) : undefined;
+                  const isEmpty = contractShip ? Object.values(contractShip.cargo).every((value) => !value || value <= 0) : false;
+                  const canAccept = !!contractShip && contract.status === "available"
+                    && contractShip.status === "docked" && contractShip.locationId === contract.originId
+                    && !contractShip.activeContractId && !contractShip.routeOrder && isEmpty
+                    && !!assignedDesign?.compatible.includes(contract.commodityId)
+                    && contract.quantityT <= (assignedDesign?.capacityT ?? 0)
+                    && contract.quantityT <= getCargoLoadLimit(origin ?? game.locations[0], assignedDesign!);
+                  const canPickup = contract.status === "accepted" && !!assignedShip
+                    && assignedShip.status === "docked" && assignedShip.locationId === contract.originId;
+                  const canDispatch = contract.status === "picked_up" && !!assignedShip
+                    && assignedShip.status === "docked" && assignedShip.locationId !== contract.destinationId;
+                  const canSettle = contract.status === "picked_up" && !!assignedShip
+                    && assignedShip.status === "docked" && assignedShip.locationId === contract.destinationId;
+                  const statusLabel = contract.status.replace("_", " ").toUpperCase();
+                  const remainingHours = contract.status === "picked_up"
+                    ? contract.deliveryDeadlineHours - game.simHours
+                    : contract.pickupDeadlineHours - game.simHours;
+                  return (
+                    <article className={`contract-card ${contract.status}`} key={contract.id}>
+                      <div className="contract-card-head">
+                        <span className="contract-reference">{contract.id} · {contract.issuerName}</span>
+                        <span className={`contract-status ${contract.status}`}>{statusLabel}</span>
+                      </div>
+                      <div className="contract-card-main">
+                        <div>
+                          <h2>{contract.quantityT.toFixed(1)} t · {commodity?.name ?? contract.commodityId}</h2>
+                          <p>{origin?.name ?? contract.originId} <span>→</span> {destination?.name ?? contract.destinationId}</p>
+                          <small>{contract.status === "available" ? "Pickup" : "Assigned vessel"}: {contract.status === "available" ? origin?.name : assignedShip?.name ?? "Not assigned"} · {contract.status === "picked_up" ? "Delivery deadline" : "Pickup deadline"}: {formatDuration(Math.max(0, remainingHours))} remaining</small>
+                        </div>
+                        <div className="contract-reward"><span>ESCROWED REWARD</span><strong>{currency(contract.rewardCredits)}</strong></div>
+                      </div>
+                      {contract.status === "available" && <button className="action-button primary" disabled={!canAccept} onClick={() => acceptFreightContract(contract.id)}>Accept with {contractShip?.name ?? "selected vessel"}</button>}
+                      {contract.status === "available" && !canAccept && <p className="contract-hint">Choose a compatible, empty vessel docked at the origin. This offer expires in {formatDuration(Math.max(0, remainingHours))}.</p>}
+                      {contract.status === "accepted" && <div className="contract-action-row">
+                        <span>{canPickup ? "Reserved cargo is ready at the origin." : `Waiting for ${assignedShip?.name ?? "assigned vessel"} at ${origin?.name ?? "pickup"}.`}</span>
+                        <button className="action-button secondary" disabled={!canPickup} onClick={() => collectFreightContract(contract.id)}>Collect cargo</button>
+                      </div>}
+                      {contract.status === "picked_up" && <div className="contract-action-row">
+                        <span>{assignedShip?.status === "in_transit" ? `${assignedShip.name} is underway · ${formatDuration(assignedShip.journeyRemainingHours)} to arrival.` : canSettle ? "Vessel is docked at the destination. Settle the delivery." : `Cargo aboard ${assignedShip?.name ?? "assigned vessel"} · currently at ${assignedLocation?.name ?? "unknown location"}.`}</span>
+                        {canDispatch && <button className="action-button primary" onClick={() => dispatchFreightContract(contract.id)}>Dispatch to destination</button>}
+                        {canSettle && <button className="action-button primary" onClick={() => settleFreightContract(contract.id)}><PackageCheck size={14}/> Complete delivery</button>}
+                      </div>}
+                      {(contract.status === "completed" || contract.status === "expired" || contract.status === "breached") && <p className="contract-hint">{contract.status === "completed" ? `Delivered on ${formatGameDate(contract.completedAtHours ?? game.simHours)}. Payment released.` : contract.status === "expired" ? "Offer expired before cargo pickup. No delivery was made." : "Delivery deadline missed. The contract payment was returned to the issuer; cargo remains with the carrier."}</p>}
+                    </article>
+                  );
+                })}
+              </div>
+
+              <div className="section-line people-contract-heading"><span>PASSENGER & WORKFORCE TRANSPORT</span><strong>{game.peopleContracts.filter((item) => item.status === "available").length} OPEN OFFERS</strong></div>
+              <div className="contract-card-list people-contract-list">
+                {game.peopleContracts.length === 0 && <p className="empty-note">No funded passenger or workforce transport offers are currently published.</p>}
+                {[...game.peopleContracts].sort((left, right) => left.createdAtHours - right.createdAtHours).map((contract) => {
+                  const origin = game.locations.find((item) => item.id === contract.originId);
+                  const destination = game.locations.find((item) => item.id === contract.destinationId);
+                  const assignedShip = contract.assignedShipId ? game.ships.find((item) => item.id === contract.assignedShipId) : undefined;
+                  const design = contractShip ? getDesign(contractShip.designId) : undefined;
+                  const empty = !!contractShip && Object.values(contractShip.cargo).every((value) => !value || value <= 0)
+                    && (contractShip.passengersOnboard ?? 0) === 0;
+                  const canAcceptPeople = !!contractShip && !!design && contract.status === "available"
+                    && contractShip.status === "docked" && contractShip.locationId === contract.originId
+                    && !contractShip.activeContractId && !contractShip.activePeopleContractId && !contractShip.routeOrder
+                    && empty && design.passengerCapacity >= contract.passengerCount;
+                  const canBoardPeople = contract.status === "accepted" && !!assignedShip
+                    && assignedShip.status === "docked" && assignedShip.locationId === contract.originId;
+                  const canDispatchPeople = contract.status === "aboard" && !!assignedShip
+                    && assignedShip.status === "docked" && assignedShip.locationId === contract.originId;
+                  const live = ["available", "accepted", "aboard", "working", "return_due", "returning"].includes(contract.status);
+                  const label = contract.purpose === "workforce" ? "WORKFORCE TERM" : "PASSENGER TRANSFER";
+                  const status = contract.status.replaceAll("_", " ").toUpperCase();
+                  const remaining = contract.status === "working"
+                    ? (contract.workEndsAtHours ?? game.simHours) - game.simHours
+                    : contract.status === "return_due" ? 0 : contract.departureDeadlineHours - game.simHours;
+                  return <article className={`contract-card people-contract-card ${contract.status}`} key={contract.id}>
+                    <div className="contract-card-head"><span className="contract-reference">{contract.id} · {contract.issuerName} · {label}</span><span className={`contract-status ${contract.status}`}>{status}</span></div>
+                    <div className="contract-card-main">
+                      <div><h2>{contract.passengerCount} {contract.purpose === "workforce" ? "contract workers" : "passengers"}</h2>
+                        <p>{origin?.name ?? contract.originId} <span>→</span> {destination?.name ?? contract.destinationId}{contract.purpose === "workforce" ? " → return" : ""}</p>
+                        <small>{contract.status === "working" ? `Employment term: ${formatDuration(Math.max(0, remaining))} remaining` : contract.status === "return_due" ? "Employment term complete · awaiting funded return departure" : contract.status === "returning" ? `Returning aboard ${assignedShip?.name ?? "assigned vessel"}` : `Assigned vessel: ${assignedShip?.name ?? (contract.status === "available" ? "not assigned" : "pending")} · departure deadline: ${formatDuration(Math.max(0, remaining))}`}</small>
+                      </div>
+                      <div className="contract-reward"><span>ESCROWED PAYMENT</span><strong>{currency(contract.rewardCredits)}</strong></div>
+                    </div>
+                    {contract.status === "available" && <button className="action-button primary" disabled={!canAcceptPeople} onClick={() => acceptPeopleTransport(contract.id)}>Accept with {contractShip?.name ?? "selected vessel"}</button>}
+                    {contract.status === "available" && !canAcceptPeople && <p className="contract-hint">Choose an empty company vessel docked at origin with at least {contract.passengerCount} passenger berths.</p>}
+                    {contract.status === "accepted" && <div className="contract-action-row"><span>{canBoardPeople ? "Passengers are ready to embark." : `Waiting for ${assignedShip?.name ?? "assigned vessel"} at origin.`}</span><button className="action-button secondary" disabled={!canBoardPeople} onClick={() => boardPeopleTransport(contract.id)}>Board passengers</button></div>}
+                    {contract.status === "aboard" && <div className="contract-action-row"><span>{assignedShip?.status === "in_transit" ? `${assignedShip.name} is underway · ${formatDuration(assignedShip.journeyRemainingHours)} remaining.` : `${contract.passengerCount} people aboard ${assignedShip?.name ?? "assigned vessel"}.`}</span>{canDispatchPeople && <button className="action-button primary" onClick={() => dispatchPeopleTransport(contract.id)}>Dispatch passengers</button>}</div>}
+                    {contract.status === "working" && <p className="contract-hint">{contract.passengerCount} workers are physically employed at {destination?.name ?? contract.destinationId}. The assigned ship remains allocated until the term expires.</p>}
+                    {contract.status === "return_due" && <p className="contract-hint">The workers have completed their term. Return departure will occur when the assigned vessel and fuel are available.</p>}
+                    {contract.status === "returning" && <p className="contract-hint">The workers have been removed from the colony workforce and are physically aboard the return vessel.</p>}
+                    {(contract.status === "completed" || contract.status === "expired" || contract.status === "breached") && <p className="contract-hint">{contract.status === "completed" ? `Transport completed on ${formatGameDate(contract.completedAtHours ?? game.simHours)}. Escrow paid.` : contract.status === "expired" ? "Departure did not occur before the offer deadline; escrow returned." : "The transport arrived late or its obligations were breached; escrow was refunded."}</p>}
+                    {!live && null}
+                  </article>;
+                })}
+              </div>
+            </section>
+            <aside className="panel contract-side-panel">
+              <span className="eyebrow">CARRIER OPERATIONS</span><h2>How freight work settles</h2>
+              <div className="contract-summary-grid">
+                <div><strong>{game.contracts.filter((item) => item.status === "available").length + game.peopleContracts.filter((item) => item.status === "available").length}</strong><span>AVAILABLE</span></div>
+                <div><strong>{game.contracts.filter((item) => item.status === "accepted" || item.status === "picked_up").length + game.peopleContracts.filter((item) => !["available", "completed", "expired", "breached"].includes(item.status)).length}</strong><span>ACTIVE</span></div>
+                <div><strong>{game.contracts.filter((item) => item.status === "completed").length + game.peopleContracts.filter((item) => item.status === "completed").length}</strong><span>COMPLETED</span></div>
+              </div>
+              <div className="contract-instructions">
+                <div><b>01</b><p><strong>Accept</strong> the offer with a compatible ship docked at the origin. The goods move into company inventory and the destination capacity is reserved.</p></div>
+                <div><b>02</b><p><strong>Collect</strong> the reserved goods. They leave the warehouse and become the vessel's physical manifest.</p></div>
+                <div><b>03</b><p><strong>Dispatch</strong> the vessel to the named destination before the delivery deadline.</p></div>
+                <div><b>04</b><p><strong>Settle</strong> on arrival. Only accepted cargo is transferred and the colony's escrowed reward is paid.</p></div>
+              </div>
+              <div className="section-line"><span>REWARDS UNDER ESCROW</span><strong>{currency(game.contracts.filter((item) => item.status === "available" || item.status === "accepted" || item.status === "picked_up").reduce((sum, item) => sum + item.escrowedCredits, 0))}</strong></div>
+              <p className="empty-note">A market trade and a transport contract are different operations. A contract pays for meeting a delivery obligation; it does not grant cargo for free or bypass ship capacity and travel time.</p>
+            </aside>
+          </div>
+        )}
+
         {page === "fleet" && (
           <div className="fleet-layout">
             <section className="panel fleet-list-panel">
-              <div className="panel-top"><div><span className="eyebrow">COMPANY OPERATIONS</span><h1>Fleet register</h1><p>{game.ships.length} registered vessels · {fleetInTransit} currently in transit</p></div></div>
-              {game.ships.map((ship) => {
+              <div className="panel-top"><div><span className="eyebrow">COMPANY OPERATIONS</span><h1>Fleet register</h1><p>{playerShips.length} player vessels · {fleetInTransit} currently in transit</p></div></div>
+              {playerShips.map((ship) => {
                 const design = getDesign(ship.designId);
                 const cargo = Object.values(ship.cargo).reduce((sum, value) => sum + (value ?? 0), 0);
                 const location = game.locations.find((item) => item.id === ship.locationId);
@@ -271,28 +654,33 @@ function App() {
                   <span className="vessel-icon"><Rocket size={18}/></span><span className="vessel-copy"><strong>{ship.name}</strong><small>{design.name}</small><em>{ship.status === "in_transit" ? `${location?.name} → ${destination?.name} · ${formatDuration(ship.journeyRemainingHours)}` : location?.name ?? "Unknown location"}</em></span><span className="vessel-amount">{cargo.toFixed(1)}<small>/ {design.capacityT} t</small></span>
                 </button>;
               })}
-              {game.ships.length === 0 && <div className="empty-state"><ShipIcon size={24}/><strong>No ships in the company fleet</strong><span>Purchase a completed vessel or commission a new build at the shipyard.</span></div>}
+              {playerShips.length === 0 && <div className="empty-state"><ShipIcon size={24}/><strong>No ships in the company fleet</strong><span>Purchase a completed vessel or commission a new build at the shipyard.</span></div>}
             </section>
             <section className="panel ship-control-panel">
               {!selectedShip || !selectedDesign ? <div className="empty-state"><Rocket size={25}/><strong>Select a vessel to manage it</strong></div> : (
                 <>
                   <div className="panel-top"><div><span className="eyebrow">VESSEL DOSSIER · {selectedShip.id}</span><h1>{selectedShip.name}</h1><p>{selectedDesign.family} · {selectedDesign.propulsion} · {selectedDesign.crewed ? "Crewed" : "Autonomous"}</p></div><span className={`status-pill ${selectedShip.status}`}>{selectedShip.status.replace("_", " ").toUpperCase()}</span></div>
-                  <div className="ship-metrics"><div><span>HULL CAPACITY</span><strong>{selectedDesign.capacityT} t</strong></div><div><span>PORT LIMIT</span><strong>{routeOrigin ? getCargoLoadLimit(routeOrigin, selectedDesign) : selectedDesign.capacityT} t</strong></div><div><span>TRAVEL TIME</span><strong>{formatDuration(selectedDesign.travelHours)}</strong></div><div><span>DEPARTURE COST</span><strong>{currency(routeOrigin ? getDepartureFuelCost(routeOrigin, selectedDesign) : selectedDesign.fuelCostPerTrip)}</strong></div></div>
+                  <div className="ship-metrics"><div><span>HULL CAPACITY</span><strong>{selectedDesign.capacityT} t</strong></div><div><span>PORT LIMIT</span><strong>{routeOrigin ? getCargoLoadLimit(routeOrigin, selectedDesign) : selectedDesign.capacityT} t</strong></div><div><span>TRAVEL TIME</span><strong>{formatDuration(selectedDesign.travelHours)}</strong></div><div><span>FUEL / LEG</span><strong>{routeOrigin ? getDepartureFuelRequirement(routeOrigin, selectedDesign).toFixed(2) + " t" : "—"}</strong></div></div>
+                  <div className="ship-passenger-capacity"><span>PASSENGER BERTHS</span><strong>{selectedShip.passengersOnboard ?? 0} / {selectedDesign.passengerCapacity}</strong></div>
+                  <div className="ship-passenger-capacity"><span>PROPELLANT</span><strong>{(selectedShip.fuelT ?? 0).toFixed(2)} / {getShipFuelCapacity(selectedDesign).toFixed(2)} t</strong></div>
                   <CargoBay designId={selectedShip.designId} cargo={selectedShip.cargo}/>
-                  {selectedShip.routeOrder && <div className="route-status"><strong>AUTOMATED ROUTE · {selectedShip.routeOrder.repeat ? "REPEATING" : "FINAL CYCLE"}</strong><span>{game.locations.find((item) => item.id === selectedShip.routeOrder?.originId)?.name} ↔ {game.locations.find((item) => item.id === selectedShip.routeOrder?.destinationId)?.name}</span><button onClick={stopRoute}>Stop after current cycle</button></div>}
+                  {selectedShip.routeOrder && <div className="route-status"><strong>AUTOMATED ROUTE · {selectedShip.routeOrder.repeat ? "REPEATING" : "FINAL CYCLE"}</strong>{selectedShip.routeOrder.blockedReason && <small>BLOCKED: {selectedShip.routeOrder.blockedReason}</small>}<span>{game.locations.find((item) => item.id === selectedShip.routeOrder?.originId)?.name} → {(selectedShip.routeOrder.waypoints ?? [selectedShip.routeOrder.destinationId]).map((id) => game.locations.find((item) => item.id === id)?.name ?? id).join(" → ")}{(selectedShip.routeOrder.waypoints ?? [selectedShip.routeOrder.destinationId]).at(-1) === selectedShip.routeOrder.originId ? "" : " → base"}</span><small>Next leg: {game.locations.find((item) => item.id === selectedShip.routeOrder?.destinationId)?.name}</small><button onClick={stopRoute}>Stop after current cycle</button></div>}
                   {selectedShip.status === "in_transit" && <div className="journey-status"><strong>IN TRANSIT</strong><span>Arrival at {game.locations.find((item) => item.id === selectedShip.destinationId)?.name} in {formatDuration(selectedShip.journeyRemainingHours)}</span><div className="progress-track"><i style={{ width: `${100 - selectedShip.journeyRemainingHours / Math.max(1, selectedShip.journeyTotalHours) * 100}%` }}/></div></div>}
                   {selectedShip.status === "docked" && (
                     <div className="ship-orders">
                       <section><div className="section-line"><span>MANUAL CARGO HANDLING</span><strong>{routeOrigin?.name}</strong></div>
                         <div className="form-grid"><label>COMMODITY<select value={cargoId} onChange={(event) => setCargoId(event.target.value as CommodityId)}>{COMMODITIES.filter((item) => selectedDesign.compatible.includes(item.id)).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>QUANTITY (T)<input type="number" min="1" step={selectedDesign.slotSizeT} value={cargoQuantity} onChange={(event) => setCargoQuantity(Math.max(1, Number(event.target.value) || 1))}/></label></div>
                         <button className="action-button secondary" onClick={loadShip}><Package size={14}/> Load company-owned cargo</button>
-                        <div className="form-grid"><label>DESTINATION<select value={destinationId} onChange={(event) => setDestinationId(event.target.value)}>{game.locations.filter((item) => item.id !== selectedShip.locationId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><div className="form-summary"><span>DEPARTURE COST</span><strong>{currency(getDepartureFuelCost(routeOrigin!, selectedDesign))}</strong></div></div>
+                        <div className="form-grid"><label>DESTINATION<select value={destinationId} onChange={(event) => setDestinationId(event.target.value)}>{game.locations.filter((item) => item.id !== selectedShip.locationId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><div className="form-summary"><span>FUEL REQUIRED</span><strong>{getDepartureFuelRequirement(routeOrigin!, selectedDesign).toFixed(2)} t</strong></div></div>
+                        <button className="action-button secondary" disabled={(selectedShip.fuelT ?? 0) >= getShipFuelCapacity(selectedDesign) - 0.0001} onClick={refuelSelectedShip}><Package size={14}/> Refuel from local market</button>
                         <button className="action-button primary" disabled={Object.values(selectedShip.cargo).every((value) => !value || value <= 0)} onClick={launchSelectedShip}><Rocket size={14}/> Dispatch vessel</button>
                       </section>
                       <section><div className="section-line"><span>AUTOMATED ROUND TRIP</span><label className="checkbox-label"><input type="checkbox" checked={repeatRoute} onChange={(event) => setRepeatRoute(event.target.checked)}/> Repeat</label></div>
-                        <label className="wide-label">DESTINATION<select value={routeDestinationId} onChange={(event) => setRouteDestinationId(event.target.value)}>{game.locations.filter((item) => item.id !== selectedShip.locationId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                        <label className="wide-label">FIRST DESTINATION<select value={routeDestinationId} onChange={(event) => { setRouteDestinationId(event.target.value); setRouteWaypointIds((current) => current.filter((id) => id !== event.target.value)); }}>{game.locations.filter((item) => item.id !== selectedShip.locationId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                        <label className="wide-label">ADD ORDERED WAYPOINT<select value={routeWaypointChoice} onChange={(event) => { const value = event.target.value; setRouteWaypointChoice(""); if (value) setRouteWaypointIds((current) => [...current, value]); }}><option value="">Choose an additional stop…</option>{game.locations.filter((item) => item.id !== routeDestinationId && !routeWaypointIds.includes(item.id)).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                        {routeWaypointIds.length > 0 && <div className="route-waypoint-list"><span>ORDERED STOPS</span>{routeWaypointIds.map((id, index) => <button type="button" key={id} onClick={() => setRouteWaypointIds((current) => current.filter((item) => item !== id))}>{index + 2}. {game.locations.find((item) => item.id === id)?.name ?? id} <X size={12}/></button>)}</div>}
                         <div className="route-cargo-inputs">{COMMODITIES.filter((item) => selectedDesign.compatible.includes(item.id)).map((item) => <label key={item.id}><span>{item.shortName}</span><input type="number" min="0" step={selectedDesign.slotSizeT} value={routeManifest[item.id] ?? 0} onChange={(event) => setRouteManifest((current) => ({ ...current, [item.id]: Math.max(0, Number(event.target.value) || 0) }))}/></label>)}</div>
-                        <div className="route-estimate"><span>CARGO {routeCargoTotal} / {routeCapacity} t</span><span>BUY {currency(routePurchaseEstimate)}</span><span>ROUND TRIP FUEL {currency(routeFuelEstimate)}</span></div>
+                        <div className="route-estimate"><span>CARGO {routeCargoTotal} / {routeCapacity} t</span><span>FIRST LEG BUY {currency(routePurchaseEstimate)}</span><span>ROUND TRIP FUEL {currency(routeFuelEstimate)}</span></div>
                         <button className="action-button primary" disabled={routeCargoTotal <= 0 || routeCargoTotal > routeCapacity || !routeDestinationId || routeDestinationId === selectedShip.locationId} onClick={programRoute}><ArrowLeftRight size={14}/> Purchase, load & start route</button>
                       </section>
                     </div>
@@ -319,7 +707,8 @@ function App() {
                       <span className="eyebrow">{design.family.toUpperCase()} · {design.propulsion.toUpperCase()}</span>
                       <h2>{design.name}</h2><p>{design.description}</p>
                       <div className="shipyard-specs">
-                        <div><span>CAPACITY</span><strong>{design.capacityT} t</strong></div>
+                        <div><span>CARGO</span><strong>{design.capacityT} t</strong></div>
+                        <div><span>PASSENGERS</span><strong>{design.passengerCapacity}</strong></div>
                         <div><span>TRAVEL</span><strong>{formatDuration(design.travelHours)}</strong></div>
                         <div><span>BUILD TIME</span><strong>{formatDuration(design.productionHours)}</strong></div>
                       </div>
@@ -348,6 +737,121 @@ function App() {
           </div>
         )}
 
+        {page === "worlds" && (
+          <div className="worlds-layout">
+            <section className="panel">
+              <div className="panel-top"><div><span className="eyebrow">SOL SYSTEM · PHYSICAL ENVIRONMENT</span><h1>World register</h1><p>Intrinsic environmental potential is independent of settlement maturity and terraforming progress.</p></div></div>
+              <div className="world-register">
+                <div className="world-list">
+                  {game.worlds.map((world) => <button key={world.id} className={selectedWorld.id === world.id ? "selected" : ""} onClick={() => setSelectedWorldId(world.id)}>
+                    <span><strong>{world.name}</strong><small>{world.bodyType.replaceAll("-", " ")}</small></span>
+                    <b>CLASS {world.intrinsicEnvironmentalClass}</b>
+                  </button>)}
+                </div>
+                <div className="world-dossier">
+                  <div className="panel-top compact"><div><span className="eyebrow">WORLD DOSSIER · {selectedWorld.bodyType.toUpperCase()}</span><h2>{selectedWorld.name}</h2><p>Intrinsic Class {selectedWorld.intrinsicEnvironmentalClass} · {getEnvironmentalClassName(selectedWorld.intrinsicEnvironmentalClass)}</p></div><span className="cdl-pill">{selectedWorld.terraformingPotential === "none" ? "NO TERRAFORMING" : selectedWorld.terraformingPotential.toUpperCase().replaceAll("-", " ")}</span></div>
+                  <div className="world-metrics">
+                    <div><span>RADIUS</span><strong>{selectedWorld.radiusKm.toLocaleString("en-GB")} km</strong></div>
+                    <div><span>SURFACE GRAVITY</span><strong>{selectedWorld.gravityG.toFixed(3)} g</strong></div>
+                    <div><span>PRESSURE</span><strong>{selectedWorld.surfacePressureKPa.toLocaleString("en-GB")} kPa</strong></div>
+                    <div><span>MEAN TEMPERATURE</span><strong>{selectedWorld.meanSurfaceTemperatureK} K</strong></div>
+                    <div><span>RADIATION</span><strong>{selectedWorld.radiationBand.toUpperCase()}</strong></div>
+                    <div><span>SOLAR FLUX</span><strong>{selectedWorld.solarFluxRelativeEarth.toFixed(2)}× Earth</strong></div>
+                  </div>
+                  <div className="world-profile-columns">
+                    <section><div className="section-line"><span>ATMOSPHERE</span><strong>MOLE FRACTION</strong></div>
+                      {selectedWorld.atmosphere.length ? selectedWorld.atmosphere.map((gas) => <div className="world-detail-row" key={gas.species}><span>{gas.species}</span><strong>{(gas.fraction * 100).toFixed(2)}%</strong></div>) : <p className="empty-note">No meaningful atmosphere.</p>}
+                    </section>
+                    <section><div className="section-line"><span>ENVIRONMENT & RESOURCES</span><strong>PROFILE</strong></div>
+                      <div className="world-detail-row"><span>Accessible liquid water</span><strong>{selectedWorld.accessibleLiquidWater.toUpperCase()}</strong></div>
+                      <div className="world-detail-row"><span>Subsurface water</span><strong>{selectedWorld.subsurfaceWater.toUpperCase()}</strong></div>
+                      <div className="world-detail-row"><span>Volatiles</span><strong>{selectedWorld.volatileAvailability.toUpperCase()}</strong></div>
+                      <div className="world-detail-row"><span>Geological activity</span><strong>{selectedWorld.geologicalActivity.toUpperCase()}</strong></div>
+                    </section>
+                  </div>
+                  <div className="section-line"><span>ENVIRONMENTAL CONSTRAINTS</span><strong>{selectedWorld.environmentalConstraints.length} IDENTIFIED</strong></div>
+                  <ul className="world-constraint-list">{selectedWorld.environmentalConstraints.length ? selectedWorld.environmentalConstraints.map((item) => <li key={item}>{item}</li>) : <li>No major environmental constraints in the current model.</li>}</ul>
+                  <div className="section-line"><span>TERRAFORMING PROGRAMME</span><strong>STAGE PROGRESS</strong></div>
+                  {(["stageI", "stageII", "stageIII"] as const).map((stage, index) => <div className="terraform-row" key={stage}><div><strong>STAGE {index + 1}</strong><span>{selectedWorld.terraformingProgress[stage].toFixed(1)}%</span></div><div className="progress-track"><i style={{ width: `${selectedWorld.terraformingProgress[stage]}%` }}/></div></div>)}
+                  <div className="section-line"><span>INDUSTRIAL & SETTLEMENT SITES</span><strong>{selectedWorld.terrainAndSites.length}</strong></div>
+                  <ul className="world-constraint-list">{selectedWorld.terrainAndSites.map((item) => <li key={item}>{item}</li>)}</ul>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {page === "colonies" && (
+          <div className="colonies-layout">
+            <section className="panel">
+              <div className="panel-top"><div><span className="eyebrow">CIVILISATION DEVELOPMENT</span><h1>Colony administration</h1><p>Colony maturity is assessed across six minimum capability indicators; no single strong score can hide a critical weakness.</p></div></div>
+              {colonyLocations.map((location) => {
+                const colony = location.colony!;
+                const indicators = colony.indicators ?? calculateColonyIndicators(location, game.simHours);
+                const cdlReport = evaluateColonyCdl(location, indicators);
+                const groups = colony.populationGroups ?? { residents: Math.max(0, location.population - colony.contractWorkers), contractWorkers: colony.contractWorkers, rotationalWorkers: 0, dependants: 0, visitors: 0 };
+                const indicatorsList = [
+                  ["Population & civic capability", indicators.populationAndCivic],
+                  ["Production & infrastructure", indicators.productionReliability],
+                  ["Economic surplus", indicators.economicSurplus],
+                  ["Financial health", indicators.financialHealth],
+                  ["Resilience & logistics", indicators.resilienceAndLogistics],
+                  ["Administration & research", indicators.administrationAndResearch]
+                ] as const;
+                const capacity = colony.capacities;
+                return <div className="colony-dossier" key={location.id}>
+                  <div className="panel-top compact"><div><span className="eyebrow">{location.kind.toUpperCase()} · ENVIRONMENTAL CLASS {colony.environmentalClass}</span><h2>{location.name}</h2><p>{location.population.toLocaleString("en-GB")} total population · {location.deposits.length} known deposits</p></div><span className="cdl-pill">CDL {colony.cdl}</span></div>
+                  <div className="population-groups">
+                    <div><strong>{groups.residents.toLocaleString("en-GB")}</strong><span>RESIDENTS</span></div>
+                    <div><strong>{groups.contractWorkers.toLocaleString("en-GB")}</strong><span>CONTRACT WORKERS</span></div>
+                    <div><strong>{groups.rotationalWorkers.toLocaleString("en-GB")}</strong><span>ROTATIONAL</span></div>
+                    <div><strong>{groups.dependants.toLocaleString("en-GB")}</strong><span>DEPENDANTS</span></div>
+                    <div><strong>{groups.visitors.toLocaleString("en-GB")}</strong><span>VISITORS</span></div>
+                  </div>
+                  {capacity && <div className="capacity-lines">
+                    <div><span>HOUSING</span><strong>{location.population} / {capacity.housingPersons}</strong></div>
+                    <div><span>LIFE SUPPORT</span><strong>{location.population} / {capacity.lifeSupportPersons}</strong></div>
+                    <div><span>SERVICES</span><strong>{location.population} / {capacity.servicesPersons}</strong></div>
+                  </div>}
+                  <div className="section-line"><span>CDL INDICATORS</span><strong>MINIMUM-THRESHOLD MODEL</strong></div>
+                  <div className="indicator-grid">{indicatorsList.map(([label, value]) => <div className="indicator-row" key={label}><div><span>{label}</span><strong>{value.toFixed(1)} / 100</strong></div><div className="progress-track"><i style={{ width: `${value}%` }}/></div></div>)}</div>
+                  <div className="cdl-readiness"><div><span>NEXT LEVEL · CDL {Math.min(5, colony.cdl + 1)}</span><strong>{cdlReport.nextCdlReadiness.toFixed(1)}% readiness</strong></div><p>{cdlReport.nextCdlEligible ? "Capability thresholds met. Administrative approval and a funded development decision are still required." : cdlReport.unmetRequirements.join(" ")}</p></div>
+                  <div className="finance-grid">
+                    <div><span>OPERATING FUNDS</span><strong>{currency(colony.finances.operatingFunds)}</strong></div>
+                    <div><span>COMMITTED FUNDS</span><strong>{currency(colony.finances.committedFunds)}</strong></div>
+                    <div><span>AVAILABLE CAPITAL</span><strong>{currency(colony.finances.availableCapital)}</strong></div>
+                  </div>
+                </div>;
+              })}
+              {colonyLocations.length === 0 && <p className="empty-note">No active colony administrations are recorded in the current system.</p>}
+            </section>
+          </div>
+        )}
+
+        {page === "economy" && (
+          <div className="economy-layout">
+            <section className="panel">
+              <div className="panel-top"><div><span className="eyebrow">SYSTEM-WIDE COMMODITY FLOWS</span><h1>Economy overview</h1><p>Every location maintains its own stock and production. This is a comparative view, not a unified pool of goods.</p></div></div>
+              {game.locations.map((location) => <section className="economy-location" key={location.id}>
+                <div className="section-line"><span>{location.name.toUpperCase()}</span><strong>{location.population.toLocaleString("en-GB")} POPULATION</strong></div>
+                <div className="economy-table-head"><span>COMMODITY</span><span>LOCAL STOCK</span><span>PRODUCTION / DAY</span><span>USE / DAY</span><span>NET FLOW / DAY</span></div>
+                {COMMODITIES.filter((item) => (location.inventory[item.id] ?? 0) > 0 || (location.targetStock[item.id] ?? 0) > 0 || (location.productionPerDay[item.id] ?? 0) > 0 || (location.consumptionPerDay[item.id] ?? 0) > 0).map((commodity) => {
+                  const production = location.productionPerDay[commodity.id] ?? 0;
+                  const consumption = location.consumptionPerDay[commodity.id] ?? 0;
+                  const net = production - consumption;
+                  return <div className="economy-table-row" key={commodity.id}>
+                    <span>{commodity.shortName}</span>
+                    <strong>{tonnes(location.inventory[commodity.id] ?? 0)}</strong>
+                    <span>{production.toFixed(3)} t</span>
+                    <span>{consumption.toFixed(3)} t</span>
+                    <strong className={net >= 0 ? "positive" : "negative"}>{net >= 0 ? "+" : ""}{net.toFixed(3)} t</strong>
+                  </div>;
+                })}
+              </section>)}
+            </section>
+          </div>
+        )}
+
         {page === "industry" && (
           <div className="industry-layout">
             <section className="panel">
@@ -360,14 +864,21 @@ function App() {
                   <div><span>OPERATING FUNDS</span><strong>{currency(selectedLocation.colony.finances.operatingFunds)}</strong></div><div><span>COMMITTED FUNDS</span><strong>{currency(selectedLocation.colony.finances.committedFunds)}</strong></div><div><span>AVAILABLE CAPITAL</span><strong>{currency(selectedLocation.colony.finances.availableCapital)}</strong></div>
                 </div>}
                 <div className="section-line"><span>KNOWN RESOURCE DEPOSITS</span><strong>REMAINING RESERVE</strong></div>
-                {selectedLocation.deposits.map((deposit) => <div className="deposit-row" key={deposit.id}>
+                {knownDeposits.map((deposit) => <div className="deposit-row" key={deposit.id}>
                   <div><strong>{deposit.name}</strong><small>{COMMODITIES.find((item) => item.id === deposit.commodityId)?.shortName} · {deposit.extractionDifficulty} extraction</small></div>
                   <div><strong>{tonnes(deposit.remainingReserveT)}</strong><small>{Number.isFinite(getDepositLifeYears(deposit)) ? `${getDepositLifeYears(deposit).toFixed(1)} years at basic rate` : "No current extraction"}</small></div>
                   <div className="deposit-lifespan"><i style={{ width: `${Math.min(100, getDepositLifeYears(deposit) / 100 * 100)}%` }}/></div>
                 </div>)}
-                {selectedLocation.deposits.length === 0 && <p className="empty-note">No mapped deposits. Survey operations have not established a commercial reserve.</p>}
-                <div className="section-line"><span>LOCAL FACILITIES</span><strong>{selectedLocation.facilities.length} INSTALLED</strong></div>
-                {selectedLocation.facilities.map((facility) => <div className="facility-row" key={facility.id}><div className="facility-icon"><Factory size={16}/></div><div><strong>{facility.name}</strong><small>{FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId)?.name ?? facility.definitionId}</small></div><span>{facility.operatingMode.toUpperCase()}</span><b>{Math.round(facility.condition * 100)}%</b></div>)}
+                {knownDeposits.length === 0 && <p className="empty-note">No confirmed deposits are recorded. Unclassified geological targets remain hidden until a survey resolves them.</p>}
+                {selectedLocation.id !== "earth-surface" && <div className="survey-control">
+                  <div className="section-line"><span>RESOURCE SURVEY</span><strong>{undiscoveredDeposits.length} UNCLASSIFIED TARGETS</strong></div>
+                  {activeSurvey && <p>Survey {activeSurvey.id} in progress · {formatDuration(Math.max(0, activeSurvey.completesAtHours - game.simHours))} remaining · cost {currency(activeSurvey.costCredits)}.</p>}
+                  {!activeSurvey && undiscoveredDeposits.length > 0 && <><p>A survey examines one pre-existing local geological target. It takes time and company funds; results may be inconclusive.</p><button disabled={!localSurveyVessel} onClick={() => localSurveyVessel && perform(() => startResourceSurvey(game, selectedLocation.id, localSurveyVessel.id))}>Begin {selectedLocation.kind === "asteroid" ? "7-day · ₡ 2,500" : selectedLocation.kind === "moon" ? "14-day · ₡ 5,000" : "21-day · ₡ 15,000"} survey</button>{!localSurveyVessel && <small>Bring a player vessel to this location before starting the survey.</small>}</>}
+                  {!activeSurvey && undiscoveredDeposits.length === 0 && <p>No unclassified local targets remain. A survey cannot create additional deposits.</p>}
+                  {localSurveyHistory.filter((mission) => mission.status !== "active").slice(-3).map((mission) => <small key={mission.id}>{mission.id}: {mission.status === "revealed" ? "resource target confirmed" : "no commercial reserve confirmed"}</small>)}
+                </div>}
+                <div className="section-line"><span>LOCAL FACILITIES</span><strong>{selectedLocation.facilities.length} INSTALLED · {tonnes(selectedLocation.inventory.machinery ?? 0)} MACHINE PARTS LOCAL</strong></div>
+                {selectedLocation.facilities.map((facility) => <div className="facility-row" key={facility.id}><div className="facility-icon"><Factory size={16}/></div><div><strong>{facility.name}</strong><small>{FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId)?.name ?? facility.definitionId}</small>{facility.activeBatch && <small>Batch: {facility.activeBatch.remainingHours <= 0 ? "complete · awaiting storage" : `${formatDuration(facility.activeBatch.remainingHours)} remaining`}</small>}{facility.repairCompletesAtHours !== undefined && <small>Repair underway · {formatDuration(Math.max(0, facility.repairCompletesAtHours - game.simHours))} remaining</small>}{facility.failureStartedAtHours !== undefined && facility.repairCompletesAtHours === undefined && <small className="facility-state">Failed · requires {(facility.replacementPartsRequiredT ?? 1).toFixed(2)} t Machine Parts</small>}{facility.lastBlockedReason && facility.lastBlockedReason !== "repairing" && <small className="facility-state">Paused: {facility.lastBlockedReason.replaceAll("-", " ")}</small>}</div><span>{facility.operatingMode.toUpperCase()}</span><b>{Math.round(facility.condition * 100)}%</b>{facility.failureStartedAtHours !== undefined && facility.repairCompletesAtHours === undefined && <button className="text-action" disabled={(selectedLocation.inventory.machinery ?? 0) + 0.0001 < (facility.replacementPartsRequiredT ?? 1)} onClick={() => perform(() => startFacilityRepair(game, selectedLocation.id, facility.id))}>Repair · { (facility.replacementPartsRequiredT ?? 1).toFixed(1)} t</button>}</div>)}
                 {selectedLocation.facilities.length === 0 && <p className="empty-note">No industrial facilities currently installed.</p>}
                 {selectedLocation.energy && <div className="energy-line"><Gauge size={15}/><span>POWER BALANCE</span><strong>{selectedLocation.energy.generationMwhPerWeek - selectedLocation.energy.consumptionMwhPerWeek >= 0 ? "+" : ""}{(selectedLocation.energy.generationMwhPerWeek - selectedLocation.energy.consumptionMwhPerWeek).toFixed(1)} MWh / week</strong><small>{selectedLocation.energy.storageMwh.toFixed(0)} / {selectedLocation.energy.storageCapacityMwh} MWh stored</small></div>}
               </div>
@@ -380,7 +891,7 @@ function App() {
         )}
       </main>
 
-      <footer className="status-footer"><span><i/> STARWAYS SIMULATION ENVIRONMENT</span><span>PHYSICAL INVENTORY · LOCAL MARKETS · CONTINUOUS CLOCK</span><span>PROTOTYPE 0.5</span></footer>
+      <footer className="status-footer"><span><i/> STARWAYS SIMULATION ENVIRONMENT</span><span>PHYSICAL INVENTORY · LOCAL MARKETS · CONTINUOUS CLOCK</span><span>PRE-ALPHA 0.5.3 PACKAGE · 0.5.5 BUILD TRACK</span></footer>
     </div>
   );
 }

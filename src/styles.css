@@ -34,8 +34,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .brand-symbol i:nth-child(3) { height: 12px; }
 .brand strong { display: block; font-size: 15px; letter-spacing: .2em; font-weight: 700; }
 .brand span { display: block; margin-top: 3px; color: var(--muted); font-size: 9px; letter-spacing: .12em; }
-.primary-nav { display: flex; align-items: stretch; gap: 6px; flex: 1; }
-.primary-nav button { position: relative; padding: 0 17px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
+.primary-nav { display: flex; align-items: stretch; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.primary-nav button { position: relative; flex: 0 0 auto; white-space: nowrap; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
 .primary-nav button:hover { color: var(--text); background: #18232b; }
 .primary-nav button.active { color: var(--accent); border-bottom-color: var(--accent); }
 .capital-chip { align-self: center; min-width: 160px; padding-left: 19px; border-left: 1px solid var(--line); }
@@ -285,8 +285,8 @@ select, input { min-height: 31px; padding: 5px 8px; border: 1px solid var(--line
   .command-header { min-height: auto; flex-wrap: wrap; gap: 0; padding: 9px 12px 0; }
   .brand { min-height: 44px; flex: 1; }
   .capital-chip { min-width: auto; padding-left: 10px; }
-  .primary-nav { order: 3; width: 100%; height: 40px; flex-basis: 100%; }
-  .primary-nav button { flex: 1; padding: 0 5px; }
+  .primary-nav { order: 3; width: 100%; height: 40px; flex-basis: 100%; overflow-x: auto; }
+  .primary-nav button { flex: 0 0 auto; padding: 0 12px; }
   .timebar { align-items: flex-start; }
   .time-actions { order: 3; width: 100%; }
   .time-status { margin-left: auto; }
@@ -359,4 +359,358 @@ select, input { min-height: 31px; padding: 5px 8px; border: 1px solid var(--line
 }
 @media (max-width: 520px) {
   .shipyard-cards { grid-template-columns: 1fr; padding: 9px; }
+}
+
+/* 0.5.5 world, colony and system-economy dossiers */
+.worlds-layout, .colonies-layout, .economy-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.world-register { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 620px; border-top: 1px solid var(--line-soft); }
+.world-list { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-right: 1px solid var(--line); background: #10181d; }
+.world-list button { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px; border: 1px solid transparent; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.world-list button.selected { border-color: var(--line); background: #1a282e; }
+.world-list button span, .world-list button strong, .world-list button small { display: block; }
+.world-list button span { min-width: 0; }
+.world-list button strong { font-size: 11px; }
+.world-list button small { margin-top: 4px; color: var(--muted); font-size: 9px; text-transform: capitalize; }
+.world-list button>b { flex: 0 0 auto; color: var(--accent); font-size: 9px; }
+.world-dossier { min-width: 0; padding: 15px; }
+.world-metrics { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); border: 1px solid var(--line); margin-bottom: 16px; }
+.world-metrics>div { min-width: 0; display: grid; gap: 5px; padding: 10px; border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }
+.world-metrics span, .world-metrics strong { display: block; }
+.world-metrics span { color: var(--dim); font-size: 8px; letter-spacing: .08em; }
+.world-metrics strong { font-size: 12px; }
+.world-profile-columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; margin: 8px 0 16px; }
+.world-detail-row { display: flex; justify-content: space-between; gap: 10px; padding: 7px 2px; border-bottom: 1px solid var(--line-soft); font-size: 10px; }
+.world-detail-row span { color: var(--muted); }
+.world-detail-row strong { text-align: right; font-size: 9px; }
+.world-constraint-list { display: grid; gap: 6px; margin: 8px 0 18px; padding-left: 18px; color: var(--muted); font-size: 10px; }
+.terraform-row { display: grid; grid-template-columns: 115px minmax(0,1fr); gap: 10px; align-items: center; margin: 9px 0 14px; }
+.terraform-row>div:first-child { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 9px; }
+.terraform-row strong { color: var(--text); }
+.market-select-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 9px; }
+.market-select-controls .select-wrap { min-width: 145px; }
+.market-select-controls input { width: 95px; }
+.trade-buttons { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 110px; }
+.trade-buttons>strong { font-size: 10px; }
+.trade-buttons>small { color: var(--muted); font-size: 8px; }
+.colony-dossier { margin: 0 14px 18px; padding: 14px; border: 1px solid var(--line); background: #111a1f; }
+.population-groups { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); margin: 12px 0; border: 1px solid var(--line); }
+.population-groups>div { display: grid; gap: 5px; padding: 9px; border-right: 1px solid var(--line-soft); }
+.population-groups>div:last-child { border-right: 0; }
+.population-groups strong { font-size: 14px; }
+.population-groups span { color: var(--dim); font-size: 7px; letter-spacing: .06em; }
+.capacity-lines { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-bottom: 15px; }
+.capacity-lines>div { display: flex; justify-content: space-between; gap: 8px; padding: 8px; background: #182328; font-size: 9px; }
+.capacity-lines span { color: var(--muted); }
+.indicator-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 16px; margin: 10px 0 14px; }
+.indicator-row { display: grid; gap: 6px; }
+.indicator-row>div:first-child { display: flex; justify-content: space-between; gap: 8px; font-size: 9px; }
+.indicator-row span { color: var(--muted); }
+.indicator-row strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.cdl-readiness { margin: 14px 0; padding: 10px; border: 1px solid var(--line); background: #182328; }
+.cdl-readiness>div { display: flex; justify-content: space-between; gap: 10px; font-size: 10px; }
+.cdl-readiness span { color: var(--muted); font-size: 8px; letter-spacing: .06em; }
+.cdl-readiness p { margin: 7px 0 0; color: var(--muted); font-size: 9px; line-height: 1.5; }
+.economy-location { padding: 12px 14px 16px; border-top: 1px solid var(--line); }
+.economy-table-head, .economy-table-row { display: grid; grid-template-columns: minmax(130px,1.4fr) repeat(4,minmax(100px,1fr)); gap: 8px; align-items: center; }
+.economy-table-head { padding: 8px 6px; color: var(--dim); font-size: 8px; letter-spacing: .07em; }
+.economy-table-row { padding: 7px 6px; border-top: 1px solid var(--line-soft); font-size: 9px; }
+.economy-table-row strong { font-variant-numeric: tabular-nums; }
+@media (max-width: 850px) {
+  .world-register { grid-template-columns: 1fr; }
+  .world-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); border-right: 0; border-bottom: 1px solid var(--line); }
+  .world-profile-columns { grid-template-columns: 1fr; }
+  .economy-location { overflow-x: auto; }
+  .economy-table-head, .economy-table-row { min-width: 620px; }
+}
+@media (max-width: 600px) {
+  .world-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .population-groups { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .population-groups>div { border-bottom: 1px solid var(--line-soft); }
+  .capacity-lines, .indicator-grid { grid-template-columns: 1fr; }
+  .market-select-controls { width: 100%; }
+}
+
+.company-register { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; padding: 14px; }
+.company-card { min-width: 0; padding: 13px; border: 1px solid var(--line); background: #111a1f; }
+.company-card-head, .company-fleet-line { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.company-card-head h2 { margin: 4px 0 0; font-size: 15px; }
+.company-status { flex: 0 0 auto; padding: 4px 6px; border: 1px solid var(--line); color: var(--muted); font-size: 8px; letter-spacing: .06em; }
+.company-status.active { color: #89c99a; border-color: #426b4c; }
+.company-finance-line { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin: 13px 0 9px; }
+.company-finance-line>div { display: grid; gap: 5px; min-width: 0; padding: 8px; background: #182328; }
+.company-finance-line span { color: var(--dim); font-size: 7px; letter-spacing: .07em; }
+.company-finance-line strong { font-size: 11px; overflow-wrap: anywhere; }
+.company-reserve-track { height: 4px; margin: 8px 0 12px; background: #253238; }
+.company-reserve-track i { display: block; height: 100%; background: var(--accent); }
+.company-fleet-line { padding: 7px 0; border-bottom: 1px solid var(--line-soft); color: var(--muted); font-size: 8px; }
+.company-ship-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 8px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+.company-ship-row strong { font-size: 10px; }
+.company-ship-row>span { color: var(--accent); font-size: 8px; }
+.company-ship-row small { grid-column: 1/-1; color: var(--muted); font-size: 8px; }
+.company-specialisms { display: flex; flex-wrap: wrap; gap: 5px; }
+.company-specialisms span { padding: 4px 6px; border: 1px solid var(--line); color: var(--muted); font-size: 8px; }
+.company-footnote { margin: 10px 0 0; color: var(--dim); font-size: 8px; }
+@media (max-width: 850px) { .company-register { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .company-finance-line { grid-template-columns: 1fr; } }
+
+
+/* 0.5.5 physical freight-contract board */
+.contracts-layout { display: grid; grid-template-columns: minmax(0,1.55fr) minmax(260px,.72fr); gap: 14px; align-items: start; }
+.contracts-board { min-width: 0; padding-bottom: 14px; }
+.contract-board-count { display: grid; min-width: 78px; align-content: center; justify-items: center; padding: 9px; border: 1px solid var(--line); background: #131d23; }
+.contract-board-count strong { color: var(--accent); font-size: 22px; font-variant-numeric: tabular-nums; }
+.contract-board-count span { margin-top: 3px; color: var(--dim); font-size: 7px; letter-spacing: .1em; }
+.contract-assignment { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 11px 14px; border-bottom: 1px solid var(--line); background: #121b20; }
+.contract-assignment label { display: grid; gap: 5px; min-width: 210px; color: var(--muted); font-size: 8px; letter-spacing: .08em; }
+.contract-assignment select { min-width: 230px; }
+.contract-assignment>span { padding-bottom: 7px; color: var(--dim); font-size: 9px; text-transform: capitalize; }
+.contract-card-list { display: grid; gap: 8px; padding: 12px; }
+.contract-card { min-width: 0; display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); background: #131d23; }
+.contract-card.completed { border-color: #465c46; }
+.contract-card.expired, .contract-card.breached { opacity: .75; }
+.contract-card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.contract-reference { color: var(--dim); font-size: 8px; letter-spacing: .07em; }
+.contract-status { padding: 4px 6px; border: 1px solid var(--line); color: var(--muted); font-size: 8px; letter-spacing: .07em; }
+.contract-status.available { color: var(--accent); border-color: #586949; }
+.contract-status.accepted, .contract-status.picked_up { color: var(--amber); border-color: #766447; }
+.contract-status.completed { color: var(--green); border-color: #4b6849; }
+.contract-status.expired, .contract-status.breached { color: #ba8980; border-color: #624843; }
+.contract-card-main { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+.contract-card-main h2 { margin: 0; font-size: 13px; font-weight: 600; }
+.contract-card-main p { margin: 5px 0; color: var(--text); font-size: 10px; }
+.contract-card-main p span { padding: 0 5px; color: var(--accent); }
+.contract-card-main small { color: var(--muted); font-size: 8px; }
+.contract-reward { flex: 0 0 auto; min-width: 105px; padding-left: 12px; border-left: 1px solid var(--line); text-align: right; }
+.contract-reward span, .contract-reward strong { display: block; }
+.contract-reward span { color: var(--dim); font-size: 7px; letter-spacing: .08em; }
+.contract-reward strong { margin-top: 5px; color: var(--accent); font-size: 14px; }
+.contract-hint { margin: 0; color: var(--muted); font-size: 9px; line-height: 1.45; }
+.contract-action-row { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.contract-action-row>span { flex: 1; min-width: 150px; color: var(--muted); font-size: 9px; line-height: 1.45; }
+.contract-action-row .action-button { width: auto; min-width: 125px; padding: 0 11px; }
+.contract-side-panel { padding: 15px; }
+.contract-side-panel h2 { margin: 5px 0 13px; font-size: 15px; }
+.contract-summary-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin-bottom: 13px; border: 1px solid var(--line); }
+.contract-summary-grid>div { display: grid; gap: 4px; padding: 9px 6px; border-right: 1px solid var(--line-soft); }
+.contract-summary-grid>div:last-child { border-right: 0; }
+.contract-summary-grid strong { font-size: 17px; font-variant-numeric: tabular-nums; }
+.contract-summary-grid span { color: var(--dim); font-size: 7px; letter-spacing: .06em; }
+.contract-instructions { display: grid; gap: 10px; margin: 10px 0 16px; }
+.contract-instructions>div { display: grid; grid-template-columns: 24px 1fr; gap: 8px; align-items: start; }
+.contract-instructions>div>b { color: var(--accent); font-size: 10px; }
+.contract-instructions p { margin: 0; color: var(--muted); font-size: 9px; line-height: 1.5; }
+.contract-instructions p strong { color: var(--text); }
+@media (max-width: 900px) {
+  .contracts-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .contract-card-main { align-items: flex-start; flex-direction: column; }
+  .contract-reward { width: 100%; padding: 8px 0 0; border-left: 0; border-top: 1px solid var(--line-soft); text-align: left; }
+  .contract-assignment { align-items: stretch; flex-direction: column; }
+  .contract-assignment select { width: 100%; min-width: 0; }
+}
+
+.route-waypoint-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.route-waypoint-list button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 8px;
+  background: var(--panel-raised);
+  color: var(--text);
+}
+
+.market-order-panel {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.market-order-panel > .panel-top { margin-bottom: 14px; }
+.market-order-form {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(120px, 1fr)) auto;
+  gap: 10px;
+  align-items: end;
+}
+.market-order-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+}
+.market-order-form input,
+.market-order-form select {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 9px 10px;
+  background: var(--panel-2);
+  color: var(--text);
+}
+.market-order-form .action-button { white-space: nowrap; }
+.market-order-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 18px;
+}
+.market-order-note > span {
+  color: var(--accent);
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.market-order-note small { color: var(--muted); }
+.market-order-row,
+.market-order-history {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line-soft);
+}
+.market-order-row > div { display: grid; gap: 4px; }
+.market-order-row strong { color: var(--text); }
+.market-order-row small,
+.market-order-history small { color: var(--muted); font-size: 0.75rem; }
+.market-order-history { justify-content: flex-start; flex-wrap: wrap; }
+.market-order-history strong {
+  color: var(--muted);
+  font-size: 0.68rem;
+  letter-spacing: 0.05em;
+}
+@media (max-width: 980px) {
+  .market-order-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .market-order-form { grid-template-columns: minmax(0, 1fr); }
+  .market-order-row { align-items: flex-start; }
+}
+
+
+.people-contract-heading { margin-top: 22px; }
+.people-contract-list { margin-top: 10px; }
+.people-contract-card { border-left: 2px solid var(--accent); }
+.ship-passenger-capacity {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.ship-passenger-capacity strong { color: var(--text); }
+
+
+.colony-procurement-panel {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.colony-procurement-panel > .empty-note { margin: 8px 0 12px; }
+.colony-procurement-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 20px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.colony-procurement-row > div { display: grid; gap: 3px; }
+.colony-procurement-row strong { font-size: 0.82rem; }
+.colony-procurement-row small { color: var(--muted); font-size: 0.72rem; }
+
+
+.player-company-panel { display: grid; gap: 16px; }
+.player-account-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid var(--line);
+  background: var(--line);
+}
+.player-account-grid > div {
+  display: grid;
+  gap: 4px;
+  min-height: 76px;
+  align-content: center;
+  padding: 12px 14px;
+  background: var(--panel);
+}
+.player-account-grid span,
+.player-company-pulse span {
+  color: var(--muted);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.player-account-grid strong { font-size: 1.05rem; font-weight: 650; }
+.player-company-pulse {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.player-company-pulse > div { display: grid; gap: 3px; }
+.player-company-pulse strong { font-size: 1.05rem; font-weight: 650; }
+.player-company-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.player-company-columns > section { min-width: 0; }
+.player-warehouse-row,
+.player-commitment-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.player-warehouse-row > div { display: grid; gap: 3px; min-width: 0; }
+.player-warehouse-row strong,
+.player-commitment-row span { font-size: 0.82rem; }
+.player-warehouse-row small,
+.player-commitment-row small { color: var(--muted); font-size: 0.72rem; }
+.player-fleet-row {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 4px;
+}
+.player-fleet-row-top { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.player-fleet-row-top strong { font-size: 0.83rem; }
+.player-fleet-row-top span { color: var(--muted); font-size: 0.68rem; letter-spacing: 0.04em; }
+.player-fleet-row small { color: var(--muted); font-size: 0.72rem; }
+.player-commitment-row { justify-content: flex-start; }
+.player-commitment-row strong { margin-left: auto; font-size: 0.7rem; }
+.player-activity-row { display: grid; gap: 3px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.player-activity-row small { color: var(--muted); font-size: 0.65rem; }
+.player-activity-row span { font-size: 0.77rem; line-height: 1.4; }
+.player-account-footnote { margin: 0; color: var(--muted); font-size: 0.72rem; line-height: 1.5; }
+@media (max-width: 960px) {
+  .player-account-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .player-company-pulse { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .player-company-columns { grid-template-columns: 1fr; }
+  .player-company-pulse { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

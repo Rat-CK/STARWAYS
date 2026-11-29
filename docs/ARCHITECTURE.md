@@ -1,62 +1,88 @@
-# STARWAYS 0.5 architecture
+# STARWAYS 0.5.5 architecture
 
 ## Guiding rule
 
-The simulation engine is authoritative. UI actions call explicit engine operations; the interface must not invent economic outcomes or move goods between locations.
+The simulation engine is authoritative. UI actions submit explicit simulation commands; the interface does not invent economic outcomes or move goods between locations. Player and AI transactions must use the same validation and settlement path.
 
 ## Main modules
 
-- `src/sim/types.ts` — shared simulation, commodity, market, deposit, facility, colony and vessel types.
-- `src/sim/seed.ts` — commodity catalogue, vessel designs, Earth and Luna markets, initial facilities and asteroid feeder depots.
-- `src/sim/economy.ts` — facility definitions, deposit life profiles and resource-lifespan helpers.
-- `src/sim/engine.ts` — physical inventory, marginal market pricing, delivery acceptance, fleet actions, minute clock and scheduled processing.
-- `src/components/SolarSystemView.tsx` — top-down orbital plotting, planetary positions, asteroid depots, ship tracks and selection.
-- `src/App.tsx` — flat 2D command shell, system dossier, local markets, fleet control and industry pages.
-- `src/styles.css` — flat command-interface design system.
+- `src/sim/types.ts` — shared simulation, commodity, market, deposit, facility, colony, ship and freight-contract types.
+- `src/sim/seed.ts` — commodity catalogue, vessel designs, Earth and Luna markets, initial facilities, asteroid feeder depots, rival companies and initial scenario.
+- `src/sim/worlds.ts` — physical body profiles, environmental class validation and terraformability metadata.
+- `src/sim/colonies.ts` — aggregate population updates, six colony-capability indicators and CDL evaluation.
+- `src/sim/economy.ts` — facility definitions, production recipes, deposit life profiles and resource-lifespan helpers.
+- `src/sim/markets.ts` — marginal purchase quotes and proportional same-minute delivery allocation.
+- `src/sim/marketOrderMatching.ts` — pure deterministic cross-company price-time matching; settlement remains in the engine.
+- `src/sim/marketHistory.ts` — bounded daily local price observations.
+- `src/sim/companyWarehouse.ts` — finite AI warehouse stock, weighted acquisition cost and sell-stock reservations.
+- `src/sim/transactions.ts` — atomic physical commodity transfers.
+- `src/sim/procurement.ts` — extracted local market demand-profile policy.
+- `src/sim/contracts.ts` — colony-funded freight-board generation, inbound-capacity reservations and escrow release.
+- `src/sim/persistence.ts` — whole-state JSON serialization, seeded-default migration, and validation of saved contracts, market orders, local price history, AI warehouse state and market trade history.
+- `src/sim/engine.ts` — physical inventory operations, market transactions, ship control, freight-contract transitions, minute clock and scheduled processing.
+- `src/components/SolarSystemView.tsx` — orbital plotting, planetary positions, asteroid depots, ship tracks and selection.
+- `src/App.tsx` — command interface, screen navigation, player actions, contract board and browser save integration.
+- `src/styles.css` — restrained, flat command-interface design system.
 
 ## Time model
 
-The clock is minute-resolved. Playback speed changes the rate at which simulation minutes pass; manual stepping can advance by 1 minute, 1 hour, 6 hours or 1–4 days.
+The displayed clock is minute-resolved. Playback speed changes the rate at which simulation minutes pass; manual stepping can advance by 1 minute, 1 hour, 6 hours or 1–4 days.
 
-Simulation processing remains separate from display time:
-- Every six simulation hours: local production, consumption, deposit extraction, energy balance and facility condition checks.
-- Every midnight: colony operating-fund review and continuity/development priorities.
-- Every seven days: strategic review of deposit longevity and expansion priorities.
-- Journeys, arrivals and shipyard production progress continuously at minute resolution.
+Simulation processing is separate from display time:
+- Every six simulation hours: local production, consumption, deposit extraction, power/condition processing and inventory updates.
+- Every midnight: due day-aligned contract deadlines, colony population and financial/continuity review, demand recalculation and AI company review.
+- Every seven days: colony capability and strategic review.
+- Ship travel, arrivals and shipyard progress use minute-resolution time. Current freight offers use whole-day pickup/delivery windows, so their deadline events are processed on the exact matching midnight boundary rather than scanning contract history every minute.
 
-The six-hour cadence is not exposed as a forced clock jump. It is an internal processing boundary.
+Arrival checks include a small floating-point tolerance so a vessel does not remain in transit at its exact nominal arrival boundary due to accumulated fractional-minute error. The six-hour cadence is never exposed as a forced clock jump.
 
-## Markets
+## Physical inventory and market settlement
 
-Each location has its own physical stock, target reserves, storage capacity and need profile. Earth remains consolidated; Luna and individual asteroid feeder depots are separate markets.
+Goods exist in a local market inventory, company inventory, finite AI warehouse, ship manifest or an explicitly modelled production/deposit state. Transfers use a shared atomic transaction service: quantity is removed from one physical account and added to the next exactly once, while rejected transfers leave both accounts unchanged.
 
-A delivery is priced by marginal tier:
-1. Emergency demand.
-2. Expansion demand.
-3. Operational requirement.
-4. Reserve replenishment.
-5. Discounted surplus absorption, up to local capacity.
+Market purchase quotes price successive quantities at marginal stock-coverage bands. Same-minute arrivals at a destination/commodity are cleared together so suppliers share scarce demand proportionally. The market accepts only eligible quantities within local demand and capacity; rejected cargo remains aboard. Contract-reserved inbound capacity is excluded from ordinary market deliveries.
 
-Any quantity beyond market capacity is refused. Accepted quantities are added to local physical inventory and paid at their tier prices. Rejected quantities remain in the arriving vessel's cargo.
+Each location also has an executable order book. Buy orders escrow funds; sell orders reserve uncommitted physical company stock. Player and AI orders cross between distinct companies using deterministic price-time priority, partial fills and the earlier resting order's price. AI buy orders may also acquire local market stock within their available funds and finite warehouse capacity. AI sell orders are backed by reserved warehouse stock and use weighted acquisition cost plus a configured minimum margin to set their limit price. Self-trading is prohibited. Unfilled buy escrow and sell stock are returned to the owning account on expiry; AI sell reservations also preserve and restore their cost basis.
 
-## Deposits and resource life
+Rival companies maintain local warehouses and participate in both sides of the market. They do not create stock or funds: receipts update the warehouse ledger and weighted average cost, sell orders remove physical inventory into reservation, and settlement transfers the exact quantity to the buyer. Speculative market buying is constrained by warehouse capacity and avoids goods already committed to fleet cargo. Local price history records daily stock and marginal prices separately by location and commodity (180-point history); the Markets screen shows recent observations and the latest ten settled local trades. The persistent trade tape records counterparties, quantities, execution prices and values and is bounded to 300 entries.
 
-Deposit records are attached to locations. Remaining reserve is reduced by local extraction, not by shipment or sale. Major moon deposits use 60–80 years as the baseline range and can approach 100 years under advanced technology. Asteroid sites are deliberately shorter-lived and more numerous, providing feeder supply and recurring logistical opportunities.
+## Competing companies
 
-These are simulation balance profiles, not geological claims about specific real-world bodies.
+The seeded rival carriers maintain their own funds, operating reserves, fleets, local warehouses and warehouse capacity. They participate in freight and colony procurement, buy local stock and publish sell orders backed by physically reserved goods. Their market transactions use the same price-time matching, escrow and inventory settlement path as player orders. AI warehouse receipts maintain weighted acquisition cost; sell prices protect a configured minimum margin. This is a bounded Alpha-scale trading controller, not a complete simulation of extractors, processors, investment portfolios or complex commercial strategies.
 
-## Physical inventory flow
+## One-off physical freight contracts
 
-1. A market purchase transfers ownership from local stock into company inventory.
-2. Loading moves company inventory into a ship's manifest.
-3. Goods remain aboard during transit.
-4. Arrival bids goods into the destination market; only accepted quantities are transferred and paid.
-5. Rejected cargo remains aboard for another destination or later sale.
+The Alpha freight-board slice is implemented as a separate contract obligation rather than an ordinary sale:
 
-## Local development
+1. A colony publishes an offer only when the origin has enough physical market stock, the destination has receiving capacity and the colony can fund the reward.
+2. The reward moves from available colony capital into committed funds as escrow.
+3. Acceptance moves the required goods from origin market stock into company inventory, reserving them at the origin without loading the ship.
+4. Pickup transfers the reserved quantity from company inventory into the assigned ship manifest.
+5. The ship can depart only after pickup and is constrained to the contract destination.
+6. At arrival, the destination receives the contracted physical goods and escrow is credited to the carrier only when the deadline, manifest and capacity checks pass.
+7. Expired or breached jobs release escrow back to the issuer; uncollected reserved stock is returned to the origin. A late-delivery breach leaves the physical cargo with the carrier.
+
+The Contracts screen exposes offer acceptance, cargo pickup, dispatch and delivery state. The implementation is currently one-off cargo only; passenger, workforce, recurring and AI-accepted contracts are not implemented.
+
+## Fleet and routes
+
+Ships have a design, mass capacity, commodity compatibility, port-handling constraints, travel time, design-specific physical propellant tanks and per-leg fuel consumption, physical manifest and location/transit state. Departures consume fuel using the local departure multiplier; unfuelled launches are blocked. Player and rival carriers can buy local refined fuel to refuel and resume blocked route legs. Automated player routes support up to eight unique delivery stops and purchase physical cargo at each departure location. Blocked routes retain their reason. Explicit waypoint action queues, conditional waits, hull condition and maintenance/refit remain outstanding.
+
+## User interface
+
+The primary navigation exposes System, Worlds, Colonies, Markets, Economy, Companies, Contracts, Fleet, Shipyard and Industry. Ship control is part of Fleet. These screens provide the current operational views, but a manual cross-screen audit against authoritative simulation state is still required.
+
+## Persistence and validation
+
+The browser application saves state locally through the shared persistence adapter. Automated tests cover round-trip preservation of dynamic inventories, deposits, facilities, colony finances/population, ships and manifests, companies, AI warehouse capacity/cost basis, shipyard stock, production orders, contract escrow, market orders, price history, the bounded trade tape and simulation counters. Legacy saves receive current schema defaults without inheriting phantom new-game escrow offers; corrupt saves fall back to a fresh scenario. Browser restart/manual validation and broader no-duplication invariants remain outstanding. The deterministic invariant suite now advances the same seeded world through 1-, 5- and 10-year checkpoints; detailed metric reports and multi-seed balance analysis remain outstanding.
+
+Run locally:
 
 ```bash
 npm install
-npm run dev
+npm run test:sim
 npm run build
+npm run dev
 ```
+
+The project remains Pre-Alpha until the complete requirements and acceptance gate in the [Master Design Document](MASTER_DESIGN_DOCUMENT.md) are satisfied.
