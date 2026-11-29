@@ -6,6 +6,7 @@ import { acceptCargoContract, advanceHours, getDepartureFuelCost, getDesign, lau
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
 import { WORLD_PROFILES } from "../src/sim/worlds";
+import { deserializeGameState, serializeGameState } from "../src/sim/persistence";
 
 test("world catalogue obeys body-type environmental class limits", () => {
   assert.doesNotThrow(() => assertWorldCatalogueValid());
@@ -147,4 +148,103 @@ test("uncollected freight contracts expire, return reserved goods and refund the
   assert.equal(origin.companyInventory[contract.commodityId], 0);
   assert.equal(expiredShip.activeContractId, undefined);
   assert.equal(expiredShip.cargo[contract.commodityId] ?? 0, 0);
+});
+
+
+test("save/load round-trip preserves dynamic world, colony, industry, fleet, finance and contract state", () => {
+  const state = createInitialState();
+  state.simHours = 96.5;
+  state.credits = 487_250;
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.inventory.food = 17.25;
+  luna.companyInventory.machinery = 2.5;
+  luna.deposits[0].remainingReserveT = 1_234.5;
+  luna.facilities[0].condition = 0.42;
+  luna.facilities[0].operatingMode = "maintained";
+  luna.colony!.finances.availableCapital = 21_500;
+  luna.colony!.finances.committedFunds = 77_000;
+  luna.colony!.populationGroups!.residents = 145;
+
+  const playerShip = state.ships.find((ship) => ship.id === "SW-001")!;
+  const contract = state.contracts.find((item) => item.status === "available")!;
+  contract.status = "picked_up";
+  contract.assignedShipId = playerShip.id;
+  contract.pickedUpAtHours = state.simHours;
+  playerShip.activeContractId = contract.id;
+  playerShip.status = "in_transit";
+  playerShip.destinationId = contract.destinationId;
+  playerShip.journeyRemainingHours = 37.5;
+  playerShip.journeyTotalHours = 96;
+  playerShip.cargo[contract.commodityId] = contract.quantityT;
+
+  state.companies[0].credits = 321_000;
+  state.productionOrders.push({ id: "ORD-TEST", designId: "light-courier", remainingHours: 36, totalHours: 72 });
+  state.shipyardMaterials.metals = 8.25;
+  state.shipyardStock["light-courier"] = 2;
+  state.nextContractNumber = 29;
+  state.randomSeed = 991_827;
+
+  const restored = deserializeGameState(serializeGameState(state));
+  const restoredLuna = restored.locations.find((location) => location.id === "luna-surface")!;
+  const restoredShip = restored.ships.find((ship) => ship.id === playerShip.id)!;
+  const restoredContract = restored.contracts.find((item) => item.id === contract.id)!;
+
+  assert.equal(restored.schemaVersion, state.schemaVersion);
+  assert.equal(restored.simHours, 96.5);
+  assert.equal(restored.credits, 487_250);
+  assert.equal(restoredLuna.inventory.food, 17.25);
+  assert.equal(restoredLuna.companyInventory.machinery, 2.5);
+  assert.equal(restoredLuna.deposits[0].remainingReserveT, 1_234.5);
+  assert.equal(restoredLuna.facilities[0].condition, 0.42);
+  assert.equal(restoredLuna.facilities[0].operatingMode, "maintained");
+  assert.equal(restoredLuna.colony!.finances.availableCapital, 21_500);
+  assert.equal(restoredLuna.colony!.finances.committedFunds, 77_000);
+  assert.equal(restoredLuna.colony!.populationGroups!.residents, 145);
+  assert.equal(restoredShip.status, "in_transit");
+  assert.equal(restoredShip.destinationId, contract.destinationId);
+  assert.equal(restoredShip.journeyRemainingHours, 37.5);
+  assert.equal(restoredShip.cargo[contract.commodityId], contract.quantityT);
+  assert.equal(restoredShip.activeContractId, contract.id);
+  assert.deepEqual(restoredContract, contract);
+  assert.equal(restored.companies[0].credits, 321_000);
+  assert.deepEqual(restored.productionOrders[0], state.productionOrders[0]);
+  assert.equal(restored.shipyardMaterials.metals, 8.25);
+  assert.equal(restored.shipyardStock["light-courier"], 2);
+  assert.equal(restored.nextContractNumber, 29);
+  assert.equal(restored.randomSeed, 991_827);
+});
+
+test("legacy save migration keeps saved stocks and time without inventing new-game escrow offers", () => {
+  const legacySave = JSON.stringify({
+    schemaVersion: 1,
+    simHours: 48,
+    credits: 12_345,
+    locations: [
+      { id: "earth-surface", inventory: { food: 125 }, population: 8_000_000_000 },
+      { id: "luna-surface", inventory: { water: 18.5 }, population: 92 }
+    ]
+  });
+
+  const restored = deserializeGameState(legacySave);
+  const earth = restored.locations.find((location) => location.id === "earth-surface")!;
+  const luna = restored.locations.find((location) => location.id === "luna-surface")!;
+
+  assert.equal(restored.schemaVersion, 7);
+  assert.equal(restored.simHours, 48);
+  assert.equal(restored.credits, 12_345);
+  assert.equal(earth.inventory.food, 125);
+  assert.equal(luna.inventory.water, 18.5);
+  assert.ok(luna.colony, "new colony defaults are supplied to older saves");
+  assert.equal(restored.contracts.length, 0);
+  assert.equal(luna.colony!.finances.availableCapital, 65_000);
+  assert.equal(luna.colony!.finances.committedFunds, 45_000);
+});
+
+test("corrupt or structurally invalid saves fall back to a fresh playable scenario", () => {
+  const corrupt = deserializeGameState("{not-json");
+  const invalid = deserializeGameState(JSON.stringify({ schemaVersion: 7, credits: 1 }));
+  assert.equal(corrupt.simHours, 0);
+  assert.equal(invalid.simHours, 0);
+  assert.equal(corrupt.contracts.length, 4);
+  assert.equal(invalid.contracts.length, 4);
 });
