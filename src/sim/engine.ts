@@ -1851,18 +1851,68 @@ function refuelAICompanyShip(state: GameState, company: AICompany, ship: Ship): 
 
 function refreshAICompanyMarketOrders(state: GameState): void {
   for (const company of state.companies) {
-    if (!company.active || company.credits <= company.operatingReserveCredits) continue;
-    if (state.marketOrders.some((order) =>
-      order.ownerCompanyId === company.id && order.side === "buy" && isActiveMarketOrder(order)
-    )) continue;
+    if (!company.active) continue;
     const location = state.locations.find((item) => item.id === company.homeLocationId);
     if (!location) continue;
+    company.warehouseInventory ??= {};
+    const warehouse = company.warehouseInventory[location.id] ?? (company.warehouseInventory[location.id] = {});
+
+    const hasActiveSell = state.marketOrders.some((order) =>
+      order.ownerCompanyId === company.id && order.side === "sell" && isActiveMarketOrder(order)
+    );
+    if (!hasActiveSell) {
+      const sellCommodity = company.preferredCommodities.find((id) => (warehouse[id] ?? 0) >= 0.5);
+      if (sellCommodity) {
+        const quantityT = round3(Math.min(1, warehouse[sellCommodity] ?? 0));
+        const limitPriceCreditsPerT = Math.max(1, Math.round(commodityDefinition(sellCommodity).basePrice * 1.1));
+        if (quantityT > 0) {
+          warehouse[sellCommodity] = round3(Math.max(0, (warehouse[sellCommodity] ?? 0) - quantityT));
+          const number = marketOrderLimitNumber(state);
+          const order: MarketOrder = {
+            id: "MKT-" + String(number).padStart(4, "0"),
+            locationId: location.id,
+            ownerCompanyId: company.id,
+            side: "sell",
+            commodityId: sellCommodity,
+            quantityT,
+            remainingT: quantityT,
+            limitPriceCreditsPerT,
+            createdAtHours: state.simHours,
+            expiresAtHours: state.simHours + DEFAULT_MARKET_ORDER_DURATION_HOURS,
+            status: "open",
+            escrowedFundsCredits: 0
+          };
+          state.marketOrders.push(order);
+          state.nextMarketOrderNumber = number + 1;
+          state.nextMarketOrderExpiryHours = state.nextMarketOrderExpiryHours !== undefined && state.nextMarketOrderExpiryHours >= 0
+            ? Math.min(state.nextMarketOrderExpiryHours, order.expiresAtHours)
+            : order.expiresAtHours;
+          addActivity(state,
+            company.name + " listed " + quantityT.toFixed(1) + " t of "
+              + commodityDefinition(sellCommodity).shortName + " for sale at " + location.name
+              + " at " + limitPriceCreditsPerT.toLocaleString("en-GB") + " cr/t.",
+            "trade");
+          matchMarketOrdersAtLocation(state, location.id, sellCommodity);
+        }
+      }
+    }
+
+    const hasActiveBuy = state.marketOrders.some((order) =>
+      order.ownerCompanyId === company.id && order.side === "buy" && isActiveMarketOrder(order)
+    );
+    if (hasActiveBuy || company.credits <= company.operatingReserveCredits) continue;
+    const freeWarehouseT = Math.max(0,
+      (company.warehouseCapacityT ?? 20) - getAIWarehouseTotalT(company)
+      - state.marketOrders.filter((order) => order.ownerCompanyId === company.id
+        && order.side === "buy" && isActiveMarketOrder(order))
+        .reduce((sum, order) => sum + order.remainingT, 0));
+    if (freeWarehouseT < 0.5) continue;
     const commodityId = company.preferredCommodities.find((id) =>
-      getMarketAvailableStock(location, id) >= 1
+      getMarketAvailableStock(location, id) >= 0.5
     );
     if (!commodityId) continue;
 
-    const quantityT = 1;
+    const quantityT = round3(Math.min(1, freeWarehouseT));
     const limitPriceCreditsPerT = Math.max(1, Math.round(commodityDefinition(commodityId).basePrice * 1.25));
     const escrowedFundsCredits = round3(quantityT * limitPriceCreditsPerT);
     if (company.credits - company.operatingReserveCredits + 0.0001 < escrowedFundsCredits) continue;
@@ -1894,6 +1944,7 @@ function refreshAICompanyMarketOrders(state: GameState): void {
       "trade");
     matchMarketOrdersAtLocation(state, location.id, commodityId);
   }
+
   if (state.marketOrders.length > 300) {
     const active = state.marketOrders.filter(isActiveMarketOrder);
     const terminal = state.marketOrders.filter((order) => !isActiveMarketOrder(order));
