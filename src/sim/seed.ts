@@ -60,7 +60,7 @@ export const SHIP_DESIGNS: ShipDesign[] = [
     compatible: COMMODITY_IDS.filter((id) => id !== "luxury-3"),
     travelHours: 96,
     fuelCostPerTrip: 4600,
-    fuelCapacityT: 8,
+    fuelCapacityT: 12,
     fuelPerTripT: 4,
     price: 385000,
     productionHours: 480,
@@ -277,7 +277,7 @@ export function createInitialState(): GameState {
       {
         id: "SW-001", name: "Wayfarer 01", designId: "heavy-chemical", ownerCompanyId: "player",
         locationId: "earth-surface", status: "docked", cargo: {},
-        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0, fuelT: 8
+        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0, fuelT: 12
       },
       {
         id: "HF-001", name: "Helios Pioneer", designId: "heavy-chemical", ownerCompanyId: "helios-freight",

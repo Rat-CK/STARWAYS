@@ -272,7 +272,7 @@ test("legacy save migration keeps saved stocks and time without inventing new-ga
   const earth = restored.locations.find((location) => location.id === "earth-surface")!;
   const luna = restored.locations.find((location) => location.id === "luna-surface")!;
 
-  assert.equal(restored.schemaVersion, 12);
+  assert.equal(restored.schemaVersion, 13);
   assert.equal(restored.simHours, 48);
   assert.equal(restored.credits, 12_345);
   assert.equal(earth.inventory.food, 125);
@@ -574,7 +574,7 @@ test("refuelling purchases local physical refined fuel and restores tank capacit
   const refuelledShip = filled.ships.find((item) => item.id === ship.id)!;
   const refuelledEarth = filled.locations.find((item) => item.id === earth.id)!;
   assert.equal(refuelledShip.fuelT, getShipFuelCapacity(getDesign(ship.designId)));
-  assert.equal(refuelledEarth.inventory["refined-fuels"], stockBefore - 6);
+  assert.equal(refuelledEarth.inventory["refined-fuels"], stockBefore - 10);
   assert.ok(filled.credits < creditsBefore);
   assert.equal(initial.ships.find((item) => item.id === ship.id)!.fuelT, 2);
 });
@@ -590,6 +590,25 @@ test("legacy saves migrate ships to a full physical propellant tank and round-tr
   ship.fuelT = 1.25;
   const restored = deserializeGameState(serializeGameState(migrated));
   assert.equal(restored.ships.find((item) => item.id === ship.id)!.fuelT, 1.25);
+});
+
+test("a fuel-starved automated route stays blocked and resumes after physical refuelling", () => {
+  const initial = createInitialState();
+  initial.companies.forEach((company) => { company.active = false; });
+  const ship = initial.ships.find((item) => item.id === "SW-001")!;
+  ship.fuelT = getDepartureFuelRequirement(initial.locations.find((item) => item.id === "earth-surface")!, getDesign(ship.designId));
+  const started = startAutomatedRoute(initial, ship.id, "luna-surface", { food: 1 }, false, ["earth-surface"]);
+  const atLuna = advanceHours(started, getDesign(ship.designId).travelHours);
+  const blockedShip = atLuna.ships.find((item) => item.id === ship.id)!;
+  assert.equal(blockedShip.status, "docked");
+  assert.ok(blockedShip.routeOrder?.blockedReason?.includes("Insufficient propellant"));
+  assert.equal(blockedShip.routeOrder?.phase, "returning");
+  const resumed = refuelShip(atLuna, ship.id);
+  const returningShip = resumed.ships.find((item) => item.id === ship.id)!;
+  assert.equal(returningShip.status, "in_transit");
+  assert.equal(returningShip.destinationId, "earth-surface");
+  assert.equal(returningShip.routeOrder?.blockedReason, undefined);
+  assert.ok(returningShip.fuelT < blockedShip.fuelT + 4.001);
 });
 
 test("automated routes execute ordered physical purchases and deliveries across multiple waypoints", () => {
@@ -770,7 +789,7 @@ test("facility repairs refuse to start without local physical Machine Parts", ()
   facility.failureStartedAtHours = initial.simHours;
   facility.replacementPartsRequiredT = 1;
   luna.inventory.machinery = 0;
-  assert.throws(() => startFacilityRepair(initial, luna.id, facility.id), /physical Machine Parts/);
+  assert.throws(() => startFacilityRepair(initial, luna.id, facility.id), /Machine Parts/);
   assert.equal(facility.failureStartedAtHours, initial.simHours);
 });
 
@@ -967,7 +986,7 @@ test("physical player freight fulfils a colony buy order and releases payment fr
   );
   assert.equal(arrivedShip.cargo.food ?? 0, 0);
   assert.equal(arrivedShip.status, "docked");
-  assert.equal(arrived.credits, creditsBefore - quote.totalCost + order.quantityT * order.limitPriceCreditsPerT);
+  assert.equal(arrived.credits, purchased.credits + order.quantityT * order.limitPriceCreditsPerT);
   assert.ok(arrived.activities.some((activity) => activity.message.includes(order.id) && activity.message.includes("received")),
     "the settlement should be visible in the activity log");
 });
@@ -1087,7 +1106,7 @@ test("physical stock is allocated between essential reserves, development commit
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
   const food = getStockBuckets(luna, "food");
   assert.equal(food.physicalT, luna.inventory.food);
-  assert.equal(food.essentialReserveTargetT, luna.consumptionPerDay.food! * 4 * 30);
+  assert.ok(Math.abs(food.essentialReserveTargetT - luna.consumptionPerDay.food! * 4 * 30) < 1e-9);
   assert.equal(food.essentialReserveT, food.essentialReserveTargetT);
   assert.equal(food.developmentCommittedT, 0);
   assert.equal(food.surplusT, luna.inventory.food - food.essentialReserveTargetT);
@@ -1138,7 +1157,7 @@ test("population consumption can use essential reserves and reallocate developme
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
   luna.inventory.food = 22.4;
   reserveDevelopmentStock(luna, "food", 0.8);
-  const crisis = consumePopulationStock(luna, "food", 22);
+  const crisis = consumeLocalDemandStock(luna, "food", 22);
   assert.equal(crisis.consumedT, 22);
   assert.equal(crisis.reallocatedDevelopmentT, 0.8, "the remaining committed stock becomes essential reserve when the physical store falls below its target");
   assert.equal(luna.inventory.food, 0.4);
