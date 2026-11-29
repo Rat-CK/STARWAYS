@@ -10,7 +10,45 @@ import { deserializeGameState, serializeGameState } from "../src/sim/persistence
 import { consumeLocalDemandStock, consumeDevelopmentStock, getMarketAvailableStock, getStockBuckets, releaseDevelopmentStock, reserveDevelopmentStock } from "../src/sim/inventory";
 import { transferCommodity } from "../src/sim/transactions";
 import { refreshMarketNeedProfiles } from "../src/sim/procurement";
+import { marketHistoryKey, recordMarketPricePoint } from "../src/sim/marketHistory";
 import type { GameState } from "../src/sim/types";
+
+test("local market price history is isolated by location, ordered and bounded", () => {
+  const history = {};
+  const key = marketHistoryKey("luna-surface", "food");
+  recordMarketPricePoint(history, key, {
+    simHours: 24, stockT: 20, referencePrice: 100,
+    marginalBuyPrice: 185, marginalSellPrice: 185
+  }, 2);
+  recordMarketPricePoint(history, key, {
+    simHours: 48, stockT: 16, referencePrice: 100,
+    marginalBuyPrice: 160, marginalSellPrice: 160
+  }, 2);
+  recordMarketPricePoint(history, key, {
+    simHours: 72, stockT: 12, referencePrice: 100,
+    marginalBuyPrice: 135, marginalSellPrice: 135
+  }, 2);
+  assert.equal(history[key].length, 2);
+  assert.equal(history[key][0].simHours, 48);
+  assert.equal(history[key][1].simHours, 72);
+  recordMarketPricePoint(history, key, {
+    simHours: 72, stockT: 10, referencePrice: 100,
+    marginalBuyPrice: 150, marginalSellPrice: 145
+  }, 2);
+  assert.equal(history[key].length, 2);
+  assert.equal(history[key][1].stockT, 10, "same-time corrections replace rather than duplicate");
+  const other = marketHistoryKey("earth-surface", "food");
+  recordMarketPricePoint(history, other, {
+    simHours: 72, stockT: 500, referencePrice: 100,
+    marginalBuyPrice: 100, marginalSellPrice: 100
+  }, 2);
+  assert.equal(history[other][0].stockT, 500);
+  recordMarketPricePoint(history, key, {
+    simHours: 96, stockT: -1, referencePrice: 100,
+    marginalBuyPrice: 100, marginalSellPrice: 100
+  }, 2);
+  assert.equal(history[key].length, 2, "invalid observations are ignored");
+});
 
 test("shared stock transfer is atomic, conserves mass and rejects overdrafts", () => {
   const market = { food: 12 };
