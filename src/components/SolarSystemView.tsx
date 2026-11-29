@@ -314,7 +314,7 @@ export default function SolarSystemView(props: Props) {
     else if (id.startsWith("belt-prospect-")) point = positions.asteroids[id] ?? point;
     else if (id === "earth-orbit-station") point = { x: positions.earth.x + .035, y: positions.earth.y - .025 };
     transformRef.current = centerMapOnPoint(
-      { ...transformRef.current, zoom: Math.max(transformRef.current.zoom, 80) },
+      { ...transformRef.current, zoom: Math.max(transformRef.current.zoom, 160) },
       point,
       { width: rect.width, height: rect.height }
     );
