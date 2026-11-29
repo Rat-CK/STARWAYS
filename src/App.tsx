@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeftRight, ArrowUpRight, CalendarClock, Factory, Gauge, Info, Package,
-  Pause, Play, RadioTower, Rocket, Ship as ShipIcon, X
+  Pause, Play, RadioTower, Rocket, ShoppingCart, Ship as ShipIcon, X
 } from "lucide-react";
 import {
   advanceMinutes, buyShip, commissionShip, formatDuration, formatGameClock, formatGameDate,

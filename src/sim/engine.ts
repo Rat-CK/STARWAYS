@@ -64,7 +64,8 @@ export function quoteMarketDelivery(location: Location, commodityId: CommodityId
   const tiers: MarketBidQuote["tiers"] = [];
   const base = commodityDefinition(commodityId).basePrice;
   const take = (label: string, amount: number, multiplier: number) => {
-    const quantity = round3(Math.min(remaining, Math.max(0, amount)));
+    const room = Math.max(0, capacity - stock);
+    const quantity = round3(Math.min(remaining, Math.max(0, amount), room));
     if (quantity <= 0) return;
     const unitPrice = Math.round(base * multiplier);
     tiers.push({ label, quantityT: quantity, unitPrice });
@@ -378,6 +379,34 @@ function processSixHourEconomy(state: GameState): void {
 
 function processDailyReview(state: GameState): void {
   for (const location of state.locations) {
+    // Market needs are refreshed from current physical stock and real local consumption.
+    // These are purchase needs, not virtual goods; actual delivery still waits for a ship.
+    for (const commodity of COMMODITIES) {
+      const id = commodity.id;
+      const stock = location.inventory[id] ?? 0;
+      const target = location.targetStock[id] ?? 0;
+      const dailyUse = location.consumptionPerDay[id] ?? 0;
+      const shortage = Math.max(0, target - stock);
+      const profile = location.marketNeeds[id] ?? {
+        emergencyDemandT: 0, expansionDemandT: 0, operationalDemandT: 0,
+        reserveTargetT: target, storageCapacityT: location.marketCapacity[id] ?? target * 1.75
+      };
+      profile.emergencyDemandT = dailyUse > 0 && stock < dailyUse * 3
+        ? Math.min(shortage, dailyUse * 7)
+        : 0;
+      const expansionEligible = !!location.colony
+        && location.colony.cdl >= 2
+        && location.colony.finances.availableCapital > 50000
+        && state.simHours >= location.colony.expansionCooldownUntilHours;
+      profile.expansionDemandT = expansionEligible
+        ? Math.min(Math.max(0, shortage - profile.emergencyDemandT), Math.max(1, target * 0.12))
+        : 0;
+      profile.operationalDemandT = dailyUse > 0 ? dailyUse * 7 : 0;
+      profile.reserveTargetT = target;
+      profile.storageCapacityT = location.marketCapacity[id] ?? Math.max(target * 1.75, target + 1);
+      location.marketNeeds[id] = profile;
+    }
+
     if (!location.colony) continue;
     const colony = location.colony;
     colony.finances.operatingFunds = round3(Math.max(0, colony.finances.operatingFunds - colony.finances.annualOperatingCosts / 365));
