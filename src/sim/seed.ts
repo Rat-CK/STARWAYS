@@ -102,7 +102,7 @@ function makeAsteroidSite(
     deposits: [createDeposit(`${id}-deposit-01`, `${name} resource deposit`, commodityId, reserveT, annualExtractionT, lifeYears, 18, difficulty)],
     facilities: [
       { id: `${id}-mine-01`, definitionId: "small-mine", name: "Automated Extraction Unit 01", commissionedAtHours: 0, condition: 0.96, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true },
-      { id: `${id}-mine-02`, definitionId: "small-mine", name: "Automated Extraction Unit 02", commissionedAtHours: 0, condition: 0.93, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true }
+      { id: `${id}-mine-02`, definitionId: "small-mine", name: "Automated Extraction Unit 02", commissionedAtHours: 0, condition: 0.93, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true },
       { id: `${id}-mine-03`, definitionId: "small-mine", name: "Automated Extraction Unit 03", commissionedAtHours: 0, condition: 0.91, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true },
     ],
     energy: { generationMwhPerWeek: 30, consumptionMwhPerWeek: 22, storageMwh: 12, storageCapacityMwh: 40 }
