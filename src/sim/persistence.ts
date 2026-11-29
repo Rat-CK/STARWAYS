@@ -1,0 +1,195 @@
+import type {
+  CargoTransportContract, ColonyProfile, CommodityId, GameState, Location
+} from "./types";
+import { COMMODITIES, createInitialState } from "./seed";
+
+export const SAVE_KEY = "starways-save-v1";
+const CURRENT_SCHEMA_VERSION = 7;
+const COMMODITY_IDS = new Set<string>(COMMODITIES.map((commodity) => commodity.id));
+const CONTRACT_STATUSES = new Set([
+  "available", "accepted", "picked_up", "completed", "expired", "breached"
+]);
+
+type PlainRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is PlainRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function mergeRecord<T extends object>(base: T | undefined, value: unknown): T | undefined {
+  if (!isRecord(value)) return base;
+  return { ...(base ?? {}), ...value } as T;
+}
+
+function mergeColonyProfile(seed: ColonyProfile | undefined, value: unknown): ColonyProfile | undefined {
+  if (!isRecord(value)) return seed;
+  const old = value;
+  const base = seed ?? ({} as ColonyProfile);
+  return {
+    ...base,
+    ...old,
+    finances: {
+      ...(base.finances ?? {}),
+      ...(isRecord(old.finances) ? old.finances : {})
+    },
+    populationGroups: mergeRecord(base.populationGroups, old.populationGroups),
+    capacities: mergeRecord(base.capacities, old.capacities),
+    indicators: mergeRecord(base.indicators, old.indicators),
+    consumptionPerPersonPerDay: mergeRecord(base.consumptionPerPersonPerDay, old.consumptionPerPersonPerDay)
+  } as ColonyProfile;
+}
+
+function mergeLocation(seed: Location, value: unknown): Location {
+  if (!isRecord(value)) return seed;
+  const old = value;
+  const merged = {
+    ...seed,
+    ...old,
+    inventory: { ...seed.inventory, ...(isRecord(old.inventory) ? old.inventory : {}) },
+    companyInventory: { ...seed.companyInventory, ...(isRecord(old.companyInventory) ? old.companyInventory : {}) },
+    targetStock: { ...seed.targetStock, ...(isRecord(old.targetStock) ? old.targetStock : {}) },
+    marketCapacity: { ...seed.marketCapacity, ...(isRecord(old.marketCapacity) ? old.marketCapacity : {}) },
+    productionPerDay: { ...seed.productionPerDay, ...(isRecord(old.productionPerDay) ? old.productionPerDay : {}) },
+    consumptionPerDay: { ...seed.consumptionPerDay, ...(isRecord(old.consumptionPerDay) ? old.consumptionPerDay : {}) },
+    marketNeeds: { ...seed.marketNeeds, ...(isRecord(old.marketNeeds) ? old.marketNeeds : {}) },
+    colony: mergeColonyProfile(seed.colony, old.colony),
+    deposits: Array.isArray(old.deposits) ? old.deposits : seed.deposits,
+    facilities: Array.isArray(old.facilities) ? old.facilities : seed.facilities,
+    energy: mergeRecord(seed.energy, old.energy),
+    logistics: mergeRecord(seed.logistics, old.logistics)
+  } as Location;
+
+  if (!isFiniteNumber(old.population)) merged.population = seed.population;
+  if (old.name === undefined) merged.name = seed.name;
+  if (old.subtitle === undefined) merged.subtitle = seed.subtitle;
+  if (old.kind === undefined) merged.kind = seed.kind;
+  return merged;
+}
+
+function isCargoContract(value: unknown): value is CargoTransportContract {
+  if (!isRecord(value)) return false;
+  return typeof value.id === "string"
+    && typeof value.issuerName === "string"
+    && typeof value.issuerLocationId === "string"
+    && typeof value.originId === "string"
+    && typeof value.destinationId === "string"
+    && typeof value.commodityId === "string"
+    && COMMODITY_IDS.has(value.commodityId)
+    && isFiniteNumber(value.quantityT) && value.quantityT > 0
+    && isFiniteNumber(value.rewardCredits) && value.rewardCredits >= 0
+    && isFiniteNumber(value.createdAtHours)
+    && isFiniteNumber(value.pickupDeadlineHours)
+    && isFiniteNumber(value.deliveryDeadlineHours)
+    && typeof value.status === "string" && CONTRACT_STATUSES.has(value.status)
+    && isFiniteNumber(value.escrowedCredits) && value.escrowedCredits >= 0;
+}
+
+/** Remove offers seeded by createInitialState before applying a loaded save.
+ * A save without contract records predates escrow and must not inherit phantom
+ * offers or committed funds from the current new-game scenario. */
+function clearNewGameOfferEscrow(state: GameState): void {
+  for (const contract of state.contracts ?? []) {
+    const issuer = state.locations.find((location) => location.id === contract.issuerLocationId);
+    if (!issuer?.colony || contract.escrowedCredits <= 0) continue;
+    issuer.colony.finances.committedFunds = Math.max(
+      0,
+      issuer.colony.finances.committedFunds - contract.escrowedCredits
+    );
+    issuer.colony.finances.availableCapital += contract.escrowedCredits;
+  }
+  state.contracts = [];
+}
+
+/** JSON representation used by browser storage and automated round-trip tests. */
+export function serializeGameState(state: GameState): string {
+  return JSON.stringify(state);
+}
+
+/**
+ * Restore a complete simulation snapshot. Seed data supplies defaults for
+ * fields introduced by newer schemas, while saved dynamic state wins for
+ * inventories, facilities, deposits, finances, ships, companies and contracts.
+ */
+export function deserializeGameState(raw: string | null): GameState {
+  if (!raw) return createInitialState();
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw) as unknown;
+  } catch {
+    return createInitialState();
+  }
+  if (!isRecord(parsed) || !Array.isArray(parsed.locations)) return createInitialState();
+
+  const saved = parsed;
+  const fresh = createInitialState();
+  clearNewGameOfferEscrow(fresh);
+
+  const savedLocations = saved.locations.filter((item) => isRecord(item) && typeof item.id === "string");
+  const savedLocationById = new Map(savedLocations.map((item) => [String((item as PlainRecord).id), item]));
+  const restoredLocations = fresh.locations.map((location) =>
+    mergeLocation(location, savedLocationById.get(location.id))
+  );
+  const restoredIds = new Set(restoredLocations.map((location) => location.id));
+  for (const item of savedLocations) {
+    const old = item as PlainRecord;
+    if (typeof old.id === "string" && !restoredIds.has(old.id) && isRecord(old.inventory)) {
+      restoredLocations.push(old as unknown as Location);
+      restoredIds.add(old.id);
+    }
+  }
+  fresh.locations = restoredLocations;
+
+  if (isFiniteNumber(saved.simHours) && saved.simHours >= 0) fresh.simHours = saved.simHours;
+  if (isFiniteNumber(saved.credits)) fresh.credits = saved.credits;
+
+  if (Array.isArray(saved.companies)) {
+    const savedById = new Map(saved.companies.filter(isRecord).map((item) => [String(item.id), item]));
+    fresh.companies = fresh.companies.map((company) => {
+      const old = savedById.get(company.id);
+      return old ? { ...company, ...old } as typeof company : company;
+    });
+    for (const item of saved.companies) {
+      if (!isRecord(item) || typeof item.id !== "string") continue;
+      if (!fresh.companies.some((company) => company.id === item.id)) {
+        fresh.companies.push(item as unknown as typeof fresh.companies[number]);
+      }
+    }
+  }
+
+  if (Array.isArray(saved.ships)) {
+    const savedShips = saved.ships
+      .filter(isRecord)
+      .map((ship) => ({ ...ship, ownerCompanyId: ship.ownerCompanyId ?? "player" }));
+    const seededRivals = fresh.ships.filter((ship) =>
+      ship.ownerCompanyId && ship.ownerCompanyId !== "player"
+      && !savedShips.some((savedShip) => savedShip.id === ship.id)
+    );
+    fresh.ships = [...savedShips, ...seededRivals] as typeof fresh.ships;
+  }
+
+  if (Array.isArray(saved.worlds)) fresh.worlds = saved.worlds as typeof fresh.worlds;
+  if (isRecord(saved.shipyardStock)) fresh.shipyardStock = { ...fresh.shipyardStock, ...saved.shipyardStock };
+  if (isRecord(saved.shipyardMaterials)) fresh.shipyardMaterials = { ...fresh.shipyardMaterials, ...saved.shipyardMaterials };
+  if (Array.isArray(saved.productionOrders)) fresh.productionOrders = saved.productionOrders as typeof fresh.productionOrders;
+  if (Array.isArray(saved.contracts)) {
+    const unique = new Map<string, CargoTransportContract>();
+    for (const item of saved.contracts) {
+      if (isCargoContract(item) && !unique.has(item.id)) unique.set(item.id, item);
+    }
+    fresh.contracts = [...unique.values()];
+  }
+  if (Array.isArray(saved.activities)) fresh.activities = saved.activities.slice(0, 60) as typeof fresh.activities;
+
+  if (isFiniteNumber(saved.nextShipNumber)) fresh.nextShipNumber = saved.nextShipNumber;
+  if (isFiniteNumber(saved.nextOrderNumber)) fresh.nextOrderNumber = saved.nextOrderNumber;
+  if (isFiniteNumber(saved.nextContractNumber)) fresh.nextContractNumber = saved.nextContractNumber;
+  if (isFiniteNumber(saved.randomSeed)) fresh.randomSeed = saved.randomSeed;
+
+  fresh.schemaVersion = CURRENT_SCHEMA_VERSION;
+  return fresh;
+}
