@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowLeftRight, ArrowUpRight, CalendarClock, Factory, Gauge, Info, Package,
-  Pause, Play, RadioTower, Rocket, ShoppingCart, Ship as ShipIcon, X
+  ArrowLeftRight, ArrowUpRight, CalendarClock, ClipboardList, Factory, Gauge, Info, Package,
+  PackageCheck, Pause, Play, RadioTower, Rocket, ShoppingCart, Ship as ShipIcon, X
 } from "lucide-react";
 import {
-  advanceMinutes, buyShip, commissionShip, formatDuration, formatGameClock, formatGameDate,
-  getCargoLoadLimit, getDepartureFuelCost, getDesign, getMarketPrice, launchShip, loadCargo,
-  purchaseGoods, startAutomatedRoute, stopAutomatedRoute
+  acceptCargoContract, advanceMinutes, buyShip, commissionShip, completeCargoContract,
+  formatDuration, formatGameClock, formatGameDate, getCargoLoadLimit, getDepartureFuelCost,
+  getDesign, getMarketPrice, launchShip, loadCargo, pickupCargoContract, purchaseGoods,
+  startAutomatedRoute, stopAutomatedRoute
 } from "./sim/engine";
 import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./sim/seed";
 import { FACILITY_DEFINITIONS, getDepositLifeYears } from "./sim/economy";
@@ -65,9 +66,11 @@ function migrateSavedState(): GameState {
     if (saved.shipyardStock) fresh.shipyardStock = { ...fresh.shipyardStock, ...saved.shipyardStock };
     if (saved.shipyardMaterials) fresh.shipyardMaterials = { ...fresh.shipyardMaterials, ...saved.shipyardMaterials };
     if (Array.isArray(saved.productionOrders)) fresh.productionOrders = saved.productionOrders;
+    if (Array.isArray(saved.contracts)) fresh.contracts = saved.contracts;
     if (Array.isArray(saved.activities)) fresh.activities = saved.activities.slice(0, 60);
     if (typeof saved.nextShipNumber === "number") fresh.nextShipNumber = saved.nextShipNumber;
     if (typeof saved.nextOrderNumber === "number") fresh.nextOrderNumber = saved.nextOrderNumber;
+    if (typeof saved.nextContractNumber === "number") fresh.nextContractNumber = saved.nextContractNumber;
     return fresh;
   } catch {
     return fresh;
@@ -114,6 +117,7 @@ function App() {
   const [selectedWorldId, setSelectedWorldId] = useState("mars");
   const [selectedLocationId, setSelectedLocationId] = useState("luna-surface");
   const [selectedShipId, setSelectedShipId] = useState("");
+  const [contractShipId, setContractShipId] = useState("SW-001");
   const [destinationId, setDestinationId] = useState("luna-surface");
   const [cargoId, setCargoId] = useState<CommodityId>("food");
   const [cargoQuantity, setCargoQuantity] = useState(1);
@@ -141,6 +145,7 @@ function App() {
   const marketLocation = game.locations.find((location) => location.id === marketLocationId) ?? game.locations[0];
   const playerShips = game.ships.filter((ship) => !ship.ownerCompanyId || ship.ownerCompanyId === "player");
   const selectedShip = playerShips.find((ship) => ship.id === selectedShipId) ?? playerShips[0];
+  const contractShip = playerShips.find((ship) => ship.id === contractShipId) ?? selectedShip;
   const selectedDesign = selectedShip ? getDesign(selectedShip.designId) : undefined;
   const fleetInTransit = playerShips.filter((ship) => ship.status === "in_transit").length;
   const cargoInTransit = playerShips.reduce((sum, ship) => sum + Object.values(ship.cargo).reduce((value, quantity) => value + (quantity ?? 0), 0), 0);
@@ -174,9 +179,23 @@ function App() {
   function launchSelectedShip() { if (selectedShip) perform(() => launchShip(game, selectedShip.id, destinationId)); }
   function programRoute() { if (selectedShip) perform(() => startAutomatedRoute(game, selectedShip.id, routeDestinationId, routeManifest, repeatRoute)); }
   function stopRoute() { if (selectedShip) perform(() => stopAutomatedRoute(game, selectedShip.id)); }
+  function acceptFreightContract(contractId: string) {
+    if (contractShip) perform(() => acceptCargoContract(game, contractId, contractShip.id));
+  }
+  function collectFreightContract(contractId: string) {
+    perform(() => pickupCargoContract(game, contractId));
+  }
+  function dispatchFreightContract(contractId: string) {
+    const contract = game.contracts.find((item) => item.id === contractId);
+    if (contract?.assignedShipId) perform(() => launchShip(game, contract.assignedShipId!, contract.destinationId));
+  }
+  function settleFreightContract(contractId: string) {
+    perform(() => completeCargoContract(game, contractId));
+  }
   const tabs: Array<{ id: Page; label: string }> = [
     { id: "system", label: "System" }, { id: "markets", label: "Markets" },
-    { id: "fleet", label: "Fleet" }, { id: "shipyard", label: "Shipyard" }, { id: "industry", label: "Industry" }
+    { id: "contracts", label: "Contracts" }, { id: "fleet", label: "Fleet" },
+    { id: "shipyard", label: "Shipyard" }, { id: "industry", label: "Industry" }
   ];
 
   return (
@@ -313,6 +332,103 @@ function App() {
                 })}
               </div>
             </section>
+          </div>
+        )}
+
+        {page === "contracts" && (
+          <div className="contracts-layout">
+            <section className="panel contracts-board">
+              <div className="panel-top">
+                <div><span className="eyebrow">COMMERCIAL NOTICE BOARD</span><h1>Freight contracts</h1><p>Colony-funded cargo work. Accept an offer, collect its physical goods, transport them and receive the escrowed payment on delivery.</p></div>
+                <div className="contract-board-count"><strong>{game.contracts.filter((item) => item.status === "available").length}</strong><span>OPEN OFFERS</span></div>
+              </div>
+              <div className="contract-assignment">
+                <label>ASSIGN COMPANY VESSEL
+                  <select value={contractShip?.id ?? ""} onChange={(event) => setContractShipId(event.target.value)}>
+                    {playerShips.map((ship) => {
+                      const location = game.locations.find((item) => item.id === ship.locationId);
+                      return <option key={ship.id} value={ship.id}>{ship.name} · {ship.status === "in_transit" ? "In transit" : location?.name ?? "Unknown"}</option>;
+                    })}
+                  </select>
+                </label>
+                {contractShip && <span>{getDesign(contractShip.designId).capacityT} t capacity · {contractShip.status.replace("_", " ")}</span>}
+              </div>
+              <div className="contract-card-list">
+                {game.contracts.length === 0 && <div className="empty-state"><ClipboardList size={25}/><strong>No freight offers are currently published</strong><span>Colonies will post work when they have a funded need and a viable receiving slot.</span></div>}
+                {[...game.contracts].sort((left, right) => {
+                  const order = { available: 0, accepted: 1, picked_up: 2, breached: 3, expired: 4, completed: 5 } as const;
+                  return order[left.status] - order[right.status] || left.createdAtHours - right.createdAtHours;
+                }).map((contract) => {
+                  const origin = game.locations.find((item) => item.id === contract.originId);
+                  const destination = game.locations.find((item) => item.id === contract.destinationId);
+                  const commodity = COMMODITIES.find((item) => item.id === contract.commodityId);
+                  const assignedShip = contract.assignedShipId ? game.ships.find((item) => item.id === contract.assignedShipId) : undefined;
+                  const assignedLocation = assignedShip ? game.locations.find((item) => item.id === assignedShip.locationId) : undefined;
+                  const assignedDesign = contractShip ? getDesign(contractShip.designId) : undefined;
+                  const isEmpty = contractShip ? Object.values(contractShip.cargo).every((value) => !value || value <= 0) : false;
+                  const canAccept = !!contractShip && contract.status === "available"
+                    && contractShip.status === "docked" && contractShip.locationId === contract.originId
+                    && !contractShip.activeContractId && !contractShip.routeOrder && isEmpty
+                    && !!assignedDesign?.compatible.includes(contract.commodityId)
+                    && contract.quantityT <= (assignedDesign?.capacityT ?? 0)
+                    && contract.quantityT <= getCargoLoadLimit(origin ?? game.locations[0], assignedDesign!);
+                  const canPickup = contract.status === "accepted" && !!assignedShip
+                    && assignedShip.status === "docked" && assignedShip.locationId === contract.originId;
+                  const canDispatch = contract.status === "picked_up" && !!assignedShip
+                    && assignedShip.status === "docked" && assignedShip.locationId !== contract.destinationId;
+                  const canSettle = contract.status === "picked_up" && !!assignedShip
+                    && assignedShip.status === "docked" && assignedShip.locationId === contract.destinationId;
+                  const statusLabel = contract.status.replace("_", " ").toUpperCase();
+                  const remainingHours = contract.status === "picked_up"
+                    ? contract.deliveryDeadlineHours - game.simHours
+                    : contract.pickupDeadlineHours - game.simHours;
+                  return (
+                    <article className={`contract-card ${contract.status}`} key={contract.id}>
+                      <div className="contract-card-head">
+                        <span className="contract-reference">{contract.id} · {contract.issuerName}</span>
+                        <span className={`contract-status ${contract.status}`}>{statusLabel}</span>
+                      </div>
+                      <div className="contract-card-main">
+                        <div>
+                          <h2>{contract.quantityT.toFixed(1)} t · {commodity?.name ?? contract.commodityId}</h2>
+                          <p>{origin?.name ?? contract.originId} <span>→</span> {destination?.name ?? contract.destinationId}</p>
+                          <small>{contract.status === "available" ? "Pickup" : "Assigned vessel"}: {contract.status === "available" ? origin?.name : assignedShip?.name ?? "Not assigned"} · {contract.status === "picked_up" ? "Delivery deadline" : "Pickup deadline"}: {formatDuration(Math.max(0, remainingHours))} remaining</small>
+                        </div>
+                        <div className="contract-reward"><span>ESCROWED REWARD</span><strong>{currency(contract.rewardCredits)}</strong></div>
+                      </div>
+                      {contract.status === "available" && <button className="action-button primary" disabled={!canAccept} onClick={() => acceptFreightContract(contract.id)}>Accept with {contractShip?.name ?? "selected vessel"}</button>}
+                      {contract.status === "available" && !canAccept && <p className="contract-hint">Choose a compatible, empty vessel docked at the origin. This offer expires in {formatDuration(Math.max(0, remainingHours))}.</p>}
+                      {contract.status === "accepted" && <div className="contract-action-row">
+                        <span>{canPickup ? "Reserved cargo is ready at the origin." : `Waiting for ${assignedShip?.name ?? "assigned vessel"} at ${origin?.name ?? "pickup"}.`}</span>
+                        <button className="action-button secondary" disabled={!canPickup} onClick={() => collectFreightContract(contract.id)}>Collect cargo</button>
+                      </div>}
+                      {contract.status === "picked_up" && <div className="contract-action-row">
+                        <span>{assignedShip?.status === "in_transit" ? `${assignedShip.name} is underway · ${formatDuration(assignedShip.journeyRemainingHours)} to arrival.` : canSettle ? "Vessel is docked at the destination. Settle the delivery." : `Cargo aboard ${assignedShip?.name ?? "assigned vessel"} · currently at ${assignedLocation?.name ?? "unknown location"}.`}</span>
+                        {canDispatch && <button className="action-button primary" onClick={() => dispatchFreightContract(contract.id)}>Dispatch to destination</button>}
+                        {canSettle && <button className="action-button primary" onClick={() => settleFreightContract(contract.id)}><PackageCheck size={14}/> Complete delivery</button>}
+                      </div>}
+                      {(contract.status === "completed" || contract.status === "expired" || contract.status === "breached") && <p className="contract-hint">{contract.status === "completed" ? `Delivered on ${formatGameDate(contract.completedAtHours ?? game.simHours)}. Payment released.` : contract.status === "expired" ? "Offer expired before cargo pickup. No delivery was made." : "Delivery deadline missed. The contract payment was returned to the issuer; cargo remains with the carrier."}</p>}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+            <aside className="panel contract-side-panel">
+              <span className="eyebrow">CARRIER OPERATIONS</span><h2>How freight work settles</h2>
+              <div className="contract-summary-grid">
+                <div><strong>{game.contracts.filter((item) => item.status === "available").length}</strong><span>AVAILABLE</span></div>
+                <div><strong>{game.contracts.filter((item) => item.status === "accepted" || item.status === "picked_up").length}</strong><span>ACTIVE</span></div>
+                <div><strong>{game.contracts.filter((item) => item.status === "completed").length}</strong><span>COMPLETED</span></div>
+              </div>
+              <div className="contract-instructions">
+                <div><b>01</b><p><strong>Accept</strong> the offer with a compatible ship docked at the origin. The goods move into company inventory and the destination capacity is reserved.</p></div>
+                <div><b>02</b><p><strong>Collect</strong> the reserved goods. They leave the warehouse and become the vessel's physical manifest.</p></div>
+                <div><b>03</b><p><strong>Dispatch</strong> the vessel to the named destination before the delivery deadline.</p></div>
+                <div><b>04</b><p><strong>Settle</strong> on arrival. Only accepted cargo is transferred and the colony's escrowed reward is paid.</p></div>
+              </div>
+              <div className="section-line"><span>REWARDS UNDER ESCROW</span><strong>{currency(game.contracts.filter((item) => item.status === "available" || item.status === "accepted" || item.status === "picked_up").reduce((sum, item) => sum + item.escrowedCredits, 0))}</strong></div>
+              <p className="empty-note">A market trade and a transport contract are different operations. A contract pays for meeting a delivery obligation; it does not grant cargo for free or bypass ship capacity and travel time.</p>
+            </aside>
           </div>
         )}
 
