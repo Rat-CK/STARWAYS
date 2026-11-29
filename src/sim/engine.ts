@@ -7,6 +7,7 @@ import { getContractReservedInboundT, refreshCargoContractBoard, refreshPeopleCo
 import { consumeLocalDemandStock, getMarketAvailableStock, getMarketSurplusTargetT } from "./inventory";
 import { transferCommodity } from "./transactions";
 import { refreshMarketNeedProfiles } from "./procurement";
+import { marketHistoryKey, recordMarketPricePoint } from "./marketHistory";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -2023,6 +2024,26 @@ function quoteDeliveryWithColonyOrders(
   };
 }
 
+function recordDailyMarketHistory(state: GameState): void {
+  for (const location of state.locations) {
+    for (const commodity of COMMODITIES) {
+      const commodityId = commodity.id;
+      const deliveryQuote = quoteMarketDelivery(location, commodityId, 1);
+      recordMarketPricePoint(
+        state.marketPriceHistory,
+        marketHistoryKey(location.id, commodityId),
+        {
+          simHours: state.simHours,
+          stockT: Math.max(0, location.inventory[commodityId] ?? 0),
+          referencePrice: commodity.basePrice,
+          marginalBuyPrice: getMarketPrice(location, commodityId),
+          marginalSellPrice: deliveryQuote.averagePrice
+        }
+      );
+    }
+  }
+}
+
 function processDailyReview(state: GameState): void {
   // Freight offers are created on daily reviews with whole-day deadlines, so
   // expire due obligations at this exact scheduled boundary rather than
@@ -2043,6 +2064,7 @@ function processDailyReview(state: GameState): void {
       }
     }
     refreshMarketNeedProfiles(location, state.simHours);
+    recordDailyMarketHistory(state);
 
     if (!location.colony) continue;
     const colony = location.colony;
