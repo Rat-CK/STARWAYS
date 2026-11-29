@@ -167,7 +167,7 @@ export function createInitialState(): GameState {
   });
 
   const initialState: GameState = {
-    schemaVersion: 11,
+    schemaVersion: 12,
     simHours: 0,
     credits: 620000,
     worlds: WORLD_PROFILES,
