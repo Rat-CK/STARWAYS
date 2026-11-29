@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "../src/sim/markets";
 import { COMMODITIES, createInitialState } from "../src/sim/seed";
-import { acceptCargoContract, advanceHours, getDepartureFuelCost, getDesign, launchShip, pickupCargoContract, purchaseGoods, startResourceSurvey } from "../src/sim/engine";
+import { acceptCargoContract, advanceHours, getDepartureFuelCost, getDesign, launchShip, pickupCargoContract, purchaseGoods, startAutomatedRoute, startResourceSurvey } from "../src/sim/engine";
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
 import { WORLD_PROFILES } from "../src/sim/worlds";
@@ -467,6 +467,41 @@ test("a failed survey costs its fee and creates no resources", () => {
   assert.equal(completed.surveyMissions[0].status, "failed");
   assert.equal(completed.locations.find((location) => location.id === asteroid.id)!.deposits.find((deposit) => deposit.id === hidden.id)!.discovered, false);
   assert.ok(completed.activities.some((activity) => activity.message.includes("No reserves were created")));
+});
+
+
+test("automated routes execute ordered physical purchases and deliveries across multiple waypoints", () => {
+  const initial = createInitialState();
+  initial.companies.forEach((company) => { company.active = false; });
+  const vessel = initial.ships.find((ship) => ship.id === "SW-001")!;
+  const design = getDesign(vessel.designId);
+  const route = startAutomatedRoute(initial, vessel.id, "luna-surface", { food: 1 }, false, ["belt-prospect-01"]);
+  const routeShip = route.ships.find((ship) => ship.id === vessel.id)!;
+  assert.deepEqual(routeShip.routeOrder?.waypoints, ["luna-surface", "belt-prospect-01"]);
+  assert.equal(routeShip.routeOrder?.waypointIndex, 0);
+  assert.equal(routeShip.status, "in_transit");
+
+  const atLuna = advanceHours(route, design.travelHours);
+  const lunaShip = atLuna.ships.find((ship) => ship.id === vessel.id)!;
+  assert.equal(lunaShip.locationId, "luna-surface");
+  assert.equal(lunaShip.status, "in_transit");
+  assert.equal(lunaShip.routeOrder?.waypointIndex, 1);
+  assert.equal(lunaShip.destinationId, "belt-prospect-01");
+
+  const atBelt = advanceHours(atLuna, design.travelHours);
+  const beltShip = atBelt.ships.find((ship) => ship.id === vessel.id)!;
+  assert.equal(beltShip.locationId, "belt-prospect-01");
+  assert.equal(beltShip.status, "in_transit");
+  assert.equal(beltShip.routeOrder?.phase, "returning");
+  assert.equal(beltShip.destinationId, "earth-surface");
+
+  const completed = advanceHours(atBelt, design.travelHours);
+  const finishedShip = completed.ships.find((ship) => ship.id === vessel.id)!;
+  assert.equal(finishedShip.locationId, "earth-surface");
+  assert.equal(finishedShip.status, "docked");
+  assert.equal(finishedShip.routeOrder, undefined);
+  assert.equal(finishedShip.cargo.food ?? 0, 0);
+  assert.throws(() => startAutomatedRoute(initial, vessel.id, "luna-surface", { food: 1 }, false, ["luna-surface"]), /same delivery stop twice/);
 });
 
 test("one-year simulation preserves physical inventory, deposit, fleet and contract invariants", () => {

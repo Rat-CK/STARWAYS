@@ -340,7 +340,7 @@ export function launchShip(state: GameState, shipId: string, destinationId: stri
 function dispatchAutomatedOutbound(state: GameState, ship: Ship): void {
   const order = ship.routeOrder;
   if (!order) throw new Error("This vessel has no automated route order.");
-  const origin = getLocation(state, order.originId);
+  const origin = getLocation(state, ship.locationId);
   const design = getDesign(ship.designId);
   const requested = COMMODITIES.map((commodity) => ({ id: commodity.id, quantity: round3(order.manifest[commodity.id] ?? 0) })).filter((item) => item.quantity > 0);
   if (!requested.length) throw new Error("Add at least one commodity to the route manifest.");
@@ -377,13 +377,29 @@ function dispatchAutomatedOutbound(state: GameState, ship: Ship): void {
   addActivity(state, `${ship.name} bought ${total.toFixed(1)} t of route cargo at ${origin.name} for ${Math.round(purchaseCost).toLocaleString()} cr.`, "trade");
   launchShipInPlace(state, ship, order.destinationId);
 }
-export function startAutomatedRoute(state: GameState, shipId: string, destinationId: string, manifest: Partial<Record<CommodityId, number>>, repeat = true): GameState {
+export function startAutomatedRoute(
+  state: GameState, shipId: string, destinationId: string,
+  manifest: Partial<Record<CommodityId, number>>, repeat = true,
+  additionalWaypoints: string[] = []
+): GameState {
   const next = structuredClone(state);
   const ship = next.ships.find((item) => item.id === shipId);
   if (!ship) throw new Error("Select a vessel first.");
   if (ship.status !== "docked") throw new Error("A route can only be programmed while the vessel is docked.");
   if (ship.activeContractId) throw new Error("A vessel assigned to a freight contract cannot start an automated trade route.");
-  if (ship.locationId === destinationId) throw new Error("Choose a destination different from the vessel's current location.");
+
+  const itinerary = [destinationId, ...additionalWaypoints];
+  if (!itinerary.length || itinerary.length > 8) throw new Error("A route must contain between one and eight delivery stops.");
+  let previousLocationId = ship.locationId;
+  const seen = new Set<string>();
+  for (const stopId of itinerary) {
+    getLocation(next, stopId);
+    if (stopId === previousLocationId) throw new Error("Each route leg must travel to a different location.");
+    if (seen.has(stopId)) throw new Error("An ordered route cannot contain the same delivery stop twice.");
+    seen.add(stopId);
+    previousLocationId = stopId;
+  }
+
   const design = getDesign(ship.designId);
   const normalized: Partial<Record<CommodityId, number>> = {};
   let total = 0;
@@ -392,15 +408,19 @@ export function startAutomatedRoute(state: GameState, shipId: string, destinatio
     if (!Number.isFinite(quantity) || quantity < 0) throw new Error("Route quantities must be zero or greater.");
     if (quantity > 0) {
       if (!design.compatible.includes(commodity.id)) throw new Error(`${design.name} cannot carry ${commodity.shortName}.`);
-      normalized[commodity.id] = quantity; total += quantity;
+      normalized[commodity.id] = quantity;
+      total += quantity;
     }
   }
   if (total <= 0) throw new Error("Add at least one commodity to the route manifest.");
   if (total > getCargoLoadLimit(getLocation(next, ship.locationId), design) + 0.0001) throw new Error("The planned route exceeds local load capacity.");
-  getLocation(next, destinationId);
-  ship.routeOrder = { originId: ship.locationId, destinationId, manifest: normalized, repeat, phase: "outbound" };
+
+  ship.routeOrder = {
+    originId: ship.locationId, destinationId: itinerary[0], manifest: normalized,
+    repeat, phase: "outbound", waypoints: itinerary, waypointIndex: 0
+  };
   dispatchAutomatedOutbound(next, ship);
-  addActivity(next, `${ship.name} route set: ${ship.routeOrder.originId} → ${destinationId} → return.`, "system");
+  addActivity(next, `${ship.name} ordered route: ${ship.routeOrder.originId} → ${itinerary.join(" → ")} → return to base.`, "system");
   return next;
 }
 export function stopAutomatedRoute(state: GameState, shipId: string): GameState {
@@ -538,7 +558,21 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
       ship.routeOrder = undefined;
       continue;
     }
+    const itinerary = order.waypoints?.length ? order.waypoints : [order.destinationId];
     if (order.phase === "outbound") {
+      const currentIndex = order.waypointIndex ?? 0;
+      const nextStop = itinerary[currentIndex + 1];
+      if (nextStop) {
+        order.waypointIndex = currentIndex + 1;
+        order.destinationId = nextStop;
+        try {
+          dispatchAutomatedOutbound(state, ship);
+        } catch (error) {
+          ship.routeOrder = undefined;
+          addActivity(state, `${ship.name}'s route stopped at ${destination.name}: ${error instanceof Error ? error.message : "next leg could not be funded or loaded"}.`, "system");
+        }
+        continue;
+      }
       order.phase = "returning";
       try {
         launchShipInPlace(state, ship, order.originId);
@@ -550,6 +584,8 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
     }
     if (order.repeat) {
       order.phase = "outbound";
+      order.waypointIndex = 0;
+      order.destinationId = itinerary[0];
       try {
         dispatchAutomatedOutbound(state, ship);
       } catch (error) {
@@ -558,7 +594,7 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
       }
     } else {
       ship.routeOrder = undefined;
-      addActivity(state, `${ship.name} completed its round trip.`, "system");
+      addActivity(state, `${ship.name} completed its ordered route and returned to base.`, "system");
     }
   }
 }

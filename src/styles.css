@@ -509,3 +509,22 @@ select, input { min-height: 31px; padding: 5px 8px; border: 1px solid var(--line
   .contract-assignment { align-items: stretch; flex-direction: column; }
   .contract-assignment select { width: 100%; min-width: 0; }
 }
+
+.route-waypoint-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.route-waypoint-list button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 8px;
+  background: var(--panel-raised);
+  color: var(--text);
+}

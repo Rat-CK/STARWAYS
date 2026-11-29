@@ -28,6 +28,7 @@ The current simulation suite has **14 passing tests**. The GitHub Actions workfl
 - Simulation JSON round-trip preserves dynamic location, colony, facility, deposit, ship, company, shipyard, production-order and contract state; legacy and corrupt save handling are tested.
 - The same deterministic seeded scenario advances through 1-, 5- and 10-year checkpoints while checking inventory, deposit, facility, population, fleet-capacity, contract/escrow and company-state invariants.
 - Ship arrival is triggered at the nominal minute boundary despite tiny floating-point remainders.
+- Automated player routes execute ordered sequences of up to eight unique delivery stops, purchasing physical cargo at each departure location before returning to base.
 
 ## Requirements traceability
 
@@ -70,7 +71,7 @@ The current simulation suite has **14 passing tests**. The GitHub Actions workfl
 | AI-04 | Partial | Two rival commercial actors use physical markets and ships; broader competition, contracts and same-rule verification remain. |
 | SHP-01 | Partial | Ship design, capacity, cargo, fuel costs, location and transit state exist; full compatibility and fuel invariants need wider tests. |
 | SHP-02 | Partial | Manual load, dispatch and freight-contract control exist; full manual playtest and exception handling remain. |
-| SHP-03 | Partial | Basic repeatable outbound/return route exists; multi-waypoint actions, waits, refuelling and blocked-step reporting remain. |
+| SHP-03 | Implemented slice | Ordered multi-waypoint legs now purchase at each origin, deliver through the local market and return to base; explicit waits, refuelling actions and structured blocked-step queues remain. |
 | CON-01 | Implemented slice | One-off colony-funded physical cargo contracts, escrow, pickup, delivery, deadline and expiry are tested; recurring, bilateral and AI-carried contracts remain. |
 | CON-02 | Not implemented | Passenger contracts, passenger capacity and physical passenger movement are not implemented. |
 | YRD-01 | Partial | Ship purchase and material/time-based commissioning exist; construction progression and completion tests remain. |

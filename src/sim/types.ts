@@ -218,6 +218,9 @@ export interface ShipRouteOrder {
   manifest: Partial<Record<CommodityId, number>>;
   repeat: boolean;
   phase: "outbound" | "returning";
+  /** Ordered outbound delivery stops, first stop included. */
+  waypoints?: string[];
+  waypointIndex?: number;
 }
 export interface Ship {
   id: string;

@@ -78,6 +78,8 @@ function App() {
   const [routeDestinationId, setRouteDestinationId] = useState("luna-surface");
   const [routeManifest, setRouteManifest] = useState<Record<CommodityId, number>>({ food: 1, water: 5, medicine: 0, "raw-metals": 0, "rare-metals": 0, volatiles: 0, "raw-fuels": 0, metals: 0, machinery: 0, "habitation-parts": 0, "ship-parts": 0, "refined-fuels": 0, "luxury-1": 0, "luxury-2": 0, "luxury-3": 0 });
   const [repeatRoute, setRepeatRoute] = useState(true);
+  const [routeWaypointIds, setRouteWaypointIds] = useState<string[]>([]);
+  const [routeWaypointChoice, setRouteWaypointChoice] = useState("");
 
   useEffect(() => {
     if (paused) return;
@@ -114,8 +116,9 @@ function App() {
   const routeCapacity = routeOrigin && selectedDesign ? getCargoLoadLimit(routeOrigin, selectedDesign) : selectedDesign?.capacityT ?? 0;
   const routeCargoTotal = COMMODITIES.reduce((sum, item) => sum + (routeManifest[item.id] ?? 0), 0);
   const routePurchaseEstimate = routeOrigin ? COMMODITIES.reduce((sum, item) => sum + getMarketPrice(routeOrigin, item.id) * (routeManifest[item.id] ?? 0), 0) : 0;
-  const routeFuelEstimate = routeOrigin && routeDestination && selectedDesign
-    ? getDepartureFuelCost(routeOrigin, selectedDesign) + getDepartureFuelCost(routeDestination, selectedDesign)
+  const orderedRouteLocations = [routeDestination, ...routeWaypointIds.map((id) => game.locations.find((location) => location.id === id))].filter((location): location is Location => !!location);
+  const routeFuelEstimate = routeOrigin && selectedDesign
+    ? getDepartureFuelCost(routeOrigin, selectedDesign) + orderedRouteLocations.reduce((sum, location) => sum + getDepartureFuelCost(location, selectedDesign), 0)
     : (selectedDesign?.fuelCostPerTrip ?? 0) * 2;
 
   useEffect(() => {
@@ -136,7 +139,13 @@ function App() {
   }
   function loadShip() { if (selectedShip) perform(() => loadCargo(game, selectedShip.id, cargoId, cargoQuantity)); }
   function launchSelectedShip() { if (selectedShip) perform(() => launchShip(game, selectedShip.id, destinationId)); }
-  function programRoute() { if (selectedShip) perform(() => startAutomatedRoute(game, selectedShip.id, routeDestinationId, routeManifest, repeatRoute)); }
+  function programRoute() {
+    if (selectedShip) {
+      perform(() => startAutomatedRoute(game, selectedShip.id, routeDestinationId, routeManifest, repeatRoute, routeWaypointIds));
+      setRouteWaypointIds([]);
+      setRouteWaypointChoice("");
+    }
+  }
   function stopRoute() { if (selectedShip) perform(() => stopAutomatedRoute(game, selectedShip.id)); }
   function acceptFreightContract(contractId: string) {
     if (contractShip) perform(() => acceptCargoContract(game, contractId, contractShip.id));
@@ -414,7 +423,7 @@ function App() {
                   <div className="panel-top"><div><span className="eyebrow">VESSEL DOSSIER · {selectedShip.id}</span><h1>{selectedShip.name}</h1><p>{selectedDesign.family} · {selectedDesign.propulsion} · {selectedDesign.crewed ? "Crewed" : "Autonomous"}</p></div><span className={`status-pill ${selectedShip.status}`}>{selectedShip.status.replace("_", " ").toUpperCase()}</span></div>
                   <div className="ship-metrics"><div><span>HULL CAPACITY</span><strong>{selectedDesign.capacityT} t</strong></div><div><span>PORT LIMIT</span><strong>{routeOrigin ? getCargoLoadLimit(routeOrigin, selectedDesign) : selectedDesign.capacityT} t</strong></div><div><span>TRAVEL TIME</span><strong>{formatDuration(selectedDesign.travelHours)}</strong></div><div><span>DEPARTURE COST</span><strong>{currency(routeOrigin ? getDepartureFuelCost(routeOrigin, selectedDesign) : selectedDesign.fuelCostPerTrip)}</strong></div></div>
                   <CargoBay designId={selectedShip.designId} cargo={selectedShip.cargo}/>
-                  {selectedShip.routeOrder && <div className="route-status"><strong>AUTOMATED ROUTE · {selectedShip.routeOrder.repeat ? "REPEATING" : "FINAL CYCLE"}</strong><span>{game.locations.find((item) => item.id === selectedShip.routeOrder?.originId)?.name} ↔ {game.locations.find((item) => item.id === selectedShip.routeOrder?.destinationId)?.name}</span><button onClick={stopRoute}>Stop after current cycle</button></div>}
+                  {selectedShip.routeOrder && <div className="route-status"><strong>AUTOMATED ROUTE · {selectedShip.routeOrder.repeat ? "REPEATING" : "FINAL CYCLE"}</strong><span>{game.locations.find((item) => item.id === selectedShip.routeOrder?.originId)?.name} → {(selectedShip.routeOrder.waypoints ?? [selectedShip.routeOrder.destinationId]).map((id) => game.locations.find((item) => item.id === id)?.name ?? id).join(" → ")} → base</span><small>Next leg: {game.locations.find((item) => item.id === selectedShip.routeOrder?.destinationId)?.name}</small><button onClick={stopRoute}>Stop after current cycle</button></div>}
                   {selectedShip.status === "in_transit" && <div className="journey-status"><strong>IN TRANSIT</strong><span>Arrival at {game.locations.find((item) => item.id === selectedShip.destinationId)?.name} in {formatDuration(selectedShip.journeyRemainingHours)}</span><div className="progress-track"><i style={{ width: `${100 - selectedShip.journeyRemainingHours / Math.max(1, selectedShip.journeyTotalHours) * 100}%` }}/></div></div>}
                   {selectedShip.status === "docked" && (
                     <div className="ship-orders">
@@ -425,9 +434,11 @@ function App() {
                         <button className="action-button primary" disabled={Object.values(selectedShip.cargo).every((value) => !value || value <= 0)} onClick={launchSelectedShip}><Rocket size={14}/> Dispatch vessel</button>
                       </section>
                       <section><div className="section-line"><span>AUTOMATED ROUND TRIP</span><label className="checkbox-label"><input type="checkbox" checked={repeatRoute} onChange={(event) => setRepeatRoute(event.target.checked)}/> Repeat</label></div>
-                        <label className="wide-label">DESTINATION<select value={routeDestinationId} onChange={(event) => setRouteDestinationId(event.target.value)}>{game.locations.filter((item) => item.id !== selectedShip.locationId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                        <label className="wide-label">FIRST DESTINATION<select value={routeDestinationId} onChange={(event) => { setRouteDestinationId(event.target.value); setRouteWaypointIds((current) => current.filter((id) => id !== event.target.value)); }}>{game.locations.filter((item) => item.id !== selectedShip.locationId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                        <label className="wide-label">ADD ORDERED WAYPOINT<select value={routeWaypointChoice} onChange={(event) => { const value = event.target.value; setRouteWaypointChoice(""); if (value) setRouteWaypointIds((current) => [...current, value]); }}><option value="">Choose an additional stop…</option>{game.locations.filter((item) => item.id !== selectedShip.locationId && item.id !== routeDestinationId && !routeWaypointIds.includes(item.id)).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                        {routeWaypointIds.length > 0 && <div className="route-waypoint-list"><span>ORDERED STOPS</span>{routeWaypointIds.map((id, index) => <button type="button" key={id} onClick={() => setRouteWaypointIds((current) => current.filter((item) => item !== id))}>{index + 2}. {game.locations.find((item) => item.id === id)?.name ?? id} <X size={12}/></button>)}</div>}
                         <div className="route-cargo-inputs">{COMMODITIES.filter((item) => selectedDesign.compatible.includes(item.id)).map((item) => <label key={item.id}><span>{item.shortName}</span><input type="number" min="0" step={selectedDesign.slotSizeT} value={routeManifest[item.id] ?? 0} onChange={(event) => setRouteManifest((current) => ({ ...current, [item.id]: Math.max(0, Number(event.target.value) || 0) }))}/></label>)}</div>
-                        <div className="route-estimate"><span>CARGO {routeCargoTotal} / {routeCapacity} t</span><span>BUY {currency(routePurchaseEstimate)}</span><span>ROUND TRIP FUEL {currency(routeFuelEstimate)}</span></div>
+                        <div className="route-estimate"><span>CARGO {routeCargoTotal} / {routeCapacity} t</span><span>FIRST LEG BUY {currency(routePurchaseEstimate)}</span><span>ROUND TRIP FUEL {currency(routeFuelEstimate)}</span></div>
                         <button className="action-button primary" disabled={routeCargoTotal <= 0 || routeCargoTotal > routeCapacity || !routeDestinationId || routeDestinationId === selectedShip.locationId} onClick={programRoute}><ArrowLeftRight size={14}/> Purchase, load & start route</button>
                       </section>
                     </div>
