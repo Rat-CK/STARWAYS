@@ -160,7 +160,23 @@ function App() {
   const localSurveyHistory = game.surveyMissions.filter((mission) => mission.locationId === selectedLocation.id);
   const selectedWorld = game.worlds.find((world) => world.id === selectedWorldId) ?? game.worlds[0];
   const colonyLocations = game.locations.filter((location) => !!location.colony);
+  const activeColonyLocation = colonyLocations.find((location) => location.id === selectedLocationId) ?? colonyLocations[0];
+  const worldEconomicLocations = game.locations.filter((location) => location.worldProfileId === selectedWorld.id);
   const marketLocation = game.locations.find((location) => location.id === marketLocationId) ?? game.locations[0];
+  const marketStockTonnes = COMMODITIES.reduce((sum, item) => sum + (marketLocation.inventory[item.id] ?? 0), 0);
+  const marketAvailableTonnes = COMMODITIES.reduce((sum, item) => sum + getMarketAvailableStock(marketLocation, item.id), 0);
+  const marketDailyProduction = COMMODITIES.reduce((sum, item) => sum + (marketLocation.productionPerDay[item.id] ?? 0), 0);
+  const marketDailyConsumption = COMMODITIES.reduce((sum, item) => sum + (marketLocation.consumptionPerDay[item.id] ?? 0), 0);
+  const marketPressureItems = COMMODITIES.map((item) => {
+    const stock = marketLocation.inventory[item.id] ?? 0;
+    const target = marketLocation.targetStock[item.id] ?? 0;
+    const use = marketLocation.consumptionPerDay[item.id] ?? 0;
+    const coverage = target > 0 ? stock / target : stock > 0 ? 2 : 0;
+    const daysRemaining = use > 0 ? stock / use : Infinity;
+    return { item, stock, target, use, coverage, daysRemaining, available: getMarketAvailableStock(marketLocation, item.id), price: getMarketPrice(marketLocation, item.id) };
+  }).filter((item) => item.use > 0 || item.target > 0 || item.stock > 0)
+    .sort((a, b) => a.coverage - b.coverage || a.daysRemaining - b.daysRemaining);
+  const marketPressureCount = marketPressureItems.filter((item) => item.coverage < 0.8).length;
   const marketOrderLimit = marketOrderLimitPrice > 0 ? marketOrderLimitPrice : getMarketPrice(marketLocation, marketOrderCommodity);
   const selectedMarketPriceHistory = game.marketPriceHistory[marketHistoryKey(marketLocation.id, marketOrderCommodity)] ?? [];
   const marketOrderOpen = game.marketOrders.filter((order) => order.locationId === marketLocation.id && (order.status === "open" || order.status === "partial"))
@@ -389,6 +405,25 @@ function App() {
                 <label className="select-wrap">MARKET<select value={marketLocationId} onChange={(event) => selectLocationContext(event.target.value)}>{game.locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
                 <label className="select-wrap">PURCHASE QUANTITY (T)<input type="number" min="0.1" max="100000" step="0.1" value={marketPurchaseQuantity} onChange={(event) => setMarketPurchaseQuantity(Math.max(0.1, Number(event.target.value) || 0.1))}/></label>
               </div>
+              </div>
+              <div className="market-pulse-grid">
+                <div><span>PHYSICAL STOCK</span><strong>{tonnes(marketStockTonnes)}</strong><small>{tonnes(marketAvailableTonnes)} available surplus</small></div>
+                <div><span>PRODUCTION / DAY</span><strong>{tonnes(marketDailyProduction)}</strong><small>Across local commodities</small></div>
+                <div><span>CONSUMPTION / DAY</span><strong>{tonnes(marketDailyConsumption)}</strong><small>Across local commodities</small></div>
+                <div><span>SUPPLY PRESSURE</span><strong className={marketPressureCount > 0 ? "negative" : "positive"}>{marketPressureCount} COMMODITIES</strong><small>Below 80% of target stock</small></div>
+              </div>
+              <div className="market-pressure-panel">
+                <div className="section-line"><span>LOCAL SUPPLY & DEMAND MONITOR</span><strong>{marketPressureItems.length} COMMODITIES TRACKED</strong></div>
+                <div className="market-pressure-head"><span>COMMODITY</span><span>STOCK COVERAGE</span><span>DAILY FLOW</span><span>PRICE / T</span></div>
+                {marketPressureItems.slice(0, 6).map(({ item, stock, target, use, coverage, daysRemaining, price }) => (
+                  <div className="market-pressure-row" key={item.id}>
+                    <strong>{item.shortName}</strong>
+                    <div><div className="market-pressure-track"><i className={coverage < 0.5 ? "critical" : coverage < 0.8 ? "strained" : "stable"} style={{ width: `${Math.min(100, coverage / 1.5 * 100)}%` }}/></div><small>{target > 0 ? `${(coverage * 100).toFixed(0)}% of target` : stock > 0 ? "No target set" : "No stock recorded"}{Number.isFinite(daysRemaining) ? ` · ${daysRemaining.toFixed(1)} days cover` : ""}</small></div>
+                    <span className={(marketLocation.productionPerDay[item.id] ?? 0) - use >= 0 ? "positive" : "negative"}>{((marketLocation.productionPerDay[item.id] ?? 0) - use >= 0 ? "+" : "") + ((marketLocation.productionPerDay[item.id] ?? 0) - use).toFixed(2)} t/day</span>
+                    <strong>{currency(price)}</strong>
+                  </div>
+                ))}
+                {marketPressureItems.length === 0 && <p className="empty-note">No local stock, production or consumption records are available.</p>}
               </div>
               <div className="market-grid-head"><span>COMMODITY</span><span>PHYSICAL STOCK</span><span>BUY PRICE / T</span><span>OWNED STOCK</span><span>TRADE</span></div>
               {COMMODITIES.map((item) => {
@@ -847,6 +882,12 @@ function App() {
                     <div><span>RADIATION</span><strong>{selectedWorld.radiationBand.toUpperCase()}</strong></div>
                     <div><span>SOLAR FLUX</span><strong>{selectedWorld.solarFluxRelativeEarth.toFixed(2)}× Earth</strong></div>
                   </div>
+                  <div className="world-condition-strip">
+                    <div><span>THERMAL RANGE</span><strong>{selectedWorld.temperatureRangeK[0]}–{selectedWorld.temperatureRangeK[1]} K</strong></div>
+                    <div><span>ATMOSPHERIC PRESSURE</span><strong>{selectedWorld.surfacePressureKPa.toLocaleString("en-GB")} kPa</strong></div>
+                    <div><span>WATER ACCESS</span><strong>{selectedWorld.accessibleLiquidWater.toUpperCase()}</strong></div>
+                    <div><span>RADIATION EXPOSURE</span><strong>{selectedWorld.radiationBand.toUpperCase()}</strong></div>
+                  </div>
                   <div className="world-profile-columns">
                     <section><div className="section-line"><span>ATMOSPHERE</span><strong>MOLE FRACTION</strong></div>
                       {selectedWorld.atmosphere.length ? selectedWorld.atmosphere.map((gas) => <div className="world-detail-row" key={gas.species}><span>{gas.species}</span><strong>{(gas.fraction * 100).toFixed(2)}%</strong></div>) : <p className="empty-note">No meaningful atmosphere.</p>}
@@ -864,6 +905,25 @@ function App() {
                   {(["stageI", "stageII", "stageIII"] as const).map((stage, index) => <div className="terraform-row" key={stage}><div><strong>STAGE {index + 1}</strong><span>{selectedWorld.terraformingProgress[stage].toFixed(1)}%</span></div><div className="progress-track"><i style={{ width: `${selectedWorld.terraformingProgress[stage]}%` }}/></div></div>)}
                   <div className="section-line"><span>INDUSTRIAL & SETTLEMENT SITES</span><strong>{selectedWorld.terrainAndSites.length}</strong></div>
                   <ul className="world-constraint-list">{selectedWorld.terrainAndSites.map((item) => <li key={item}>{item}</li>)}</ul>
+                  <div className="world-linked-locations">
+                    <div className="section-line"><span>ASSOCIATED ECONOMIC LOCATIONS</span><strong>{worldEconomicLocations.length} REGISTERED</strong></div>
+                    {worldEconomicLocations.length === 0 && <p className="empty-note">This physical world has no active economic location. No settlement or market is implied by its environmental profile.</p>}
+                    {worldEconomicLocations.map((location) => (
+                      <article className="world-linked-location" key={location.id}>
+                        <div className="world-linked-location-head"><div><strong>{location.name}</strong><small>{location.subtitle}</small></div><span>{location.colony ? `CDL ${location.colony.cdl}` : "NO COLONY"}</span></div>
+                        <div className="world-linked-location-stats">
+                          <div><span>POPULATION</span><strong>{location.population.toLocaleString("en-GB")}</strong></div>
+                          <div><span>KNOWN DEPOSITS</span><strong>{location.deposits.filter((deposit) => deposit.discovered).length} / {location.deposits.length}</strong></div>
+                          <div><span>FACILITIES</span><strong>{location.facilities.length}</strong></div>
+                          <div><span>POWER BALANCE</span><strong>{location.energy ? `${(location.energy.generationMwhPerWeek - location.energy.consumptionMwhPerWeek >= 0 ? "+" : "") + (location.energy.generationMwhPerWeek - location.energy.consumptionMwhPerWeek).toFixed(1)} MWh/wk` : "NOT MODELLED"}</strong></div>
+                        </div>
+                        <div className="panel-actions context-inline-actions">
+                          <button onClick={() => openContextPage("colonies", location.id)} disabled={!location.colony}>Colony administration <ArrowUpRight size={13}/></button>
+                          <button onClick={() => openContextPage("markets", location.id)}>Local market <ArrowUpRight size={13}/></button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
                 </div>
               </div>
             </section>
@@ -874,7 +934,8 @@ function App() {
           <div className="colonies-layout">
             <section className="panel">
               <div className="panel-top"><div><span className="eyebrow">CIVILISATION DEVELOPMENT</span><h1>Colony administration</h1><p>Colony maturity is assessed across six minimum capability indicators; no single strong score can hide a critical weakness.</p></div></div>
-              {colonyLocations.map((location) => {
+              <div className="location-switcher colony-location-switcher">{colonyLocations.map((location) => <button key={location.id} onClick={() => selectLocationContext(location.id)} className={activeColonyLocation?.id === location.id ? "selected" : ""}>{location.name}</button>)}</div>
+              {activeColonyLocation && [activeColonyLocation].map((location) => {
                 const colony = location.colony!;
                 const indicators = colony.indicators ?? calculateColonyIndicators(location, game.simHours);
                 const cdlReport = evaluateColonyCdl(location, indicators);
@@ -896,6 +957,13 @@ function App() {
                     <button onClick={() => openContextPage("markets", location.id)}>Open local market <ArrowUpRight size={13}/></button>
                     <button onClick={() => { selectLocationContext(location.id); setPage("industry"); }}>Industry dossier <ArrowUpRight size={13}/></button>
                   </div>
+                  <div className="colony-overview-strip">
+                    <div><span>TOTAL POPULATION</span><strong>{location.population.toLocaleString("en-GB")}</strong></div>
+                    <div><span>AVAILABLE EMPLOYMENT</span><strong>{Math.max(0, (capacity?.employmentSlots ?? 0) - groups.contractWorkers - groups.rotationalWorkers).toLocaleString("en-GB")}</strong></div>
+                    <div><span>FACILITIES</span><strong>{location.facilities.length}</strong></div>
+                    <div><span>KNOWN DEPOSITS</span><strong>{location.deposits.filter((deposit) => deposit.discovered).length}</strong></div>
+                    <div><span>LOCAL POWER</span><strong>{location.energy ? `${(location.energy.generationMwhPerWeek - location.energy.consumptionMwhPerWeek >= 0 ? "+" : "") + (location.energy.generationMwhPerWeek - location.energy.consumptionMwhPerWeek).toFixed(1)} MWh/wk` : "N/A"}</strong></div>
+                  </div>
                   <div className="population-groups">
                     <div><strong>{groups.residents.toLocaleString("en-GB")}</strong><span>RESIDENTS</span></div>
                     <div><strong>{groups.contractWorkers.toLocaleString("en-GB")}</strong><span>CONTRACT WORKERS</span></div>
@@ -911,6 +979,27 @@ function App() {
                   <div className="section-line"><span>CDL INDICATORS</span><strong>MINIMUM-THRESHOLD MODEL</strong></div>
                   <div className="indicator-grid">{indicatorsList.map(([label, value]) => <div className="indicator-row" key={label}><div><span>{label}</span><strong>{value.toFixed(1)} / 100</strong></div><div className="progress-track"><i style={{ width: `${value}%` }}/></div></div>)}</div>
                   <div className="cdl-readiness"><div><span>NEXT LEVEL · CDL {Math.min(5, colony.cdl + 1)}</span><strong>{cdlReport.nextCdlReadiness.toFixed(1)}% readiness</strong></div><p>{cdlReport.nextCdlEligible ? "Capability thresholds met. Administrative approval and a funded development decision are still required." : cdlReport.unmetRequirements.join(" ")}</p></div>
+                  <div className="colony-operational-columns">
+                    <section>
+                      <div className="section-line"><span>LOCAL INDUSTRIAL CAPABILITY</span><strong>{location.facilities.length} FACILITIES</strong></div>
+                      {location.facilities.length === 0 && <p className="empty-note">No installed facilities currently support local production.</p>}
+                      {location.facilities.map((facility) => <div className="colony-facility-row" key={facility.id}>
+                        <div><strong>{facility.name}</strong><small>{facility.operatingMode.toUpperCase()} · {Math.round(facility.condition * 100)}% condition</small></div>
+                        <span className={facility.productionEnabled && facility.condition > 0 ? "positive" : "negative"}>{facility.lastBlockedReason ? facility.lastBlockedReason.replaceAll("-", " ").toUpperCase() : facility.productionEnabled ? "OPERATING" : "STOPPED"}</span>
+                      </div>)}
+                    </section>
+                    <section>
+                      <div className="section-line"><span>ESSENTIAL SUPPLY COVERAGE</span><strong>LOCAL STOCK POSITION</strong></div>
+                      {(["food", "water", "medicine"] as const).map((id) => {
+                        const item = COMMODITIES.find((commodity) => commodity.id === id)!;
+                        const stock = location.inventory[id] ?? 0;
+                        const dailyUse = location.consumptionPerDay[id] ?? 0;
+                        const days = dailyUse > 0 ? stock / dailyUse : Infinity;
+                        const coverage = location.targetStock[id] > 0 ? Math.min(100, stock / location.targetStock[id] * 100) : stock > 0 ? 100 : 0;
+                        return <div className="colony-supply-row" key={id}><div><strong>{item.name}</strong><small>{tonnes(stock)} in local stock · {Number.isFinite(days) ? `${days.toFixed(1)} days at current use` : "No recorded daily use"}</small></div><div className="progress-track"><i style={{ width: `${coverage}%` }}/></div></div>;
+                      })}
+                    </section>
+                  </div>
                   <div className="finance-grid">
                     <div><span>OPERATING FUNDS</span><strong>{currency(colony.finances.operatingFunds)}</strong></div>
                     <div><span>COMMITTED FUNDS</span><strong>{currency(colony.finances.committedFunds)}</strong></div>
