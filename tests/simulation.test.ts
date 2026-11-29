@@ -1090,9 +1090,16 @@ test("population consumption can use essential reserves and reallocate developme
   reserveDevelopmentStock(luna, "food", 0.8);
   const crisis = consumePopulationStock(luna, "food", 22);
   assert.equal(crisis.consumedT, 22);
-  assert.equal(crisis.reallocatedDevelopmentT, 0.4);
+  assert.equal(crisis.reallocatedDevelopmentT, 0.8, "the remaining committed stock becomes essential reserve when the physical store falls below its target");
   assert.equal(luna.inventory.food, 0.4);
-  assert.equal(getStockBuckets(luna, "food").developmentCommittedT, 0.4);
+  assert.equal(getStockBuckets(luna, "food").developmentCommittedT, 0);
+
+  luna.inventory.metals = 1;
+  reserveDevelopmentStock(luna, "metals", 0.5);
+  const industrialUse = consumeLocalDemandStock(luna, "metals", 0.75);
+  assert.equal(industrialUse.consumedT, 0.5);
+  assert.equal(industrialUse.reallocatedDevelopmentT, 0);
+  assert.equal(luna.inventory.metals, 0.5, "non-essential use must not consume development-committed materials");
 });
 
 test("one-year simulation preserves physical inventory, deposit, fleet and contract invariants", () => {
