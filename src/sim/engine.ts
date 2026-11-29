@@ -1668,6 +1668,7 @@ function processDailyReview(state: GameState): void {
   // expire due obligations at this exact scheduled boundary rather than
   // rescanning the entire historical contract list every simulation minute.
   processCargoContractDeadlines(state);
+  processPeopleContractEvents(state);
   for (const location of state.locations) {
     if (location.colony) {
       for (const id of ["food", "water", "medicine"] as CommodityId[]) {
@@ -1767,7 +1768,6 @@ function tickMinute(state: GameState): void {
   state.simHours = (previousMinute + 1) / 60;
   processMarketOrderExpiries(state);
   processResourceSurveys(state);
-  processPeopleContractEvents(state);
   processFacilityRepairs(state);
   for (const order of [...state.productionOrders]) {
     order.remainingHours -= 1 / 60;
