@@ -1013,10 +1013,7 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
         deliveredByShip.set(offer.offerId, delivered);
 
         const remainingManifest = remainingByShip.get(offer.offerId) ?? {};
-        const before = remainingManifest[commodityId] ?? 0;
-        const after = round3(Math.max(0, before - filled));
-        if (after > 0.0001) remainingManifest[commodityId] = after;
-        else delete remainingManifest[commodityId];
+        transferCommodity(remainingManifest, destination.inventory, commodityId, filled);
         remainingByShip.set(offer.offerId, remainingManifest);
       }
 
@@ -1058,24 +1055,16 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
       needs,
       offers: remainingOffers
     });
-    let acceptedTotal = 0;
-
     for (const allocation of allocations) {
       if (allocation.acceptedT <= 0) continue;
-      acceptedTotal += allocation.acceptedT;
       revenueByShip.set(allocation.offerId, round3((revenueByShip.get(allocation.offerId) ?? 0) + allocation.revenue));
       const delivered = deliveredByShip.get(allocation.offerId) ?? [];
       delivered.push(`${allocation.acceptedT.toFixed(1)} t ${commodityDefinition(commodityId).shortName} (${allocation.tiers.map((tier) => tier.label.toLowerCase()).join(", ")})`);
       deliveredByShip.set(allocation.offerId, delivered);
 
       const remaining = remainingByShip.get(allocation.offerId) ?? {};
-      const rejected = round3(Math.max(0, allocation.rejectedT));
-      if (rejected > 0) remaining[commodityId] = rejected;
-      else delete remaining[commodityId];
+      transferCommodity(remaining, destination.inventory, commodityId, allocation.acceptedT);
       remainingByShip.set(allocation.offerId, remaining);
-    }
-    if (acceptedTotal > 0) {
-      destination.inventory[commodityId] = round3((destination.inventory[commodityId] ?? 0) + acceptedTotal);
     }
   }
 
