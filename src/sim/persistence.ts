@@ -1,5 +1,5 @@
 import type {
-  CargoTransportContract, ColonyProfile, CommodityId, GameState, Location
+  CargoTransportContract, ColonyProfile, GameState, Location
 } from "./types";
 import { COMMODITIES, createInitialState } from "./seed";
 
@@ -129,8 +129,9 @@ export function deserializeGameState(raw: string | null): GameState {
   const fresh = createInitialState();
   clearNewGameOfferEscrow(fresh);
 
-  const savedLocations = saved.locations.filter((item) => isRecord(item) && typeof item.id === "string");
-  const savedLocationById = new Map(savedLocations.map((item) => [String((item as PlainRecord).id), item]));
+  const savedLocationsRaw: unknown[] = Array.isArray(saved.locations) ? saved.locations : [];
+  const savedLocations = savedLocationsRaw.filter((item: unknown): item is PlainRecord => isRecord(item) && typeof item.id === "string");
+  const savedLocationById = new Map<string, unknown>(savedLocations.map((item) => [String(item.id), item] as const));
   const restoredLocations = fresh.locations.map((location) =>
     mergeLocation(location, savedLocationById.get(location.id))
   );
@@ -162,9 +163,12 @@ export function deserializeGameState(raw: string | null): GameState {
   }
 
   if (Array.isArray(saved.ships)) {
-    const savedShips = saved.ships
+    const savedShips: GameState["ships"] = (saved.ships as unknown[])
       .filter(isRecord)
-      .map((ship) => ({ ...ship, ownerCompanyId: ship.ownerCompanyId ?? "player" }));
+      .map((ship) => ({
+        ...ship,
+        ownerCompanyId: typeof ship.ownerCompanyId === "string" ? ship.ownerCompanyId : "player"
+      } as unknown as GameState["ships"][number]));
     const seededRivals = fresh.ships.filter((ship) =>
       ship.ownerCompanyId && ship.ownerCompanyId !== "player"
       && !savedShips.some((savedShip) => savedShip.id === ship.id)
@@ -173,8 +177,8 @@ export function deserializeGameState(raw: string | null): GameState {
   }
 
   if (Array.isArray(saved.worlds)) fresh.worlds = saved.worlds as typeof fresh.worlds;
-  if (isRecord(saved.shipyardStock)) fresh.shipyardStock = { ...fresh.shipyardStock, ...saved.shipyardStock };
-  if (isRecord(saved.shipyardMaterials)) fresh.shipyardMaterials = { ...fresh.shipyardMaterials, ...saved.shipyardMaterials };
+  if (isRecord(saved.shipyardStock)) fresh.shipyardStock = { ...fresh.shipyardStock, ...(saved.shipyardStock as Record<string, number>) };
+  if (isRecord(saved.shipyardMaterials)) fresh.shipyardMaterials = { ...fresh.shipyardMaterials, ...(saved.shipyardMaterials as GameState["shipyardMaterials"]) };
   if (Array.isArray(saved.productionOrders)) fresh.productionOrders = saved.productionOrders as typeof fresh.productionOrders;
   if (Array.isArray(saved.contracts)) {
     const unique = new Map<string, CargoTransportContract>();
