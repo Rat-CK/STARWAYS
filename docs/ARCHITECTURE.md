@@ -21,6 +21,7 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 - `src/sim/contracts.ts` — colony-funded freight-board generation, inbound-capacity reservations and escrow release.
 - `src/sim/persistence.ts` — whole-state JSON serialization, seeded-default migration, and validation of saved contracts, market orders, local price history, AI warehouse state and market trade history.
 - `src/sim/engine.ts` — physical inventory operations, market transactions, ship control, freight-contract transitions, minute clock and scheduled processing.
+- `src/components/mapNavigation.ts` — pure cursor-anchored zoom and viewport-centering transforms used by the strategic system map.
 - `src/components/SolarSystemView.tsx` — orbital plotting, planetary positions, asteroid depots, ship tracks and selection.
 - `src/App.tsx` — command interface, screen navigation, player actions, contract board and browser save integration.
 - `src/styles.css` — restrained, flat command-interface design system.

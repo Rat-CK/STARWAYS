@@ -6,6 +6,7 @@ on:
       - main
       - rebuild/0.5.5-master-design
       - rebuild/0.6.1-celestial-body-foundation
+      - rebuild/0.6.2-system-map-interaction
   pull_request:
     branches:
       - main

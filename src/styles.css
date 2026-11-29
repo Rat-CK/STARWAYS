@@ -714,3 +714,68 @@ select, input { min-height: 31px; padding: 5px 8px; border: 1px solid var(--line
   .player-company-columns { grid-template-columns: 1fr; }
   .player-company-pulse { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+
+/* 0.6.2 — persistent map navigation, kept separate from the simulation clock. */
+.map-navigation-controls {
+  position: absolute;
+  top: 42px;
+  left: 13px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid rgba(91, 116, 130, .7);
+  border-radius: 3px;
+  background: rgba(12, 21, 29, .94);
+  box-shadow: 0 5px 18px rgba(0, 0, 0, .22);
+}
+.map-navigation-controls button {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 27px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: #c4d2d8;
+  cursor: pointer;
+}
+.map-navigation-controls button:hover {
+  border-color: #526a76;
+  background: #1b2a34;
+  color: #d7e9ee;
+}
+.map-navigation-controls button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.map-navigation-controls .map-zoom-readout {
+  min-width: 43px;
+  padding: 0 4px;
+  color: #b2d56a;
+  text-align: center;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.map-navigation-controls > i {
+  width: 1px;
+  height: 17px;
+  margin: 0 2px;
+  background: #344650;
+}
+.aurora-map-caption {
+  left: 13px;
+  top: 84px;
+}
+.aurora-map-caption span + span { color: #748792; }
+.aurora-map-stage { touch-action: none; }
+@media (max-width: 720px) {
+  .map-navigation-controls { top: 40px; left: 8px; }
+  .aurora-map-caption { top: 79px; left: 9px; }
+  .aurora-map-caption span + span { display: none; }
+  .aurora-map-legend { left: 9px; bottom: 9px; gap: 9px; font-size: 8px; }
+  .map-ship-inspector { top: 118px; right: 8px; width: min(320px, calc(100% - 16px)); }
+}

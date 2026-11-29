@@ -10,6 +10,19 @@
 
 This is the implementation checklist required by §50 of the Master Design Document. Status describes verified behaviour, not the presence of a type, data field or screen. “Implemented slice” is deliberately bounded to the behaviour listed; it does not mean the whole requirement or Alpha scope is complete.
 
+## 0.6.2 — System Map & Interaction
+
+Implemented slice:
+- Map zoom range is expanded to 0.35×–8×, with cursor-anchored wheel zoom so the world point beneath the pointer remains stationary.
+- Persistent zoom-in and zoom-out controls expose the current zoom percentage; reset restores the original system framing.
+- Focus Selected Body centres the selected planet, moon, asteroid prospect, star or orbital station without changing the current zoom level.
+- Ship hit targets take priority in near-overlap cases, reducing accidental body selection where vessels are plotted close to infrastructure or settlements.
+- Navigation controls are keyboard-focusable, labelled for assistive technology and adapted for narrow viewports.
+- Pan, zoom and focus are display-only transforms; simulation time, orbital calculations, ship positions and save data are not modified by map navigation.
+- Pure navigation transforms are isolated in `src/components/mapNavigation.ts` and covered by regression tests for cursor anchoring, zoom bounds and focus centring.
+
+The map interaction update is additive; the celestial identity model and economic-location separation from 0.6.1 are preserved.
+
 ## 0.6.1 — Celestial Body Foundation
 
 Implemented slice:
@@ -61,6 +74,10 @@ The current simulation suite contains 53 tests. The latest fully verified build 
 - Local market price history records daily physical stock, reference price, marginal buy price and marginal sell price separately for each location and commodity. Histories are bounded to 180 observations, survive save/load, and the Markets screen displays the latest seven observations for the selected commodity.
 - Rival companies publish funded local buy and sell limit orders. A shared price-time matcher crosses player and rival orders in either direction, prevents self-trading, and executes at the earlier resting order's price. Buy-side escrow and sell-side physical stock are reserved and settled atomically; rival buyers receive physical stock into finite local warehouses, while rival sellers receive proceeds only for goods they actually reserved. AI warehouse stock carries a weighted acquisition-cost ledger; sell limits protect the company's configured minimum margin, and expired sell orders return both stock and cost basis. Rival buying respects warehouse capacity and does not compete with cargo already committed to active fleet work.
 - Market fills are recorded in a persistent local trade tape with buyer, seller, commodity, quantity, price and value. The Markets screen displays the latest ten local trades; the trade tape is save/load validated and bounded to 300 records.\n- Location inventory is still one physical pool, now allocated into derived essential reserve, explicit development commitment and surplus buckets. Market withdrawals and industrial inputs use surplus only; essential consumption can use reserves and release project commitments when required for continuity. Three new regression tests cover the bucket calculation, protected withdrawals, development allocation and save/load.
+
+## 0.6.2 verification
+
+The 0.6.2 branch adds two navigation regression tests. Final CI evidence will be recorded after the branch build and simulation suite complete.
 
 ## Requirements traceability
 
@@ -114,7 +131,9 @@ The current simulation suite contains 53 tests. The latest fully verified build 
 
 ## Next implementation sequence
 
-1. Extend deterministic scheduler, inventory conservation and save/load round-trip tests before extending long-running simulation behaviour; atomic stock-transfer and market-demand policy slices now pass CI.
+1. Continue the System Map interaction audit with browser-level playtesting across desktop and narrow viewports; check label collisions, selection accuracy and ship/body overlap under dense traffic.
+2. Implement the next planned Planet / Colony / Market dossier iteration without moving economic state back into celestial-body records.
+3. Extend deterministic scheduler, inventory conservation and save/load round-trip tests before extending long-running simulation behaviour; atomic stock-transfer and market-demand policy slices now pass CI.
 2. Complete the physical logistics layer: multi-waypoint route execution, blocked-step reasons, and contract edge cases.
 3. Expand passenger/workforce edge cases: alternate origins, late arrivals, unavailable return ships/fuel and interrupted assignments.
 4. Extend autonomous procurement with explicit production forecasts, substitution/discretionary-demand reductions, more detailed cash budgets and interrupted/lost-shipment handling; the funded buy-order and physical rival/player fulfilment slice is now tested.

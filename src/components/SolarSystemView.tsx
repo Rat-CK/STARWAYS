@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
-import { ArrowUpRight, Rocket } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight, LocateFixed, Minus, Plus, RotateCcw, Rocket } from "lucide-react";
 import { COMMODITIES } from "../sim/seed";
 import { formatDuration, formatGameDate, getDesign } from "../sim/engine";
 import type { CelestialBody, GameState } from "../sim/types";
+import { centerMapOnPoint, zoomMapAtPoint } from "./mapNavigation";
 
 type Props = {
   ships: GameState["ships"];
@@ -278,7 +279,46 @@ export default function SolarSystemView(props: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const propsRef = useRef(props);
   const transformRef = useRef({ panX: 0, panY: 0, zoom: 1 });
+  const [zoomDisplay, setZoomDisplay] = useState(1);
   const hitTargetsRef = useRef<HitTarget[]>([]);
+
+  const setMapZoom = (nextZoom: number, anchor?: Point) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const width = rect.width;
+    const height = rect.height;
+    transformRef.current = zoomMapAtPoint(
+      transformRef.current,
+      { x: anchor?.x ?? width / 2, y: anchor?.y ?? height / 2 },
+      { width, height },
+      nextZoom
+    );
+    setZoomDisplay(transformRef.current.zoom);
+  };
+
+  const resetMapView = () => {
+    transformRef.current = { panX: 0, panY: 0, zoom: 1 };
+    setZoomDisplay(1);
+  };
+
+  const focusSelectedBody = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const positions = getSystemPositions(propsRef.current.simHours);
+    const id = propsRef.current.selectedBodyId;
+    let point: Point = { x: 0, y: 0 };
+    if (id === "mercury" || id === "venus" || id === "earth" || id === "mars") point = positions[id];
+    else if (id === "luna") point = positions.moon;
+    else if (id.startsWith("belt-prospect-")) point = positions.asteroids[id] ?? point;
+    else if (id === "earth-orbit-station") point = { x: positions.earth.x + .035, y: positions.earth.y - .025 };
+    transformRef.current = centerMapOnPoint(
+      transformRef.current,
+      point,
+      { width: rect.width, height: rect.height }
+    );
+  };
   const tickRef = useRef({ at: 0 });
   propsRef.current = props;
 
@@ -328,7 +368,8 @@ export default function SolarSystemView(props: Props) {
       let bestDistance = Infinity;
       for (const target of hitTargetsRef.current) {
         const distance = Math.hypot(x - target.x, y - target.y);
-        if (distance <= target.radius + 3 && distance < bestDistance) {
+        const shipTieBreak = target.kind === "ship" && best?.kind !== "ship" && distance <= bestDistance + 2;
+        if (distance <= target.radius + 3 && (distance < bestDistance - 2 || shipTieBreak)) {
           best = target;
           bestDistance = distance;
         }
@@ -544,16 +585,14 @@ export default function SolarSystemView(props: Props) {
       const rect = canvas.getBoundingClientRect();
       const cursorX = event.clientX - rect.left;
       const cursorY = event.clientY - rect.top;
-      const oldZoom = transformRef.current.zoom;
-      const newZoom = Math.max(.55, Math.min(4.5, oldZoom * Math.exp(-event.deltaY * .001)));
-      const centerX = width / 2 + transformRef.current.panX;
-      const centerY = height / 2 + transformRef.current.panY;
-      const worldX = (cursorX - centerX) / (Math.min(width, height) * .40 / 1.68 * oldZoom);
-      const worldY = (cursorY - centerY) / (Math.min(width, height) * .40 / 1.68 * oldZoom);
-      const baseScale = Math.min(width, height) * .40 / 1.68;
-      transformRef.current.panX += worldX * baseScale * (oldZoom - newZoom);
-      transformRef.current.panY += worldY * baseScale * (oldZoom - newZoom);
-      transformRef.current.zoom = newZoom;
+      const newZoom = transformRef.current.zoom * Math.exp(-event.deltaY * .00135);
+      transformRef.current = zoomMapAtPoint(
+        transformRef.current,
+        { x: cursorX, y: cursorY },
+        { width, height },
+        newZoom
+      );
+      setZoomDisplay(transformRef.current.zoom);
     };
 
     const handleClick = (event: MouseEvent) => {
@@ -609,6 +648,14 @@ export default function SolarSystemView(props: Props) {
         <div className="aurora-map-caption">
           <span>SOL SYSTEM · TOP-DOWN PLOT</span>
           <span>DRAG TO PAN · SCROLL TO ZOOM · CLOCKWISE ORBITS</span>
+        </div>
+        <div className="map-navigation-controls" role="group" aria-label="Map navigation controls">
+          <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => setMapZoom(transformRef.current.zoom * 1.35)}><Plus size={15}/></button>
+          <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => setMapZoom(transformRef.current.zoom / 1.35)}><Minus size={15}/></button>
+          <span className="map-zoom-readout">{Math.round(zoomDisplay * 100)}%</span>
+          <i/>
+          <button type="button" aria-label="Focus selected celestial body" title="Focus selected body" onClick={focusSelectedBody}><LocateFixed size={14}/></button>
+          <button type="button" aria-label="Reset map view" title="Reset map view" onClick={resetMapView}><RotateCcw size={14}/></button>
         </div>
         <div className="aurora-map-legend">
           <span><i className="aurora-key orbit-key" /> ORBITAL PATH</span>

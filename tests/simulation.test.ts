@@ -5,6 +5,7 @@ import { COMMODITIES, createInitialState } from "../src/sim/seed";
 import { acceptCargoContract, acceptPeopleContract, advanceHours, boardPeopleContract, cancelMarketOrder, getDepartureFuelCost, getDepartureFuelRequirement, getShipFuelCapacity, getDesign, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, purchaseGoods, refuelShip, startAutomatedRoute, startFacilityRepair, startResourceSurvey } from "../src/sim/engine";
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
 import { assertCelestialCatalogueValid, CELESTIAL_BODIES, getCelestialBody, getEconomicLocationsForBody } from "../src/sim/celestialBodies";
+import { centerMapOnPoint, MAX_MAP_ZOOM, MIN_MAP_ZOOM, zoomMapAtPoint } from "../src/components/mapNavigation";
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
 import { WORLD_PROFILES } from "../src/sim/worlds";
 import { deserializeGameState, serializeGameState } from "../src/sim/persistence";
@@ -15,6 +16,37 @@ import { marketHistoryKey, recordMarketPricePoint } from "../src/sim/marketHisto
 import { findCrossCompanyMatches } from "../src/sim/marketOrderMatching";
 import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, reserveCompanyWarehouseStock } from "../src/sim/companyWarehouse";
 import type { GameState } from "../src/sim/types";
+
+test("map zoom preserves the world point beneath its screen anchor", () => {
+  const viewport = { width: 1200, height: 800 };
+  const initial = { panX: 85, panY: -42, zoom: 1.4 };
+  const anchor = { x: 870, y: 315 };
+  const baseScale = Math.min(viewport.width, viewport.height) * 0.40 / 1.68;
+  const worldBefore = {
+    x: (anchor.x - (viewport.width / 2 + initial.panX)) / (baseScale * initial.zoom),
+    y: (anchor.y - (viewport.height / 2 + initial.panY)) / (baseScale * initial.zoom)
+  };
+  const zoomed = zoomMapAtPoint(initial, anchor, viewport, 3.2);
+  const worldAfter = {
+    x: (anchor.x - (viewport.width / 2 + zoomed.panX)) / (baseScale * zoomed.zoom),
+    y: (anchor.y - (viewport.height / 2 + zoomed.panY)) / (baseScale * zoomed.zoom)
+  };
+  assert.ok(Math.abs(worldBefore.x - worldAfter.x) < 1e-10);
+  assert.ok(Math.abs(worldBefore.y - worldAfter.y) < 1e-10);
+  assert.equal(zoomMapAtPoint(initial, anchor, viewport, 99).zoom, MAX_MAP_ZOOM);
+  assert.equal(zoomMapAtPoint(initial, anchor, viewport, 0.01).zoom, MIN_MAP_ZOOM);
+});
+
+test("map focus centres a selected body without changing zoom", () => {
+  const viewport = { width: 1000, height: 700 };
+  const initial = { panX: 14, panY: 22, zoom: 2.5 };
+  const body = { x: -0.72, y: 1.13 };
+  const focused = centerMapOnPoint(initial, body, viewport);
+  const baseScale = Math.min(viewport.width, viewport.height) * 0.40 / 1.68;
+  assert.ok(Math.abs(viewport.width / 2 + focused.panX + body.x * baseScale * focused.zoom - viewport.width / 2) < 1e-10);
+  assert.ok(Math.abs(viewport.height / 2 + focused.panY + body.y * baseScale * focused.zoom - viewport.height / 2) < 1e-10);
+  assert.equal(focused.zoom, initial.zoom);
+});
 
 test("celestial body identities exist independently of economic locations", () => {
   assertCelestialCatalogueValid();
