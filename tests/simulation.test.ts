@@ -652,6 +652,41 @@ test("facility repairs refuse to start without local physical Machine Parts", ()
   assert.equal(facility.failureStartedAtHours, initial.simHours);
 });
 
+
+test("rival carriers physically fulfil colony-funded freight contracts through local markets", () => {
+  const initial = createInitialState();
+  const offer = initial.contracts.find((contract) =>
+    contract.status === "available" && contract.originId === "earth-surface" && contract.commodityId === "food"
+  )!;
+  const carrier = initial.companies.find((company) => company.id === "helios-freight")!;
+  const ship = initial.ships.find((item) => item.ownerCompanyId === carrier.id)!;
+  const design = getDesign(ship.designId);
+  const initialBalance = carrier.credits;
+
+  const dispatched = advanceHours(initial, 24);
+  const assigned = dispatched.contracts.find((contract) => contract.id === offer.id)!;
+  const assignedShip = dispatched.ships.find((item) => item.id === ship.id)!;
+  assert.equal(assigned.status, "picked_up");
+  assert.equal(assigned.assignedShipId, ship.id);
+  assert.equal(assigned.pickedUpAtHours, 24);
+  assert.equal(assignedShip.activeContractId, offer.id);
+  assert.equal(assignedShip.status, "in_transit");
+  assert.equal(assignedShip.cargo.food, offer.quantityT);
+  const balanceAfterFuel = dispatched.companies.find((company) => company.id === carrier.id)!.credits;
+  assert.ok(balanceAfterFuel < initialBalance, "the carrier must pay its own departure fuel");
+
+  const delivered = advanceHours(dispatched, design.travelHours);
+  const completed = delivered.contracts.find((contract) => contract.id === offer.id)!;
+  const arrivedShip = delivered.ships.find((item) => item.id === ship.id)!;
+  const finalCompany = delivered.companies.find((company) => company.id === carrier.id)!;
+  assert.equal(completed.status, "completed");
+  assert.equal(completed.completedAtHours, 24 + design.travelHours);
+  assert.equal(arrivedShip.activeContractId, undefined);
+  assert.equal(arrivedShip.cargo.food ?? 0, 0);
+  assert.ok(finalCompany.credits > balanceAfterFuel, "the carrier receives the colony's escrow only after physical delivery");
+  assert.ok(delivered.activities.some((activity) => activity.message.includes(carrier.name + " accepted and dispatched " + offer.id)));
+});
+
 test("one-year simulation preserves physical inventory, deposit, fleet and contract invariants", () => {
   const state = advanceHours(createInitialState(), 24 * 365);
   assertLongRunInvariants(state, 1);
