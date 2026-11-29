@@ -6,13 +6,13 @@
 **Design authority:** [Master Design Document v1.0](MASTER_DESIGN_DOCUMENT.md)  
 **Current state:** Pre-Alpha — the §48 Alpha quality gate is not met.
 
-**Latest completed verification:** GitHub Actions run #283 passed at commit `cecb33e48fd48266f1f481d847876c723d33ced8`: 46/46 simulation tests, TypeScript type-check and Vite production build.
+**Latest completed verification:** GitHub Actions run #288 passed at commit `58c84741d9ca58a511df325165858177b264c43c`: 46/46 simulation tests, TypeScript type-check and Vite production build.
 
 This is the implementation checklist required by §50 of the Master Design Document. Status describes verified behaviour, not the presence of a type, data field or screen. “Implemented slice” is deliberately bounded to the behaviour listed; it does not mean the whole requirement or Alpha scope is complete.
 
 ## Verified evidence in the current branch
 
-The current simulation suite contains 46 tests. The latest fully verified build is run #283 at commit `cecb33e48fd48266f1f481d847876c723d33ced8`.
+The current simulation suite contains 46 tests. The latest fully verified build is run #288 at commit `58c84741d9ca58a511df325165858177b264c43c`.
 
 - World catalogue validation rejects environmental classes above the asteroid and moon limits.
 - Marginal market purchases are limited by physical stock and price progressively as stock coverage falls.
