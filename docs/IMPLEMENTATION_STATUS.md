@@ -13,7 +13,7 @@ This is the implementation checklist required by §50 of the Master Design Docum
 ## 0.6.3 — World, Colony & Market Interface
 
 Implemented slice:
-- The System workspace keeps the solar-system map visible beside one persistent information panel. World, Colony and Market are internal tabs within that panel, not separate destinations or full-page views.
+- The System workspace keeps the solar-system map visible beside one persistent information panel. Map zoom ranges from 35% to 1200%, allowing close inspection of individual bodies while retaining the same map and information panel. World, Colony and Market are internal tabs within that panel, not separate destinations or full-page views.
 - Selecting a celestial body updates the panel's physical-world context and its associated economic location. Selecting a listed economic location updates the shared body/location context.
 - The World tab presents intrinsic environmental characteristics, class, terraforming potential, constraints and associated economic locations without conflating physical bodies and economic sites.
 - The Colony tab is enabled only when an associated economic location has a colony. It summarises population, deposits, facilities, power, facility operating state, essential supply coverage and colony finances.
