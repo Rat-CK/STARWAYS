@@ -430,29 +430,6 @@ function addActivity(state: GameState, message: string, kind: GameState["activit
   });
   state.activities = state.activities.slice(0, 60);
 }
-export function purchaseGoods(state: GameState, locationId: string, commodityId: CommodityId, quantityT: number): GameState {
-  const next = structuredClone(state);
-  const location = getLocation(next, locationId);
-  const quantity = round3(quantityT);
-  if (!Number.isFinite(quantity) || quantity <= 0) throw new Error("Enter a quantity greater than zero.");
-  const availableStock = getMarketAvailableStock(location, commodityId);
-  if (availableStock + 0.0001 < quantity) throw new Error("The market does not have enough surplus stock after essential reserves and development commitments.");
-  const quote = quoteMarketPurchase(
-    commodityDefinition(commodityId).basePrice,
-    availableStock,
-    getMarketSurplusTargetT(location, commodityId),
-    quantity
-  );
-  if (quote.purchasedT + 0.0001 < quantity) throw new Error("The market does not have enough physical stock for that quantity.");
-  const total = quote.totalCost;
-  if (next.credits + 0.0001 < total) throw new Error("Your company does not have enough credits.");
-  transferCommodity(location.inventory, location.companyInventory, commodityId, quantity);
-  next.credits = round3(next.credits - total);
-  recordMarketTrade(next, location.id, commodityId, "player", "local-market", quantity, total);
-  addActivity(next, `Purchased ${quantity.toFixed(1)} t of ${commodityDefinition(commodityId).shortName} at ${location.name} for ${Math.round(total).toLocaleString()} cr. (average ${Math.round(quote.averagePrice).toLocaleString()} cr/t).`, "trade");
-  return next;
-}
-
 export function buyShip(state: GameState, designId: string): GameState {
   const next = structuredClone(state);
   const design = getDesign(designId);
