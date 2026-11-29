@@ -1,4 +1,5 @@
 import { COMMODITIES, SHIP_DESIGNS } from "./seed";
+import { allocateConcurrentDeliveries, quoteMarketPurchase } from "./markets";
 import { FACILITY_DEFINITIONS } from "./economy";
 import type { CommodityId, GameState, Location, MarketBidQuote, Ship, ShipDesign } from "./types";
 
@@ -35,61 +36,36 @@ function commodityDefinition(id: CommodityId) {
 export function getMarketPrice(location: Location, commodityId: CommodityId): number {
   const definition = commodityDefinition(commodityId);
   const stock = location.inventory[commodityId] ?? 0;
-  const target = Math.max(1, location.marketNeeds?.[commodityId]?.reserveTargetT ?? location.targetStock[commodityId] ?? 1);
-  const coverage = stock / target;
-  let multiplier = 1;
-  if (coverage < 0.08) multiplier = 1.85;
-  else if (coverage < 0.25) multiplier = 1.6;
-  else if (coverage < 0.5) multiplier = 1.35;
-  else if (coverage < 0.8) multiplier = 1.15;
-  else if (coverage <= 1.15) multiplier = 1;
-  else if (coverage <= 1.5) multiplier = 0.82;
-  else if (coverage <= 2) multiplier = 0.62;
-  else multiplier = 0.42;
-  const needs = location.marketNeeds?.[commodityId];
-  if (needs?.emergencyDemandT && needs.emergencyDemandT > 0) multiplier = Math.max(multiplier, 1.85);
-  else if (needs?.expansionDemandT && needs.expansionDemandT > 0) multiplier = Math.max(multiplier, 1.28);
-  return Math.round(definition.basePrice * clamp(multiplier, 0.35, 2));
+  const target = location.marketNeeds?.[commodityId]?.reserveTargetT
+    ?? location.targetStock[commodityId]
+    ?? 1;
+  if (stock <= 0) return Math.round(definition.basePrice * 1.85);
+  const quote = quoteMarketPurchase(definition.basePrice, stock, target, Math.min(1, stock));
+  return quote.averagePrice || Math.round(definition.basePrice * 1.85);
 }
 
 /** Marginal price paid by a local market for a physical delivery. */
 export function quoteMarketDelivery(location: Location, commodityId: CommodityId, quantityT: number): MarketBidQuote {
   const needs = location.marketNeeds?.[commodityId];
-  const current = location.inventory[commodityId] ?? 0;
-  const capacity = location.marketCapacity?.[commodityId] ?? Math.max(location.targetStock[commodityId] * 1.75, location.targetStock[commodityId] + 1);
-  const requested = Math.max(0, round3(quantityT));
-  let remaining = requested;
-  let stock = current;
-  let revenue = 0;
-  const tiers: MarketBidQuote["tiers"] = [];
-  const base = commodityDefinition(commodityId).basePrice;
-  const take = (label: string, amount: number, multiplier: number) => {
-    const room = Math.max(0, capacity - stock);
-    const quantity = round3(Math.min(remaining, Math.max(0, amount), room));
-    if (quantity <= 0) return;
-    const unitPrice = Math.round(base * multiplier);
-    tiers.push({ label, quantityT: quantity, unitPrice });
-    revenue += quantity * unitPrice;
-    remaining = round3(remaining - quantity);
-    stock = round3(stock + quantity);
-  };
-  if (needs) {
-    take("Emergency", needs.emergencyDemandT, 1.85);
-    take("Expansion", needs.expansionDemandT, 1.3);
-    take("Operational", needs.operationalDemandT, 1);
-  }
-  const reserveTarget = needs?.reserveTargetT ?? location.targetStock[commodityId] ?? 0;
-  take("Reserve replenishment", Math.max(0, reserveTarget - stock), 0.97);
-  // Beyond planned demand, the local market only buys modest top-ups at a steep discount.
-  take("Surplus absorption", Math.max(0, capacity - stock), 0.42);
-  const acceptedT = round3(requested - remaining);
+  const target = needs?.reserveTargetT ?? location.targetStock[commodityId] ?? 0;
+  const capacity = needs?.storageCapacityT
+    ?? location.marketCapacity?.[commodityId]
+    ?? Math.max(target * 1.75, target + 1);
+  const result = allocateConcurrentDeliveries({
+    basePrice: commodityDefinition(commodityId).basePrice,
+    currentStockT: location.inventory[commodityId] ?? 0,
+    capacityT: capacity,
+    reserveTargetT: target,
+    needs,
+    offers: [{ offerId: "single-delivery", quantityT }]
+  })[0];
   return {
-    requestedT: requested,
-    acceptedT,
-    rejectedT: round3(remaining),
-    revenue: round3(revenue),
-    averagePrice: acceptedT > 0 ? round3(revenue / acceptedT) : 0,
-    tiers
+    requestedT: result?.requestedT ?? 0,
+    acceptedT: result?.acceptedT ?? 0,
+    rejectedT: result?.rejectedT ?? 0,
+    revenue: result?.revenue ?? 0,
+    averagePrice: result?.averagePrice ?? 0,
+    tiers: result?.tiers ?? []
   };
 }
 
@@ -118,13 +94,19 @@ export function purchaseGoods(state: GameState, locationId: string, commodityId:
   const quantity = round3(quantityT);
   if (!Number.isFinite(quantity) || quantity <= 0) throw new Error("Enter a quantity greater than zero.");
   if ((location.inventory[commodityId] ?? 0) + 0.0001 < quantity) throw new Error("The market does not have enough physical stock.");
-  const price = getMarketPrice(location, commodityId);
-  const total = price * quantity;
-  if (next.credits < total) throw new Error("Your company does not have enough credits.");
+  const quote = quoteMarketPurchase(
+    commodityDefinition(commodityId).basePrice,
+    location.inventory[commodityId] ?? 0,
+    location.marketNeeds?.[commodityId]?.reserveTargetT ?? location.targetStock[commodityId],
+    quantity
+  );
+  if (quote.purchasedT + 0.0001 < quantity) throw new Error("The market does not have enough physical stock for that quantity.");
+  const total = quote.totalCost;
+  if (next.credits + 0.0001 < total) throw new Error("Your company does not have enough credits.");
   location.inventory[commodityId] = round3(location.inventory[commodityId] - quantity);
   location.companyInventory[commodityId] = round3(location.companyInventory[commodityId] + quantity);
   next.credits = round3(next.credits - total);
-  addActivity(next, `Purchased ${quantity.toFixed(1)} t of ${commodityDefinition(commodityId).shortName} at ${location.name} for ${Math.round(total).toLocaleString()} cr.`, "trade");
+  addActivity(next, `Purchased ${quantity.toFixed(1)} t of ${commodityDefinition(commodityId).shortName} at ${location.name} for ${Math.round(total).toLocaleString()} cr. (average ${Math.round(quote.averagePrice).toLocaleString()} cr/t).`, "trade");
   return next;
 }
 
@@ -219,7 +201,16 @@ function dispatchAutomatedOutbound(state: GameState, ship: Ship): void {
     if (Math.abs(item.quantity / design.slotSizeT - Math.round(item.quantity / design.slotSizeT)) > 0.0001) throw new Error(`Route quantities must use ${design.slotSizeT} t increments.`);
     if (origin.inventory[item.id] + 0.0001 < item.quantity) throw new Error(`The ${origin.name} market lacks enough ${commodityDefinition(item.id).shortName}.`);
     total += item.quantity;
-    purchaseCost += getMarketPrice(origin, item.id) * item.quantity;
+    const purchaseQuote = quoteMarketPurchase(
+      commodityDefinition(item.id).basePrice,
+      origin.inventory[item.id] ?? 0,
+      origin.marketNeeds?.[item.id]?.reserveTargetT ?? origin.targetStock[item.id],
+      item.quantity
+    );
+    if (purchaseQuote.purchasedT + 0.0001 < item.quantity) {
+      throw new Error(`The ${origin.name} market cannot supply the requested ${commodityDefinition(item.id).shortName} quantity.`);
+    }
+    purchaseCost += purchaseQuote.totalCost;
   }
   if (total > getCargoLoadLimit(origin, design) + 0.0001) throw new Error("The route exceeds local cargo handling capacity.");
   const fuelCost = getDepartureFuelCost(origin, design);
@@ -228,6 +219,11 @@ function dispatchAutomatedOutbound(state: GameState, ship: Ship): void {
     origin.inventory[item.id] = round3(origin.inventory[item.id] - item.quantity);
     ship.cargo[item.id] = item.quantity;
   }
+  // Cargo is bought from real local stock before launch; the separate launch
+  // operation then deducts departure costs. This keeps automated and manual
+  // purchasing on the same cash-and-inventory path.
+  state.credits = round3(state.credits - purchaseCost);
+  addActivity(state, `${ship.name} bought ${total.toFixed(1)} t of route cargo at ${origin.name} for ${Math.round(purchaseCost).toLocaleString()} cr.`, "trade");
   launchShipInPlace(state, ship, order.destinationId);
 }
 export function startAutomatedRoute(state: GameState, shipId: string, destinationId: string, manifest: Partial<Record<CommodityId, number>>, repeat = true): GameState {
@@ -264,60 +260,125 @@ export function stopAutomatedRoute(state: GameState, shipId: string): GameState 
   return next;
 }
 
-function completeArrival(state: GameState, ship: Ship): void {
-  if (!ship.destinationId) return;
-  const destination = getLocation(state, ship.destinationId);
-  const order = ship.routeOrder;
-  let revenue = 0;
-  const delivered: string[] = [];
-  const remaining: Partial<Record<CommodityId, number>> = {};
-  for (const commodity of COMMODITIES) {
-    const quantity = ship.cargo[commodity.id] ?? 0;
-    if (quantity <= 0) continue;
-    const quote = quoteMarketDelivery(destination, commodity.id, quantity);
-    if (quote.acceptedT > 0) {
-      addCommodityStock(destination, commodity.id, quote.acceptedT);
-      revenue += quote.revenue;
-      delivered.push(`${quote.acceptedT.toFixed(1)} t ${commodity.shortName} (${quote.tiers.map((tier) => tier.label.toLowerCase()).join(", ")})`);
+function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
+  const remainingByShip = new Map<string, Partial<Record<CommodityId, number>>>();
+  const revenueByShip = new Map<string, number>();
+  const deliveredByShip = new Map<string, string[]>();
+  const destinationByShip = new Map<string, Location>();
+  const batches = new Map<string, {
+    destination: Location;
+    commodityId: CommodityId;
+    offers: Array<{ offerId: string; quantityT: number }>;
+  }>();
+
+  for (const ship of arrivingShips) {
+    if (!ship.destinationId) continue;
+    const destination = getLocation(state, ship.destinationId);
+    destinationByShip.set(ship.id, destination);
+    remainingByShip.set(ship.id, { ...ship.cargo });
+    revenueByShip.set(ship.id, 0);
+    deliveredByShip.set(ship.id, []);
+
+    for (const commodity of COMMODITIES) {
+      const quantity = ship.cargo[commodity.id] ?? 0;
+      if (quantity <= 0) continue;
+      const key = `${destination.id}::${commodity.id}`;
+      let batch = batches.get(key);
+      if (!batch) {
+        batch = { destination, commodityId: commodity.id, offers: [] };
+        batches.set(key, batch);
+      }
+      batch.offers.push({ offerId: ship.id, quantityT: quantity });
     }
-    if (quote.rejectedT > 0) remaining[commodity.id] = quote.rejectedT;
   }
-  state.credits = round3(state.credits + revenue);
-  ship.locationId = destination.id;
-  ship.status = "docked";
-  ship.destinationId = undefined;
-  ship.journeyRemainingHours = 0;
-  ship.journeyTotalHours = 0;
-  ship.cargo = remaining;
-  addActivity(state,
-    delivered.length
-      ? `${ship.name} arrived at ${destination.name}. Sold ${delivered.join("; ")} for ${Math.round(revenue).toLocaleString()} cr.${Object.keys(remaining).length ? " Some cargo was refused and remains aboard." : ""}`
-      : `${ship.name} arrived at ${destination.name}. The market refused the entire delivery; cargo remains aboard.`,
-    "arrival");
-  if (!order) return;
-  if (Object.keys(remaining).length) {
-    ship.routeOrder = undefined;
-    return;
+
+  // Settle every same-minute delivery together. No ship gets priority merely
+  // because it happens to appear earlier in the fleet array.
+  for (const batch of batches.values()) {
+    const { destination, commodityId } = batch;
+    const needs = destination.marketNeeds[commodityId];
+    const reserveTarget = needs?.reserveTargetT ?? destination.targetStock[commodityId] ?? 0;
+    const capacity = needs?.storageCapacityT
+      ?? destination.marketCapacity[commodityId]
+      ?? Math.max(reserveTarget * 1.75, reserveTarget + 1);
+    const allocations = allocateConcurrentDeliveries({
+      basePrice: commodityDefinition(commodityId).basePrice,
+      currentStockT: destination.inventory[commodityId] ?? 0,
+      capacityT: capacity,
+      reserveTargetT: reserveTarget,
+      needs,
+      offers: batch.offers
+    });
+    let acceptedTotal = 0;
+
+    for (const allocation of allocations) {
+      if (allocation.acceptedT <= 0) continue;
+      acceptedTotal += allocation.acceptedT;
+      revenueByShip.set(allocation.offerId, round3((revenueByShip.get(allocation.offerId) ?? 0) + allocation.revenue));
+      const delivered = deliveredByShip.get(allocation.offerId) ?? [];
+      delivered.push(`${allocation.acceptedT.toFixed(1)} t ${commodityDefinition(commodityId).shortName} (${allocation.tiers.map((tier) => tier.label.toLowerCase()).join(", ")})`);
+      deliveredByShip.set(allocation.offerId, delivered);
+
+      const remaining = remainingByShip.get(allocation.offerId) ?? {};
+      const rejected = round3(Math.max(0, allocation.rejectedT));
+      if (rejected > 0) remaining[commodityId] = rejected;
+      else delete remaining[commodityId];
+      remainingByShip.set(allocation.offerId, remaining);
+    }
+    if (acceptedTotal > 0) {
+      destination.inventory[commodityId] = round3((destination.inventory[commodityId] ?? 0) + acceptedTotal);
+    }
   }
-  if (order.phase === "outbound") {
-    order.phase = "returning";
-    try { launchShipInPlace(state, ship, order.originId); }
-    catch (error) {
+
+  for (const ship of arrivingShips) {
+    const destination = destinationByShip.get(ship.id);
+    if (!destination) continue;
+    const order = ship.routeOrder;
+    const revenue = revenueByShip.get(ship.id) ?? 0;
+    const delivered = deliveredByShip.get(ship.id) ?? [];
+    const remaining = remainingByShip.get(ship.id) ?? { ...ship.cargo };
+
+    state.credits = round3(state.credits + revenue);
+    ship.locationId = destination.id;
+    ship.status = "docked";
+    ship.destinationId = undefined;
+    ship.journeyRemainingHours = 0;
+    ship.journeyTotalHours = 0;
+    ship.cargo = remaining;
+
+    addActivity(state,
+      delivered.length
+        ? `${ship.name} arrived at ${destination.name}. Sold ${delivered.join("; ")} for ${Math.round(revenue).toLocaleString()} cr.${Object.keys(remaining).length ? " Some cargo was refused and remains aboard." : ""}`
+        : `${ship.name} arrived at ${destination.name}. The market refused the entire delivery; cargo remains aboard.`,
+      "arrival");
+
+    if (!order) continue;
+    if (Object.keys(remaining).length) {
       ship.routeOrder = undefined;
-      addActivity(state, `${ship.name}'s automatic return stopped: ${error instanceof Error ? error.message : "departure failed"}.`, "system");
+      continue;
     }
-    return;
-  }
-  if (order.repeat) {
-    order.phase = "outbound";
-    try { dispatchAutomatedOutbound(state, ship); }
-    catch (error) {
+    if (order.phase === "outbound") {
+      order.phase = "returning";
+      try {
+        launchShipInPlace(state, ship, order.originId);
+      } catch (error) {
+        ship.routeOrder = undefined;
+        addActivity(state, `${ship.name}'s automatic return stopped: ${error instanceof Error ? error.message : "departure failed"}.`, "system");
+      }
+      continue;
+    }
+    if (order.repeat) {
+      order.phase = "outbound";
+      try {
+        dispatchAutomatedOutbound(state, ship);
+      } catch (error) {
+        ship.routeOrder = undefined;
+        addActivity(state, `${ship.name}'s next route cycle stopped: ${error instanceof Error ? error.message : "purchase failed"}.`, "system");
+      }
+    } else {
       ship.routeOrder = undefined;
-      addActivity(state, `${ship.name}'s next route cycle stopped: ${error instanceof Error ? error.message : "purchase failed"}.`, "system");
+      addActivity(state, `${ship.name} completed its round trip.`, "system");
     }
-  } else {
-    ship.routeOrder = undefined;
-    addActivity(state, `${ship.name} completed its round trip.`, "system");
   }
 }
 
@@ -379,8 +440,9 @@ function processSixHourEconomy(state: GameState): void {
 
 function processDailyReview(state: GameState): void {
   for (const location of state.locations) {
-    // Market needs are refreshed from current physical stock and real local consumption.
-    // These are purchase needs, not virtual goods; actual delivery still waits for a ship.
+    // Recalculate the local purchase plan from actual stock and consumption.
+    // Emergency and operational tiers are parts of one stock-replenishment
+    // requirement, not additional invented demand stacked on top of a reserve.
     for (const commodity of COMMODITIES) {
       const id = commodity.id;
       const stock = location.inventory[id] ?? 0;
@@ -388,29 +450,40 @@ function processDailyReview(state: GameState): void {
       const dailyUse = location.consumptionPerDay[id] ?? 0;
       const shortage = Math.max(0, target - stock);
       const profile = location.marketNeeds[id] ?? {
-        emergencyDemandT: 0, expansionDemandT: 0, operationalDemandT: 0,
-        reserveTargetT: target, storageCapacityT: location.marketCapacity[id] ?? target * 1.75
+        emergencyDemandT: 0,
+        expansionDemandT: 0,
+        operationalDemandT: 0,
+        reserveTargetT: target,
+        storageCapacityT: location.marketCapacity[id] ?? Math.max(target * 1.75, target + 1)
       };
-      profile.emergencyDemandT = dailyUse > 0 && stock < dailyUse * 3
-        ? Math.min(shortage, dailyUse * 7)
-        : 0;
+      const capacity = location.marketCapacity[id] ?? Math.max(target * 1.75, target + 1);
+      const emergencyGap = Math.max(0, dailyUse * 3 - stock);
+      profile.emergencyDemandT = Math.min(shortage, emergencyGap);
+      const operationalGap = Math.max(0, dailyUse * 7 - stock - profile.emergencyDemandT);
+      profile.operationalDemandT = Math.min(
+        Math.max(0, shortage - profile.emergencyDemandT),
+        operationalGap
+      );
+
       const expansionEligible = !!location.colony
         && location.colony.cdl >= 2
         && location.colony.finances.availableCapital > 50000
         && state.simHours >= location.colony.expansionCooldownUntilHours;
+      const roomAfterEssentials = Math.max(0, capacity - stock - profile.emergencyDemandT - profile.operationalDemandT);
       profile.expansionDemandT = expansionEligible
-        ? Math.min(Math.max(0, shortage - profile.emergencyDemandT), Math.max(1, target * 0.12))
+        ? Math.min(Math.max(0, target * 0.12), roomAfterEssentials)
         : 0;
-      profile.operationalDemandT = dailyUse > 0 ? dailyUse * 7 : 0;
       profile.reserveTargetT = target;
-      profile.storageCapacityT = location.marketCapacity[id] ?? Math.max(target * 1.75, target + 1);
+      profile.storageCapacityT = capacity;
       location.marketNeeds[id] = profile;
     }
 
     if (!location.colony) continue;
     const colony = location.colony;
     colony.finances.operatingFunds = round3(Math.max(0, colony.finances.operatingFunds - colony.finances.annualOperatingCosts / 365));
-    const yearsByDeposit = location.deposits.filter((deposit) => deposit.remainingReserveT > 0).map((deposit) => deposit.remainingReserveT / Math.max(0.001, deposit.baseAnnualExtractionT));
+    const yearsByDeposit = location.deposits
+      .filter((deposit) => deposit.remainingReserveT > 0)
+      .map((deposit) => deposit.remainingReserveT / Math.max(0.001, deposit.baseAnnualExtractionT));
     const lowestYears = yearsByDeposit.length ? Math.min(...yearsByDeposit) : Infinity;
     if (lowestYears < 2) {
       // Survival and continuity outrank expansion; no automatic new settlement is created.
@@ -426,6 +499,7 @@ function processDailyReview(state: GameState): void {
     }
   }
 }
+
 function processWeeklyReview(state: GameState): void {
   for (const location of state.locations) {
     if (!location.colony) continue;
@@ -457,11 +531,13 @@ function tickMinute(state: GameState): void {
       addActivity(state, `A ${design.name} completed construction at the government shipyard.`, "ship");
     }
   }
+  const arrivingShips: Ship[] = [];
   for (const ship of state.ships) {
     if (ship.status !== "in_transit") continue;
     ship.journeyRemainingHours -= 1 / 60;
-    if (ship.journeyRemainingHours <= 0) completeArrival(state, ship);
+    if (ship.journeyRemainingHours <= 0) arrivingShips.push(ship);
   }
+  if (arrivingShips.length > 0) completeArrivalBatch(state, arrivingShips);
   const elapsedMinute = Math.floor(state.simHours * 60 + 1e-7);
   if (elapsedMinute % SIX_HOURS_MINUTES === 0) processSixHourEconomy(state);
   if (elapsedMinute % DAY_MINUTES === 0) processDailyReview(state);
