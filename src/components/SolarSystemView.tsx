@@ -524,7 +524,10 @@ export default function SolarSystemView(props: Props) {
           const index = dockedCounts.get(ship.locationId) ?? 0;
           dockedCounts.set(ship.locationId, index + 1);
           const angle = index * 2.399;
-          const radius = .045 + Math.floor(index / 5) * .018;
+          // Docked vessels are offset in screen pixels, not astronomical units.
+          // A fixed AU offset made Luna-based ships look as if they were orbiting far away
+          // and pushed them off-screen when the player entered a planetary close-up.
+          const radius = (12 + Math.floor(index / 5) * 8) / scale;
           point = { x: anchor.x + Math.cos(angle) * radius, y: anchor.y + Math.sin(angle) * radius };
         }
         drawShipMarker(ctx, point, selected ? "#f7f0ac" : color, scale, selected);
