@@ -5,13 +5,13 @@
 **Design authority:** [Master Design Document v1.0](MASTER_DESIGN_DOCUMENT.md)  
 **Current state:** Pre-Alpha — the §48 Alpha quality gate is not met.
 
-**Latest completed verification:** GitHub Actions run #167 passed at commit `77b8134a76933c0c72db6811dfd4de4394800553`: 33/33 simulation tests, TypeScript type-check and Vite production build. The subsequent stock-bucket changes add three more regression scenarios and are awaiting a fresh CI run.
+**Latest completed verification:** GitHub Actions run #181 passed at commit `f4bf26ab23d70dff83872201f0990ad619762f34`: 41/41 simulation tests, TypeScript type-check and Vite production build.
 
 This is the implementation checklist required by §50 of the Master Design Document. Status describes verified behaviour, not the presence of a type, data field or screen. “Implemented slice” is deliberately bounded to the behaviour listed; it does not mean the whole requirement or Alpha scope is complete.
 
 ## Verified evidence in the current branch
 
-The current simulation suite contains 36 tests. The latest fully verified build is run #167; the new stock allocation scenarios are present in the branch but are not yet recorded as passing.
+The current simulation suite contains 41 tests. The latest fully verified build is run #181 at commit `f4bf26ab23d70dff83872201f0990ad619762f34`.
 
 - World catalogue validation rejects environmental classes above the asteroid and moon limits.
 - Marginal market purchases are limited by physical stock and price progressively as stock coverage falls.
@@ -32,6 +32,8 @@ The current simulation suite contains 36 tests. The latest fully verified build 
 - Simulation JSON round-trip preserves dynamic location, colony, facility, deposit, ship, company, shipyard, production-order, survey, contract and market-order state; legacy and corrupt save handling are tested.
 - The same deterministic seeded scenario advances through 1-, 5- and 10-year checkpoints while checking inventory, deposit, facility, population, fleet-capacity, contract/escrow and company-state invariants.
 - Ship arrival is triggered at the nominal minute boundary despite tiny floating-point remainders.
+- Ships carry design-specific physical refined-propellant tanks. Departures consume propellant based on the vessel design and local departure multiplier; insufficient tanks prevent launch. Refuelling purchases local surplus refined fuel, debits the owning company and transfers stock aboard, including partial refuelling when the market cannot fill the tank. Fuel persists in saves and older schemas migrate to full tanks.
+- Automated routes retain blocked-step reasons instead of discarding the route plan. Player refuelling can resume blocked outbound or return legs; rival carriers can purchase propellant and resume blocked journeys during their autonomous review.
 - Automated player routes execute ordered sequences of up to eight unique delivery stops, purchasing physical cargo at each departure location before returning to base.
 - Funded passenger transfers remove aggregate people from the origin, occupy explicit vessel berths, and add visitors to the destination only on physical arrival; the player receives escrow only after on-time arrival.
 - Funded workforce contracts move workers into a colony's contract workforce, hold the assigned vessel for the colony's 18-month baseline term, then physically return the workers before settling payment. Passenger/workforce obligations and occupied berths survive save/load.
@@ -82,9 +84,9 @@ The current simulation suite contains 36 tests. The latest fully verified build 
 | AI-02 | Partial | Colony finance buckets and limited development commitments exist; project viability, payback and solvency testing remain. |
 | AI-03 | Partial | Player survey missions consume funds and time, with deterministic success/failure against pre-existing deposits; autonomous survey and replacement-supply planning remain. |
 | AI-04 | Implemented slice | Rival carriers pay their own stock purchases, fuel and overhead, fulfil colony freight contracts, evaluate funded colony procurement bids and settle against physical inventory; broader strategic competition and multi-firm market-crossing remain. |
-| SHP-01 | In progress | Design-specific tank capacity and per-leg propellant consumption are represented as physical ship state; departure and refuelling paths have regression coverage awaiting CI. Hull condition, broader engine/performance and maintenance/refit state remain. |
-| SHP-02 | In progress | Manual controls expose tank level and per-leg propellant requirement and allow local-market refuelling; regression coverage awaits CI and broader manual playtesting remains. |
-| SHP-03 | In progress | Ordered multi-waypoint legs consume physical propellant and retain a blocked reason when the next step cannot execute; route resumption after refuelling is wired, while explicit waypoint action queues and wait conditions remain. |
+| SHP-01 | Implemented slice | Design-specific tank capacity and per-leg propellant consumption are physical ship state; launch consumes fuel, capacity is enforced and schema migration preserves or safely defaults tank state. Hull condition, broader engine/performance and maintenance/refit state remain. |
+| SHP-02 | Implemented slice | Manual controls expose tank level and per-leg propellant requirement, allow local-market refuelling and prevent unfuelled departures; manual playtesting and broader operational controls remain. |
+| SHP-03 | In progress | Ordered multi-waypoint legs consume physical propellant and retain a blocked reason when the next step cannot execute. Player and rival refuelling can resume blocked route legs; explicit waypoint action queues and wait conditions remain. |
 | CON-01 | Implemented slice | One-off colony-funded physical cargo contracts, escrow, pickup, delivery, deadline and expiry are tested; recurring, bilateral and AI-carried contracts remain. |
 | CON-02 | Implemented slice | Passenger transfers reserve funded colony rewards, occupy explicit passenger berths, remove people from origin and add destination visitors on physical arrival; service classes and multi-leg passenger itineraries remain. |
 | YRD-01 | Partial | Ship purchase and material/time-based commissioning exist; construction progression and completion tests remain. |

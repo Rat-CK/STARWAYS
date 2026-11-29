@@ -12,7 +12,7 @@ A continuous Solar System transport and economic simulation beginning in 2080. T
 - Earth, Luna, Mars and asteroid world/market profiles, with environmental class data and finite resource deposits.
 - Aggregate lunar population, six colony capability indicators, colony finances and an early facility/production simulation.
 - Local physical market inventories, marginal purchase quotations and fair allocation of same-minute deliveries.
-- Player ships with physical manifests, manual loading/dispatch, basic repeatable round trips and time/material-based ship commissioning.
+- Player ships with physical manifests, manual loading/dispatch, physical propellant tanks, local-market refuelling, basic repeatable round trips and time/material-based ship commissioning.
 - Two rival commercial actors with finite accounts and basic physical-market trading.
 - A working one-off freight-contract slice: colony-funded offers, escrow, physical stock reservation, pickup, ship transport, delivery, payment and expiry handling.
 - Passenger and fixed-term workforce transport: aggregate people occupy berths, leave the origin, arrive physically, work at a colony for its baseline term and return aboard the assigned ship.
@@ -20,7 +20,7 @@ A continuous Solar System transport and economic simulation beginning in 2080. T
 - Player buy/sell limit orders with reserved cash or stock, partial fills, price priority, cancellation and expiry.
 - Ordered multi-waypoint player routes that purchase cargo at each origin and return to base or finish at an explicit final stop.
 - Whole-state local persistence with current-schema migration, tested JSON round-trip, legacy-save defaults and corrupt-save fallback.
-- Deterministic 1-, 5- and 10-year simulation invariant checkpoints, alongside industrial, survey, passenger/workforce, market-order and procurement integration scenarios in the 33-test regression suite.
+- Deterministic 1-, 5- and 10-year simulation invariant checkpoints, alongside industrial, survey, passenger/workforce, market-order and procurement integration scenarios in the 41-test regression suite.
 - Navigation to System, Worlds, Colonies, Markets, Economy, Companies, Contracts, Fleet, Shipyard and Industry views, including a dedicated player Company account and operations dossier.
 
 The implemented systems are deliberately bounded. They do not yet constitute the complete game loop described by the Master Design Document.
@@ -31,7 +31,7 @@ The command interface is flat 2D, information-first and restrained. The orbital/
 
 ## Remaining 0.5.5 work
 
-The major outstanding areas are a unified deterministic event scheduler with exact-boundary tests; AI resting orders and inter-company order crossing; richer procurement forecasting, substitution and interrupted-shipment handling; deeper power allocation, maintenance and industrial-chain validation; autonomous survey and replacement-supply planning; route waits/refuelling and structured blocked-step reasons; wider colony crisis/recovery and rival-company strategies; browser restart/manual save validation; and richer multi-seed economic reports and balance analysis.
+The major outstanding areas are a unified deterministic event scheduler with exact-boundary tests; AI resting orders and inter-company order crossing; richer procurement forecasting, substitution and interrupted-shipment handling; deeper power allocation, maintenance and industrial-chain validation; autonomous survey and replacement-supply planning; route waits and explicit waypoint action queues; wider colony crisis/recovery and rival-company strategies; browser restart/manual save validation; and richer multi-seed economic reports and balance analysis.
 
 See the [Implementation Status](docs/IMPLEMENTATION_STATUS.md) for requirement-by-requirement progress and evidence.
 
