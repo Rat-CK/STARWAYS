@@ -1,17 +1,18 @@
-# STARWAYS 0.5.5 — Implementation Status
+# STARWAYS 0.5.3 Update — Implementation Status
 
 **Snapshot:** 29 November 2026  
+**Application package version:** `0.5.3`  
 **Working branch:** `rebuild/0.5.5-master-design`  
 **Design authority:** [Master Design Document v1.0](MASTER_DESIGN_DOCUMENT.md)  
 **Current state:** Pre-Alpha — the §48 Alpha quality gate is not met.
 
-**Latest completed verification:** GitHub Actions run #219 passed at commit `61e7e6f42d6935259f28cec79c932af23b17d1fc`: 43/43 simulation tests, TypeScript type-check and Vite production build.
+**Latest completed verification:** GitHub Actions run #243 passed at commit `fefde651c6d759bafc403c17147cef5fd798e5e6`: 45/45 simulation tests, TypeScript type-check and Vite production build.
 
 This is the implementation checklist required by §50 of the Master Design Document. Status describes verified behaviour, not the presence of a type, data field or screen. “Implemented slice” is deliberately bounded to the behaviour listed; it does not mean the whole requirement or Alpha scope is complete.
 
 ## Verified evidence in the current branch
 
-The current simulation suite contains 43 tests. The latest fully verified build is run #219 at commit `61e7e6f42d6935259f28cec79c932af23b17d1fc`.
+The current simulation suite contains 45 tests. The latest fully verified build is run #243 at commit `fefde651c6d759bafc403c17147cef5fd798e5e6`.
 
 - World catalogue validation rejects environmental classes above the asteroid and moon limits.
 - Marginal market purchases are limited by physical stock and price progressively as stock coverage falls.
@@ -43,7 +44,8 @@ The current simulation suite contains 43 tests. The latest fully verified build 
 - Two simultaneous carriers share a scarce colony buy order proportionally; unfilled demand stays funded and open, and order expiry returns unspent escrow to operating funds.
 - Rival freight AI considers funded colony procurement bids in its delivery quote, checks a real purchase and departure costs, transports its own cargo and receives the buy-order payment only after arrival.
 - The player Company view provides a consolidated account, assets, operating costs, committed obligations, fleet assignments, warehouse stock and recent company activity; it remains an information surface over the current account model, not a full accounting ledger.
-- Physical stock movement now passes through a shared atomic transaction service for player purchases, player cargo loading, automated-route purchases, player and rival contract pickup, contract delivery/expiry returns, and market/procurement arrival settlement. Transfers reject invalid quantities and overdrafts without partial mutation; account zero balances are preserved while depleted ship-manifest entries are pruned. Regression tests cover mass conservation, rejected transfers and invalid operations.\n- Daily market demand profiles are calculated by a separate procurement policy module, partitioning one shortage into emergency and operational demand while respecting storage capacity and colony expansion eligibility. The policy has a direct regression test.\n- Location inventory is still one physical pool, now allocated into derived essential reserve, explicit development commitment and surplus buckets. Market withdrawals and industrial inputs use surplus only; essential consumption can use reserves and release project commitments when required for continuity. Three new regression tests cover the bucket calculation, protected withdrawals, development allocation and save/load.
+- Physical stock movement now passes through a shared atomic transaction service for player purchases, player cargo loading, automated-route purchases, player and rival contract pickup, contract delivery/expiry returns, and market/procurement arrival settlement. Transfers reject invalid quantities and overdrafts without partial mutation; account zero balances are preserved while depleted ship-manifest entries are pruned. Regression tests cover mass conservation, rejected transfers and invalid operations.\n- Daily market demand profiles are calculated by a separate procurement policy module, partitioning one shortage into emergency and operational demand while respecting storage capacity and colony expansion eligibility. The policy has a direct regression test.
+- Local market price history records daily physical stock, reference price, marginal buy price and marginal sell price separately for each location and commodity. Histories are bounded to 180 observations, survive save/load, and the Markets screen displays the latest seven observations for the selected commodity.\n- Location inventory is still one physical pool, now allocated into derived essential reserve, explicit development commitment and surplus buckets. Market withdrawals and industrial inputs use surplus only; essential consumption can use reserves and release project commitments when required for continuity. Three new regression tests cover the bucket calculation, protected withdrawals, development allocation and save/load.
 
 ## Requirements traceability
 
@@ -77,7 +79,7 @@ The current simulation suite contains 43 tests. The latest fully verified build 
 | MKT-01 | Implemented slice | Player buy/sell limit orders reserve funds or physical stock, partially match against the local market, support price priority, cancellation and expiry; AI resting orders and inter-company order crossing remain. |
 | MKT-02 | Partial | Buy/sell limit prices filter marginal price tiers and deliveries consume emergency/expansion/operational/reserve/surplus tiers; broader tier-boundary and price-history tests remain. |
 | MKT-03 | Implemented slice | Same-minute scarce delivery is allocated proportionally and covered by a regression test. |
-| MKT-04 | Partial | Local markets remain physically separate; persistent price history and comparative history UI remain. |
+| MKT-04 | Implemented slice | Daily local price observations are stored separately by location and commodity, bounded to 180 points, validated on load and preserved in saves; the Markets screen shows the latest seven observations for the selected commodity. Cross-location comparison and longer-term analysis remain. |
 | BUY-01 | Implemented slice | Colony daily reviews place funded local buy orders based on shortage, coverage, incoming cargo, storage, priority and operating-fund reserves; player and rival carriers can fulfil the bids with physical shipments, proportional same-minute settlement and escrow payment. Full procurement substitution, local production forecasting and more complex budgets remain. |
 | BUY-02 | Implemented slice | Freight contracts and colony procurement reserve receiving capacity; ordinary in-transit ship cargo is included in procurement forecasts until physical arrival. Diversion, damage/loss and more detailed arrival forecasts remain. |
 | AI-01 | Partial | Rule-based colony reviews exist; complete survival, future-security and growth priority scenarios remain. |
