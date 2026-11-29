@@ -8,7 +8,20 @@ import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonie
 import { WORLD_PROFILES } from "../src/sim/worlds";
 import { deserializeGameState, serializeGameState } from "../src/sim/persistence";
 import { consumeLocalDemandStock, consumeDevelopmentStock, getMarketAvailableStock, getStockBuckets, releaseDevelopmentStock, reserveDevelopmentStock } from "../src/sim/inventory";
+import { transferCommodity } from "../src/sim/transactions";
 import type { GameState } from "../src/sim/types";
+
+test("shared stock transfer is atomic, conserves mass and rejects overdrafts", () => {
+  const market = { food: 12 };
+  const warehouse = { food: 0 };
+  assert.equal(transferCommodity(market, warehouse, "food", 4.5), 4.5);
+  assert.equal(market.food, 7.5);
+  assert.equal(warehouse.food, 4.5);
+  assert.equal(market.food + warehouse.food, 12);
+  assert.throws(() => transferCommodity(market, warehouse, "food", 8), /Insufficient physical/);
+  assert.equal(market.food, 7.5, "a rejected transfer must not debit its source");
+  assert.equal(warehouse.food, 4.5, "a rejected transfer must not credit its destination");
+});
 
 test("world catalogue obeys body-type environmental class limits", () => {
   assert.doesNotThrow(() => assertWorldCatalogueValid());
