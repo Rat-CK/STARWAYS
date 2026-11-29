@@ -284,8 +284,13 @@ function assertLongRunInvariants(state: GameState, year: number): void {
   const activeShipIds = new Set<string>();
   for (const contract of state.contracts) {
     assert.ok(Number.isFinite(contract.escrowedCredits) && contract.escrowedCredits >= 0);
+    if (contract.status === "available") {
+      assert.ok(contract.escrowedCredits > 0, `${contract.id} published offer must remain funded`);
+      assert.equal(contract.assignedShipId, undefined);
+      continue;
+    }
     if (contract.status !== "accepted" && contract.status !== "picked_up") {
-      assert.equal(contract.escrowedCredits, 0, `${contract.id} terminal or open state should not retain an active escrow`);
+      assert.equal(contract.escrowedCredits, 0, `${contract.id} terminal contract must release its escrow`);
       continue;
     }
     assert.ok(contract.assignedShipId, `${contract.id} must have an assigned vessel`);
