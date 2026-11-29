@@ -1,5 +1,5 @@
 import type {
-  CargoTransportContract, ColonyProfile, GameState, Location, ResourceSurveyMission, MarketOrder, PeopleTransportContract, ColonyProcurementOrder
+  CargoTransportContract, ColonyProfile, CommodityId, GameState, Location, ResourceSurveyMission, MarketOrder, PeopleTransportContract, ColonyProcurementOrder
 } from "./types";
 import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./seed";
 import { normaliseStockAllocations } from "./inventory";
