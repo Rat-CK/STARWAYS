@@ -13,18 +13,15 @@ This is the implementation checklist required by §50 of the Master Design Docum
 ## 0.6.3 — World, Colony & Market Interface
 
 Implemented slice:
-- The World, Colony and Market screens share a persistent operational-context strip showing the currently selected celestial body and economic location.
-- Selecting a world synchronises its celestial-body identity and associated economic location; selecting a location synchronises its linked world profile and celestial-body identity.
-- Changing the local market selector also updates the shared selected location and world context, preventing the market screen from silently drifting away from the selected colony.
-- System-map body records now provide direct navigation to the physical world dossier, colony administration where one exists, and the local market.
-- World dossiers now pair intrinsic environmental data with temperature range, pressure, water and radiation indicators, then list associated economic locations separately. Each location shows its population, colony level, known-deposit count, facilities and power balance, with direct links to its own colony and market.
-- Colony administration now focuses on one selected colony at a time rather than stacking every colony into one long report. Its overview brings population, employment capacity, facilities, deposits and power together; operational panels expose facility state and essential food, water and medicine stock coverage alongside the existing six CDL capability indicators and finance position.
-- The local market now opens with a location-level pulse for physical stock, available surplus, daily production and consumption, plus a supply-pressure monitor ranked by stock coverage. It uses the existing physical inventory, target stock, consumption, production and local price model; it does not create new demand or modify prices.
-- World dossiers link to their colony and market; colony dossiers link to the physical world, market and industry view; market views link back to the physical world and colony where applicable.
-- Navigation and new dossier summaries are display-only. They do not alter simulation state, economic outcomes, save data or the separation between celestial identities and economic locations.
-- Controls are disabled when a body has no world profile or a location has no colony administration; no placeholder colony or market is fabricated.
+- The System workspace keeps the solar-system map visible beside one persistent information panel. World, Colony and Market are internal tabs within that panel, not separate destinations or full-page views.
+- Selecting a celestial body updates the panel's physical-world context and its associated economic location. Selecting a listed economic location updates the shared body/location context.
+- The World tab presents intrinsic environmental characteristics, class, terraforming potential, constraints and associated economic locations without conflating physical bodies and economic sites.
+- The Colony tab is enabled only when an associated economic location has a colony. It summarises population, deposits, facilities, power, facility operating state, essential supply coverage and colony finances.
+- The Market tab is enabled only when the selected body has an associated economic location. It provides a location selector, physical stock and available surplus, and direct local commodity purchase actions. The full Markets workspace remains available for detailed orders, price history and trade records.
+- The tab strip remains in a fixed position above a vertically scrollable content area, so changing tabs does not navigate away from the map or lose the selected body.
+- The tabbed summaries use existing simulation state and do not create placeholder colonies, markets, demand or pricing behaviour. Celestial identity, world profile and economic location remain separate model entities.
 
-Verification: initial 0.6.3 context-navigation CI passed; expanded dossier build and type-check are running on the latest commits.
+Verification: the tabbed-panel refactor is committed; branch CI and browser playtesting are pending.
 
 ## 0.6.2 — System Map & Interaction
 
@@ -140,7 +137,7 @@ The 0.6.2 branch adds two navigation regression tests. Final CI evidence is pend
 | CON-01 | Implemented slice | One-off colony-funded physical cargo contracts, escrow, pickup, delivery, deadline and expiry are tested; recurring, bilateral and AI-carried contracts remain. |
 | CON-02 | Implemented slice | Passenger transfers reserve funded colony rewards, occupy explicit passenger berths, remove people from origin and add destination visitors on physical arrival; service classes and multi-leg passenger itineraries remain. |
 | YRD-01 | Partial | Ship purchase and material/time-based commissioning exist; construction progression and completion tests remain. |
-| UI-01 | Partial | System, Worlds, Colonies, Markets, Economy, Companies, Contracts, Fleet, Shipyard and Industry views are reachable; authoritative-state and usability audit remains. |
+| UI-01 | Partial | System map and persistent World / Colony / Market information tabs are present alongside Economy, Companies, Contracts, Fleet, Shipyard and Industry workspaces; browser-level usability and authoritative-state audit remains. |
 | SAV-01 | Partial | Full-state JSON round-trip includes freight/people contracts, passenger berth occupancy, resource surveys, player market orders, colony procurement orders/escrow and development stock allocation metadata; legacy migration and corrupt-save fallback are automated; browser restart/manual validation and broader no-duplication tests remain. |
 | TEST-01 | Partial | Deterministic 1-, 5- and 10-year checkpoints plus industrial, survey, passenger/workforce, market order, colony procurement and rival fulfilment scenarios run; richer metric reports, balance analysis and multi-seed scenarios remain. |
 | TEST-02 | Not met | The integrated §48 Alpha quality gate has not been demonstrated. |
