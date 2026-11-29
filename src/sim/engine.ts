@@ -9,6 +9,7 @@ import { transferCommodity } from "./transactions";
 import { refreshMarketNeedProfiles } from "./procurement";
 import { marketHistoryKey, recordMarketPricePoint } from "./marketHistory";
 import { findCrossCompanyMatches } from "./marketOrderMatching";
+import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, getCompanyWarehouseTotalT, reserveCompanyWarehouseStock } from "./companyWarehouse";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -105,11 +106,6 @@ function marketOrderLimitNumber(state: GameState): number {
   return state.nextMarketOrderNumber ?? Math.max(1, state.marketOrders.length + 1);
 }
 
-function getAIWarehouseTotalT(company: AICompany): number {
-  return Object.values(company.warehouseInventory ?? {}).reduce((locationTotal, stock) =>
-    locationTotal + Object.values(stock).reduce((sum, quantity) => sum + Math.max(0, quantity ?? 0), 0), 0);
-}
-
 function matchBuyMarketOrder(state: GameState, order: MarketOrder, location: Location): void {
   if (!isActiveMarketOrder(order) || order.side !== "buy" || order.remainingT <= 0) return;
   const buyer = order.ownerCompanyId === "player"
@@ -122,7 +118,7 @@ function matchBuyMarketOrder(state: GameState, order: MarketOrder, location: Loc
       .reduce((sum, item) => sum + item.remainingT, 0)
     : 0;
   const freeWarehouseT = buyer
-    ? Math.max(0, (buyer.warehouseCapacityT ?? 20) - getAIWarehouseTotalT(buyer) - reservedByOtherOrdersT)
+    ? Math.max(0, (buyer.warehouseCapacityT ?? 20) - getCompanyWarehouseTotalT(buyer) - reservedByOtherOrdersT)
     : Infinity;
   const quantityToQuote = Math.min(order.remainingT, freeWarehouseT);
   if (quantityToQuote <= 0) return;
@@ -150,9 +146,7 @@ function matchBuyMarketOrder(state: GameState, order: MarketOrder, location: Loc
 
   location.inventory[order.commodityId] = round3(Math.max(0, (location.inventory[order.commodityId] ?? 0) - filledT));
   if (buyer) {
-    buyer.warehouseInventory ??= {};
-    const warehouse = buyer.warehouseInventory[location.id] ?? (buyer.warehouseInventory[location.id] = {});
-    warehouse[order.commodityId] = round3((warehouse[order.commodityId] ?? 0) + filledT);
+    addCompanyWarehouseStock(buyer, location.id, order.commodityId, filledT, spent / filledT);
   } else {
     location.companyInventory[order.commodityId] = round3((location.companyInventory[order.commodityId] ?? 0) + filledT);
   }
@@ -218,9 +212,7 @@ function matchIntercompanyOrders(state: GameState, location: Location, commodity
     if (buy.ownerCompanyId === "player") {
       location.companyInventory[commodityId] = round3((location.companyInventory[commodityId] ?? 0) + filledT);
     } else {
-      buyer!.warehouseInventory ??= {};
-      const warehouse = buyer!.warehouseInventory[location.id] ?? (buyer!.warehouseInventory[location.id] = {});
-      warehouse[commodityId] = round3((warehouse[commodityId] ?? 0) + filledT);
+      addCompanyWarehouseStock(buyer!, location.id, commodityId, filledT, match.executionPriceCreditsPerT);
     }
 
     changeCompanyCredits(state, buy.ownerCompanyId, Math.max(0, refund));
