@@ -153,6 +153,27 @@ test("AI buy orders cross player sell orders and transfer goods into rival wareh
   assert.equal(rivalBid.escrowedFundsCredits, 0);
 });
 
+test("AI market purchases respect finite warehouse capacity and persist it", () => {
+  const initial = createInitialState();
+  const helios = initial.companies.find((company) => company.id === "helios-freight")!;
+  helios.shipIds = [];
+  helios.preferredCommodities = ["food"];
+  helios.warehouseCapacityT = 0.5;
+  helios.warehouseInventory = {};
+  initial.companies.filter((company) => company.id !== helios.id).forEach((company) => { company.active = false; });
+
+  const reviewed = advanceHours(initial, 24);
+  const company = reviewed.companies.find((item) => item.id === helios.id)!;
+  const owned = Object.values(company.warehouseInventory ?? {}).reduce((sum, stock) =>
+    sum + Object.values(stock).reduce((subtotal, quantity) => subtotal + (quantity ?? 0), 0), 0);
+  const activeBuys = reviewed.marketOrders.filter((order) =>
+    order.ownerCompanyId === helios.id && order.side === "buy" && (order.status === "open" || order.status === "partial")
+  ).reduce((sum, order) => sum + order.remainingT, 0);
+  assert.ok(owned + activeBuys <= 0.5 + 0.0001, "physical stock plus reserved inbound capacity cannot exceed the warehouse limit");
+  const restored = deserializeGameState(serializeGameState(reviewed));
+  assert.equal(restored.companies.find((item) => item.id === helios.id)?.warehouseCapacityT, 0.5);
+});
+
 test("AI sell-order expiry returns reserved goods to the owning warehouse", () => {
   const initial = createInitialState();
   const helios = initial.companies.find((company) => company.id === "helios-freight")!;
