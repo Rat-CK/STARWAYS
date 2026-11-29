@@ -614,3 +614,22 @@ select, input { min-height: 31px; padding: 5px 8px; border: 1px solid var(--line
   font-size: 0.78rem;
 }
 .ship-passenger-capacity strong { color: var(--text); }
+
+
+.colony-procurement-panel {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.colony-procurement-panel > .empty-note { margin: 8px 0 12px; }
+.colony-procurement-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 20px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.colony-procurement-row > div { display: grid; gap: 3px; }
+.colony-procurement-row strong { font-size: 0.82rem; }
+.colony-procurement-row small { color: var(--muted); font-size: 0.72rem; }

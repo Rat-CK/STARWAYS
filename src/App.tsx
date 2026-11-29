@@ -112,6 +112,9 @@ function App() {
   const marketOrderOpen = game.marketOrders.filter((order) => order.locationId === marketLocation.id && (order.status === "open" || order.status === "partial"))
     .sort((a, b) => a.createdAtHours - b.createdAtHours || a.id.localeCompare(b.id));
   const marketOrderHistory = game.marketOrders.filter((order) => order.locationId === marketLocation.id && !["open", "partial"].includes(order.status)).slice(-8).reverse();
+  const colonyProcurementOpen = game.colonyProcurementOrders.filter((order) => order.locationId === marketLocation.id && ["open", "partial"].includes(order.status))
+    .sort((a, b) => ["emergency", "operational", "reserve"].indexOf(a.priority) - ["emergency", "operational", "reserve"].indexOf(b.priority) || a.createdAtHours - b.createdAtHours);
+  const colonyProcurementHistory = game.colonyProcurementOrders.filter((order) => order.locationId === marketLocation.id && !["open", "partial"].includes(order.status)).slice(-6).reverse();
   const playerShips = game.ships.filter((ship) => !ship.ownerCompanyId || ship.ownerCompanyId === "player");
   const selectedShip = playerShips.find((ship) => ship.id === selectedShipId) ?? playerShips[0];
   const contractShip = playerShips.find((ship) => ship.id === contractShipId) ?? selectedShip;
@@ -307,6 +310,16 @@ function App() {
                   <button className="text-action" onClick={() => withdrawMarketOrder(order.id)}>Withdraw</button>
                 </div>;
               })}
+              <div className="colony-procurement-panel">
+                <div className="section-line"><span>COLONY PROCUREMENT · PHYSICAL DELIVERY</span><strong>{colonyProcurementOpen.length} OPEN BIDS</strong></div>
+                <p className="empty-note">These are funded local buy orders. Deliver matching cargo here by ship to receive the quoted price; the colony reserves operating funds and receiving capacity until filled or expired.</p>
+                {colonyProcurementOpen.length === 0 && <p className="empty-note">No outstanding colony buy orders at this location.</p>}
+                {colonyProcurementOpen.map((order) => <div className="colony-procurement-row" key={order.id}>
+                  <div><strong>{order.id} · {COMMODITIES.find((item) => item.id === order.commodityId)?.shortName ?? order.commodityId}</strong><small>{order.priority.toUpperCase()} · {(order.quantityT - order.remainingT).toFixed(1)} t filled · {order.remainingT.toFixed(1)} t remaining</small></div>
+                  <div><strong>{currency(order.limitPriceCreditsPerT)} / t</strong><small>{currency(order.escrowedFundsCredits)} reserved · expires in {formatDuration(Math.max(0, order.expiresAtHours - game.simHours))}</small></div>
+                </div>)}
+                {colonyProcurementHistory.length > 0 && <><div className="section-line"><span>RECENT BUY ORDER SETTLEMENTS</span></div>{colonyProcurementHistory.map((order) => <div className="market-order-history" key={order.id}><span>{order.id} · {COMMODITIES.find((item) => item.id === order.commodityId)?.shortName ?? order.commodityId}</span><strong>{order.status.toUpperCase()}</strong><small>{(order.quantityT - order.remainingT).toFixed(1)} t filled · {order.remainingT.toFixed(1)} t unfilled</small></div>)}</>}
+              </div>
               <div className="section-line"><span>RECENT SETTLEMENTS</span></div>
               {marketOrderHistory.length === 0 && <p className="empty-note">Completed and withdrawn orders will appear here.</p>}
               {marketOrderHistory.map((order) => <div className="market-order-history" key={order.id}><span>{order.id} · {order.side.toUpperCase()} {COMMODITIES.find((item) => item.id === order.commodityId)?.shortName ?? order.commodityId}</span><strong>{order.status.toUpperCase()}</strong><small>{(order.quantityT - order.remainingT).toFixed(2)} t filled · {order.remainingT.toFixed(2)} t unfilled</small></div>)}
