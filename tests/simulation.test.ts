@@ -319,8 +319,14 @@ function assertLongRunInvariants(state: GameState, year: number): void {
     for (const commodity of COMMODITIES) {
       const marketStock = location.inventory[commodity.id] ?? 0;
       const companyStock = location.companyInventory[commodity.id] ?? 0;
+      const buckets = getStockBuckets(location, commodity.id);
       assert.ok(Number.isFinite(marketStock) && marketStock >= -0.001, `${location.name} market ${commodity.id} stock must remain finite and non-negative`);
       assert.ok(Number.isFinite(companyStock) && companyStock >= -0.001, `${location.name} company ${commodity.id} stock must remain finite and non-negative`);
+      assert.ok(buckets.essentialReserveT >= -0.001 && buckets.developmentCommittedT >= -0.001 && buckets.surplusT >= -0.001);
+      assert.ok(Math.abs(buckets.physicalT - buckets.essentialReserveT - buckets.developmentCommittedT - buckets.surplusT) < 0.002,
+        `${location.name} ${commodity.id} stock buckets must sum to the one physical inventory`);
+      assert.ok(Number.isFinite(location.stockAllocations?.[commodity.id]?.developmentCommittedT ?? 0)
+        && (location.stockAllocations?.[commodity.id]?.developmentCommittedT ?? 0) >= 0);
     }
     for (const deposit of location.deposits) {
       assert.ok(Number.isFinite(deposit.remainingReserveT));
