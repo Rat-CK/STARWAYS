@@ -2,7 +2,7 @@ import { COMMODITIES, SHIP_DESIGNS } from "./seed";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "./markets";
 import { FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy";
 import { calculateColonyIndicators, evaluateColonyCdl, updateColonyPopulation } from "./colonies";
-import type { CommodityId, FacilityDefinition, FacilityInstance, GameState, Location, MarketBidQuote, Ship, ShipDesign } from "./types";
+import type { AICompany, CommodityId, FacilityDefinition, FacilityInstance, GameState, Location, MarketBidQuote, Ship, ShipDesign } from "./types";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -32,6 +32,27 @@ function commodityDefinition(id: CommodityId) {
   const item = COMMODITIES.find((commodity) => commodity.id === id);
   if (!item) throw new Error(`Unknown commodity: ${id}`);
   return item;
+}
+
+function getCompanyCredits(state: GameState, companyId?: string): number {
+  if (!companyId || companyId === "player") return state.credits;
+  return state.companies.find((company) => company.id === companyId)?.credits ?? 0;
+}
+
+function changeCompanyCredits(state: GameState, companyId: string | undefined, delta: number): void {
+  if (!companyId || companyId === "player") {
+    state.credits = round3(state.credits + delta);
+    return;
+  }
+  const company = state.companies.find((item) => item.id === companyId);
+  if (!company) throw new Error(`Unknown vessel owner: ${companyId}`);
+  company.credits = round3(company.credits + delta);
+}
+
+function getCompany(state: GameState, companyId: string): AICompany {
+  const company = state.companies.find((item) => item.id === companyId);
+  if (!company) throw new Error(`Unknown commercial company: ${companyId}`);
+  return company;
 }
 
 export function getMarketPrice(location: Location, commodityId: CommodityId): number {
@@ -117,7 +138,7 @@ export function buyShip(state: GameState, designId: string): GameState {
   const ship: Ship = {
     id: `SW-${String(next.nextShipNumber).padStart(3, "0")}`,
     name: design.id === "small-solar" ? `Wayfarer ${next.nextShipNumber}` : `Freighter ${next.nextShipNumber}`,
-    designId, locationId: "earth-surface", status: "docked", cargo: {},
+    designId, ownerCompanyId: "player", locationId: "earth-surface", status: "docked", cargo: {},
     journeyRemainingHours: 0, journeyTotalHours: 0
   };
   next.nextShipNumber += 1;
@@ -167,8 +188,9 @@ function launchShipInPlace(state: GameState, ship: Ship, destinationId: string):
   const cargoT = Object.values(ship.cargo).reduce((sum, value) => sum + (value ?? 0), 0);
   if (cargoT > getCargoLoadLimit(origin, design) + 0.0001) throw new Error("The cargo load exceeds the local facility limit.");
   const fuelCost = getDepartureFuelCost(origin, design);
-  if (state.credits < fuelCost) throw new Error(`Insufficient departure funds (${Math.round(fuelCost).toLocaleString()} cr.).`);
-  state.credits = round3(state.credits - fuelCost);
+  const ownerCredits = getCompanyCredits(state, ship.ownerCompanyId);
+  if (ownerCredits < fuelCost) throw new Error(`Insufficient departure funds (${Math.round(fuelCost).toLocaleString()} cr.).`);
+  changeCompanyCredits(state, ship.ownerCompanyId, -fuelCost);
   ship.status = "in_transit";
   ship.destinationId = destinationId;
   ship.journeyRemainingHours = design.travelHours;
@@ -211,7 +233,7 @@ function dispatchAutomatedOutbound(state: GameState, ship: Ship): void {
   }
   if (total > getCargoLoadLimit(origin, design) + 0.0001) throw new Error("The route exceeds local cargo handling capacity.");
   const fuelCost = getDepartureFuelCost(origin, design);
-  if (state.credits + 0.0001 < purchaseCost + fuelCost) throw new Error("Insufficient credits for route cargo and departure costs.");
+  if (getCompanyCredits(state, ship.ownerCompanyId) + 0.0001 < purchaseCost + fuelCost) throw new Error("Insufficient credits for route cargo and departure costs.");
   for (const item of requested) {
     origin.inventory[item.id] = round3(origin.inventory[item.id] - item.quantity);
     ship.cargo[item.id] = item.quantity;
@@ -219,7 +241,7 @@ function dispatchAutomatedOutbound(state: GameState, ship: Ship): void {
   // Cargo is bought from real local stock before launch; the separate launch
   // operation then deducts departure costs. This keeps automated and manual
   // purchasing on the same cash-and-inventory path.
-  state.credits = round3(state.credits - purchaseCost);
+  changeCompanyCredits(state, ship.ownerCompanyId, -purchaseCost);
   addActivity(state, `${ship.name} bought ${total.toFixed(1)} t of route cargo at ${origin.name} for ${Math.round(purchaseCost).toLocaleString()} cr.`, "trade");
   launchShipInPlace(state, ship, order.destinationId);
 }
@@ -329,8 +351,14 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
 
   // The whole same-minute settlement is atomic: return-fuel decisions see
   // the full proceeds from every delivery in the batch.
-  const batchRevenue = [...revenueByShip.values()].reduce((sum, amount) => sum + amount, 0);
-  state.credits = round3(state.credits + batchRevenue);
+  const revenueByCompany = new Map<string, number>();
+  for (const ship of arrivingShips) {
+    const owner = ship.ownerCompanyId ?? "player";
+    revenueByCompany.set(owner, round3((revenueByCompany.get(owner) ?? 0) + (revenueByShip.get(ship.id) ?? 0)));
+  }
+  for (const [owner, revenue] of revenueByCompany) {
+    changeCompanyCredits(state, owner, revenue);
+  }
 
   for (const ship of arrivingShips) {
     const destination = destinationByShip.get(ship.id);
