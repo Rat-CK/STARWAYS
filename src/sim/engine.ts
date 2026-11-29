@@ -1865,7 +1865,8 @@ function refreshAICompanyMarketOrders(state: GameState): void {
     const active = state.marketOrders.filter(isActiveMarketOrder);
     const terminal = state.marketOrders.filter((order) => !isActiveMarketOrder(order));
     const terminalCapacity = Math.max(0, 300 - active.length);
-    state.marketOrders = [...terminal.slice(-terminalCapacity), ...active]
+    const retainedTerminal = terminalCapacity > 0 ? terminal.slice(-terminalCapacity) : [];
+    state.marketOrders = [...retainedTerminal, ...active]
       .sort((a, b) => a.createdAtHours - b.createdAtHours);
   }
 }
