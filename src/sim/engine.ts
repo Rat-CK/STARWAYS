@@ -1912,9 +1912,13 @@ function refreshAICompanyMarketOrders(state: GameState): void {
         && order.side === "buy" && isActiveMarketOrder(order))
         .reduce((sum, order) => sum + order.remainingT, 0));
     if (freeWarehouseT < 0.5) continue;
-    const commodityId = company.preferredCommodities.find((id) =>
-      getMarketAvailableStock(location, id) >= 0.5
-    );
+    const commodityId = company.preferredCommodities.find((id) => {
+      const alreadyCommittedToFleet = state.ships.some((ship) =>
+        ship.ownerCompanyId === company.id
+        && ((ship.cargo[id] ?? 0) > 0 || (ship.routeOrder?.manifest[id] ?? 0) > 0)
+      );
+      return !alreadyCommittedToFleet && getMarketAvailableStock(location, id) >= 0.5;
+    });
     if (!commodityId) continue;
 
     const quantityT = round3(Math.min(1, freeWarehouseT));
