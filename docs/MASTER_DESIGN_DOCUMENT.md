@@ -300,8 +300,7 @@ The simulation must maintain distinct physical and ownership locations:
 - Colony essential reserves.
 - Colony development commitments.
 - Colony surplus available for sale.
-- Company inventory or warehouse stock.
-- Cargo aboard a specific vessel.
+- Cargo aboard a specific vessel. Company warehouses may exist only where explicitly modelled as physical facilities; they are not a default destination for player market purchases.
 - Material consumed by a production batch or project.
 
 A unit of material must never simultaneously exist in two inventories or be sold, consumed or committed twice.
@@ -581,10 +580,11 @@ Example: the market requires 500 t at the highest-value tier. The player deliver
 The market must provide executable buy and sell orders, not only an estimated delivery quote.
 
 - A sell order is backed by available physical stock or an enforceable company inventory reservation.
-- A buy order is backed by available funds and local storage capacity, and its quantity is bounded by actual need or trading intent.
+- A buy order is backed by available funds and local storage capacity, and its quantity is bounded by actual need or trading intent. A buy order does not acquire goods merely by matching: a purchasing vessel must be physically docked at the market to collect the goods.
 - Matching may partially fill orders.
 - Price-time priority is a reasonable Alpha matching rule, with the exact matching policy documented and unit-tested.
-- A transaction updates buyer funds, seller funds and both inventory locations atomically.
+- A transaction updates buyer funds, seller funds and both inventory locations atomically. For market purchases, stock transfers directly from the local market to the purchasing vessel; it must not be silently accumulated in a company-wide stockpile.
+- AI trading companies must have an eligible vessel physically present, compatible cargo capacity and sufficient funds before they can collect market goods. They cannot sweep local stock simply because an order is affordable.
 - Orders must be cancellable or expire according to their stated rules.
 - AI procurement and sales use the same market rules as the player.
 - An AI cannot fulfil an order with goods it does not physically possess or produce within the allowed settlement rules.
@@ -752,10 +752,10 @@ Routes are reusable plans. A route step that cannot execute should block or repo
 
 ## 29. Cargo, delivery and physical settlement
 
-- Buying goods transfers physical stock from the local market to company inventory.
-- Loading transfers company inventory to a ship's manifest.
+- Buying goods at a market requires a vessel to be docked there; the purchase transfers physical stock directly from the local market into that vessel's manifest.
+- A company cannot buy unlimited local stock into an abstract company-wide inventory. Orders may reserve funds while awaiting a vessel, but goods remain in the market until physical pickup.
 - Transit keeps the goods aboard the ship.
-- Arrival only offers cargo to the destination; the destination market accepts a quantity based on demand, storage and price rules.
+- Arrival only offers cargo to the destination; the destination market accepts a quantity based on demand, storage and price rules. A general-market sale is a physical delivery: accepted goods enter local market stock and payment is credited to the selling company.
 - Accepted cargo is transferred to destination stock and paid for.
 - Rejected cargo remains aboard the ship.
 - A carrier contract is fulfilled only after its delivery conditions are met. Merely reaching the destination does not automatically fulfil a separate payment or contract condition.
