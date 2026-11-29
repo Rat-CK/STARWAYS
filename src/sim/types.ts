@@ -233,6 +233,27 @@ export interface ProductionOrder {
   remainingHours: number;
   totalHours: number;
 }
+export type CargoTransportContractStatus = "available" | "accepted" | "picked_up" | "completed" | "expired" | "breached";
+
+export interface CargoTransportContract {
+  id: string;
+  issuerName: string;
+  issuerLocationId: string;
+  originId: string;
+  destinationId: string;
+  commodityId: CommodityId;
+  quantityT: number;
+  rewardCredits: number;
+  createdAtHours: number;
+  pickupDeadlineHours: number;
+  deliveryDeadlineHours: number;
+  status: CargoTransportContractStatus;
+  assignedShipId?: string;
+  pickedUpAtHours?: number;
+  completedAtHours?: number;
+  escrowedCredits: number;
+}
+
 export interface Activity {
   id: string;
   simHours: number;
@@ -248,7 +269,7 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 5;
+  schemaVersion: 6;
   simHours: number;
   credits: number;
   locations: Location[];
