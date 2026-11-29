@@ -248,3 +248,63 @@ test("corrupt or structurally invalid saves fall back to a fresh playable scenar
   assert.equal(corrupt.contracts.length, 4);
   assert.equal(invalid.contracts.length, 4);
 });
+
+
+test("one-year simulation preserves physical inventory, deposit, fleet and contract invariants", () => {
+  const initial = createInitialState();
+  const state = advanceHours(initial, 24 * 365);
+
+  assert.equal(state.simHours, 24 * 365);
+  assert.ok(state.contracts.length < 500, "daily contract history should remain bounded by the offer cadence");
+  assert.ok(new Set(state.contracts.map((contract) => contract.id)).size === state.contracts.length);
+  assert.ok(state.nextContractNumber > state.contracts.length);
+
+  for (const location of state.locations) {
+    for (const commodity of COMMODITIES) {
+      const marketStock = location.inventory[commodity.id] ?? 0;
+      const companyStock = location.companyInventory[commodity.id] ?? 0;
+      assert.ok(Number.isFinite(marketStock) && marketStock >= -0.001, `${location.name} market ${commodity.id} stock must remain finite and non-negative`);
+      assert.ok(Number.isFinite(companyStock) && companyStock >= -0.001, `${location.name} company ${commodity.id} stock must remain finite and non-negative`);
+    }
+    for (const deposit of location.deposits) {
+      assert.ok(Number.isFinite(deposit.remainingReserveT));
+      assert.ok(deposit.remainingReserveT >= -0.001);
+      assert.ok(deposit.remainingReserveT <= deposit.initialReserveT + 0.001);
+    }
+    assert.ok(Number.isFinite(location.population) && location.population >= 0);
+    if (location.colony) {
+      for (const amount of Object.values(location.colony.finances)) {
+        if (typeof amount === "number") assert.ok(Number.isFinite(amount));
+      }
+    }
+    for (const facility of location.facilities) {
+      assert.ok(Number.isFinite(facility.condition));
+      assert.ok(facility.condition >= -0.001 && facility.condition <= 1.001);
+    }
+  }
+
+  const activeShipIds = new Set<string>();
+  for (const contract of state.contracts) {
+    assert.ok(Number.isFinite(contract.escrowedCredits) && contract.escrowedCredits >= 0);
+    if (contract.status !== "accepted" && contract.status !== "picked_up") continue;
+    assert.ok(contract.assignedShipId, `${contract.id} must have an assigned vessel`);
+    assert.ok(!activeShipIds.has(contract.assignedShipId!), "a vessel cannot be assigned to multiple active contracts");
+    activeShipIds.add(contract.assignedShipId!);
+    const assignedShip = state.ships.find((ship) => ship.id === contract.assignedShipId);
+    assert.ok(assignedShip);
+    assert.equal(assignedShip!.activeContractId, contract.id);
+  }
+
+  for (const ship of state.ships) {
+    const design = getDesign(ship.designId);
+    const cargoMass = Object.values(ship.cargo).reduce((total, quantity) => total + (quantity ?? 0), 0);
+    assert.ok(Number.isFinite(cargoMass) && cargoMass >= -0.001);
+    assert.ok(cargoMass <= design.capacityT + 0.001, `${ship.name} cannot exceed its rated cargo capacity`);
+    if (ship.status === "in_transit") {
+      assert.ok(ship.destinationId, `${ship.name} in transit must have a destination`);
+      assert.ok(ship.journeyRemainingHours > 0);
+    }
+  }
+
+  for (const company of state.companies) assert.ok(Number.isFinite(company.credits));
+});
