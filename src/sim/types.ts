@@ -161,6 +161,10 @@ export interface EnergyProfile {
   baseGenerationMwhPerWeek?: number;
   baseConsumptionMwhPerWeek?: number;
 }
+export interface StockAllocation {
+  developmentCommittedT: number;
+}
+
 export interface Location {
   id: string;
   name: string;
@@ -168,6 +172,8 @@ export interface Location {
   kind: LocationKind;
   logistics?: MarketLogistics;
   inventory: CommodityStock;
+  /** Allocation metadata over inventory; never a second physical stock pool. */
+  stockAllocations?: Partial<Record<CommodityId, StockAllocation>>;
   companyInventory: CommodityStock;
   targetStock: CommodityStock;
   marketCapacity: CommodityStock;
@@ -359,7 +365,7 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 11;
+  schemaVersion: 12;
   simHours: number;
   credits: number;
   locations: Location[];
