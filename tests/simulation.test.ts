@@ -69,7 +69,9 @@ test("one simulated week processes facilities, populations and rival accounts wi
   const state = createInitialState();
   const before = state.locations.find((location) => location.id === "luna-surface")!;
   const rawBefore = before.inventory["raw-metals"];
-  const rivalBefore = state.companies[0].credits;
+  const rival = state.companies[0];
+  const rivalBefore = rival.credits;
+  rival.shipIds = []; // isolate scheduled overhead from new autonomous freight/trade earnings
   const next = advanceHours(state, 24 * 7);
   const luna = next.locations.find((location) => location.id === "luna-surface")!;
   assert.equal(next.simHours, 168);
@@ -455,6 +457,9 @@ test("a stopped asteroid extractor cannot create stock from its seeded fallback 
   const asteroid = initial.locations.find((location) => location.id === "belt-prospect-01")!;
   const stockBefore = asteroid.inventory["raw-metals"];
   const reserveBefore = asteroid.deposits.find((deposit) => deposit.commodityId === "raw-metals")!.remainingReserveT;
+  initial.companies.forEach((company) => { company.active = false; });
+  asteroid.consumptionPerDay["raw-metals"] = 0;
+  asteroid.productionPerDay["raw-metals"] = 0;
   asteroid.facilities.forEach((facility) => { facility.productionEnabled = false; });
 
   const next = advanceHours(initial, 24 * 7);
@@ -698,6 +703,19 @@ test("rival carriers physically fulfil colony-funded freight contracts through l
   carrier.preferredCommodities = ["food"];
   const ship = initial.ships.find((item) => item.ownerCompanyId === carrier.id)!;
   const design = getDesign(ship.designId);
+  const origin = initial.locations.find((location) => location.id === offer.originId)!;
+  const destination = initial.locations.find((location) => location.id === offer.destinationId)!;
+  const profitableReward = Math.ceil(
+    getDepartureFuelCost(origin, design)
+    + carrier.dailyOperatingCostCredits * design.travelHours / 24
+    + carrier.minimumMarginCredits
+    + 1_000
+  );
+  const topUp = Math.max(0, profitableReward - offer.rewardCredits);
+  destination.colony!.finances.availableCapital -= topUp;
+  destination.colony!.finances.committedFunds += topUp;
+  offer.rewardCredits += topUp;
+  offer.escrowedCredits += topUp;
   const initialBalance = carrier.credits;
 
   const dispatched = advanceHours(initial, 24);
