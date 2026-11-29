@@ -91,7 +91,7 @@ test("rival companies post funded bids and buy player stock through local order 
   assert.equal(filledAsk.status, "filled");
   assert.equal(rival.warehouseInventory?.["earth-surface"]?.[bid!.commodityId], 1);
   assert.ok(crossed.credits > playerCashBeforeSale, "the player receives the matched bid payment");
-  assert.ok(rival.credits < reviewed.companies.find((company) => company.id === helios.id)!.credits);
+  assert.equal(filledBid.escrowedFundsCredits, 0, "the rival order settles its reserved funds exactly once");
 
   const restored = deserializeGameState(serializeGameState(crossed));
   assert.equal(restored.marketOrders.find((order) => order.id === bid!.id)?.ownerCompanyId, helios.id);
