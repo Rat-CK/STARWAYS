@@ -1,5 +1,6 @@
 import type { CommodityDefinition, CommodityId, CommodityStock, GameState, Location, ShipDesign } from "./types";
 import { createDeposit } from "./economy";
+import { WORLD_PROFILES } from "./worlds";
 
 export const COMMODITIES: CommodityDefinition[] = [
   { id: "food", name: "Food provisions", shortName: "Food", category: "life-support", basePrice: 920, unit: "t", essential: true, description: "Packaged food and nutritional supplies." },
@@ -157,9 +158,10 @@ export function createInitialState(): GameState {
   });
 
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     simHours: 0,
     credits: 620000,
+    worlds: WORLD_PROFILES,
     locations: [
       {
         id: "earth-surface",
@@ -207,7 +209,22 @@ export function createInitialState(): GameState {
           contractTermMonths: 18,
           originLocationId: "earth-surface",
           lastStrategicReviewHours: 0,
-          expansionCooldownUntilHours: 0
+          expansionCooldownUntilHours: 0,
+          populationGroups: {
+            residents: 86, contractWorkers: 34, rotationalWorkers: 0, dependants: 0, visitors: 0,
+            birthRemainder: 0, deathRemainder: 0, immigrationRemainder: 0, emigrationRemainder: 0
+          },
+          capacities: { housingPersons: 150, lifeSupportPersons: 160, servicesPersons: 140, employmentSlots: 42 },
+          indicators: {
+            populationAndCivic: 24, productionReliability: 38, economicSurplus: 34,
+            financialHealth: 56, resilienceAndLogistics: 32, administrationAndResearch: 28,
+            updatedAtHours: 0
+          },
+          naturalBirthsPerThousandAnnual: 8,
+          naturalDeathsPerThousandAnnual: 6,
+          immigrationPerThousandAnnual: 2,
+          emigrationPerThousandAnnual: 1,
+          lastPopulationUpdateHours: 0
         },
         deposits: [
           createDeposit("luna-standard-metals", "Mare-region standard metal deposits", "raw-metals", 2044, 29.2, 70, 100, "moderate"),
