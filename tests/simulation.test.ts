@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "../src/sim/markets";
-import { createInitialState } from "../src/sim/seed";
+import { COMMODITIES, createInitialState } from "../src/sim/seed";
 import { acceptCargoContract, advanceHours, getDepartureFuelCost, getDesign, launchShip, pickupCargoContract, purchaseGoods } from "../src/sim/engine";
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
