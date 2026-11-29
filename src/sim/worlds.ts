@@ -1,4 +1,4 @@
-import type { LocationKind, WorldProfile } from "./types";
+import type { WorldProfile } from "./types";
 
 export const WORLD_PROFILES: WorldProfile[] = [
   {
@@ -177,7 +177,7 @@ export function validateWorldProfile(world: WorldProfile): string[] {
     && world.intrinsicEnvironmentalClass > 2) {
     errors.push("Asteroid environmental class is capped at II.");
   }
-  if (world.bodyType === "rocky-moon" && world.intrinsicEnvironmentalClass > 2) {
+  if ((world.bodyType === "rocky-moon" || world.bodyType === "icy-body") && world.intrinsicEnvironmentalClass > 2) {
     errors.push("Moon environmental class is capped at II.");
   }
   if (world.bodyType !== "terrestrial" && world.intrinsicEnvironmentalClass > 2
