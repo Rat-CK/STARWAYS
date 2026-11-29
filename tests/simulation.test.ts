@@ -491,7 +491,7 @@ test("automated routes execute ordered physical purchases and deliveries across 
   const atBelt = advanceHours(atLuna, design.travelHours);
   const beltShip = atBelt.ships.find((ship) => ship.id === vessel.id)!;
   assert.equal(beltShip.locationId, "belt-prospect-01");
-  assert.equal(beltShip.status, "in_transit");
+  assert.equal(beltShip.status, "in_transit", atBelt.activities.slice(0, 16).map((activity) => activity.message).join(" | "));
   assert.equal(beltShip.routeOrder?.phase, "returning");
   assert.equal(beltShip.destinationId, "earth-surface");
 
