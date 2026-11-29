@@ -158,10 +158,24 @@ export function createInitialState(): GameState {\n  assertWorldCatalogueValid()
   });
 
   return {
-    schemaVersion: 4,
+    schemaVersion: 5,
     simHours: 0,
     credits: 620000,
     worlds: WORLD_PROFILES,
+    companies: [
+      {
+        id: "helios-freight", name: "Helios Freight Cooperative", role: "general-carrier",
+        homeLocationId: "earth-surface", credits: 420000, operatingReserveCredits: 90000,
+        shipIds: ["HF-001"], preferredCommodities: ["food", "water", "medicine", "machinery", "habitation-parts"],
+        minimumMarginCredits: 1200, lastMarketReviewHours: 0, active: true
+      },
+      {
+        id: "beltline-materials", name: "Beltline Materials", role: "industrial-haulier",
+        homeLocationId: "belt-prospect-01", credits: 310000, operatingReserveCredits: 70000,
+        shipIds: ["BM-001"], preferredCommodities: ["raw-metals", "rare-metals", "volatiles", "metals", "machinery"],
+        minimumMarginCredits: 900, lastMarketReviewHours: 0, active: true
+      }
+    ],
     locations: [
       {
         id: "earth-surface",
@@ -246,11 +260,23 @@ export function createInitialState(): GameState {\n  assertWorldCatalogueValid()
       },
       ...ASTEROID_SITES
     ],
-    ships: [{
-      id: "SW-001", name: "Wayfarer 01", designId: "heavy-chemical",
-      locationId: "earth-surface", status: "docked", cargo: {},
-      journeyRemainingHours: 0, journeyTotalHours: 0
-    }],
+    ships: [
+      {
+        id: "SW-001", name: "Wayfarer 01", designId: "heavy-chemical", ownerCompanyId: "player",
+        locationId: "earth-surface", status: "docked", cargo: {},
+        journeyRemainingHours: 0, journeyTotalHours: 0
+      },
+      {
+        id: "HF-001", name: "Helios Pioneer", designId: "heavy-chemical", ownerCompanyId: "helios-freight",
+        locationId: "earth-surface", status: "docked", cargo: {},
+        journeyRemainingHours: 0, journeyTotalHours: 0
+      },
+      {
+        id: "BM-001", name: "Beltline Prospector", designId: "heavy-chemical", ownerCompanyId: "beltline-materials",
+        locationId: "belt-prospect-01", status: "docked", cargo: {},
+        journeyRemainingHours: 0, journeyTotalHours: 0
+      }
+    ],
     shipyardStock: { "small-solar": 12, "heavy-chemical": 6 },
     shipyardMaterials: { metals: 260, machinery: 92 },
     productionOrders: [],
