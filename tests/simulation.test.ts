@@ -30,7 +30,7 @@ test("shared stock transfer is atomic, conserves mass and rejects overdrafts", (
   const finalCargo = { food: 1 };
   const finalMarket = { food: 0 };
   transferCommodity(finalCargo, finalMarket, "food", 1);
-  assert.equal(Object.hasOwn(finalCargo, "food"), false, "depleted manifest entries are removed");
+  assert.equal(finalCargo.food, 0, "stock accounts retain explicit zero balances");
 });
 
 test("market demand policy partitions shortage and respects storage and expansion eligibility", () => {
