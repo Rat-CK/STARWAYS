@@ -116,7 +116,8 @@ const ASTEROID_SITES: Location[] = [
   makeAsteroidSite("belt-prospect-04", "Belt Prospect 04", "raw-metals", 480, 80, 6, "moderate", 296)
 ];
 
-export function createInitialState(): GameState {\n  assertWorldCatalogueValid();
+export function createInitialState(): GameState {
+  assertWorldCatalogueValid();
   const earthInventory = blankStock();
   Object.assign(earthInventory, {
     food: 2438, water: 4262, medicine: 680,
