@@ -3,7 +3,7 @@ export type MapPoint = { x: number; y: number };
 export type MapViewport = { width: number; height: number };
 
 export const MIN_MAP_ZOOM = 0.35;
-export const MAX_MAP_ZOOM = 12;
+export const MAX_MAP_ZOOM = 100;
 
 /** Zoom around a screen-space anchor so the point under the cursor stays fixed. */
 export function zoomMapAtPoint(transform: MapTransform, anchor: MapPoint, viewport: MapViewport, requestedZoom: number): MapTransform {
