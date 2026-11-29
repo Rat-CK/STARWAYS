@@ -1545,7 +1545,7 @@ function processSixHourEconomy(state: GameState): void {
       const capacity = location.marketNeeds?.[id]?.storageCapacityT
         ?? location.marketCapacity?.[id]
         ?? Infinity;
-      const populationUse = consumePopulationStock(location, id, consumption);
+      const populationUse = consumeLocalDemandStock(location, id, consumption);
       if (populationUse.reallocatedDevelopmentT > 0) {
         addActivity(state,
           location.name + " reallocated " + populationUse.reallocatedDevelopmentT.toFixed(3)
