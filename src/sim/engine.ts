@@ -810,9 +810,9 @@ export function refuelShip(state: GameState, shipId: string, requestedT?: number
   const room = round3(Math.max(0, capacity - (ship.fuelT ?? 0)));
   if (room <= 0.0001) throw new Error("The vessel's propellant tanks are already full.");
   const location = getLocation(next, ship.locationId);
-  const quantity = round3(requestedT === undefined ? room : Math.min(room, Number(requestedT)));
-  if (!Number.isFinite(quantity) || quantity <= 0) throw new Error("Enter a refuelling quantity greater than zero.");
   const available = getMarketAvailableStock(location, "refined-fuels");
+  const quantity = round3(requestedT === undefined ? Math.min(room, available) : Math.min(room, Number(requestedT)));
+  if (!Number.isFinite(quantity) || quantity <= 0) throw new Error("No surplus refined propellant is available to refuel this vessel.");
   if (available + 0.0001 < quantity) throw new Error(`${location.name} has only ${available.toFixed(2)} t of surplus refined fuel available.`);
   const definition = commodityDefinition("refined-fuels");
   const quote = quoteMarketPurchase(definition.basePrice, available, getMarketSurplusTargetT(location, "refined-fuels"), quantity);
@@ -1740,6 +1740,37 @@ function dispatchAICompanyCargoContract(state: GameState, company: AICompany, sh
   return true;
 }
 
+function refuelAICompanyShip(state: GameState, company: AICompany, ship: Ship): boolean {
+  if (ship.status !== "docked") return false;
+  const design = getDesign(ship.designId);
+  const location = getLocation(state, ship.locationId);
+  const required = getDepartureFuelRequirement(location, design);
+  const deficit = round3(Math.max(0, required - (ship.fuelT ?? 0)));
+  if (deficit <= 0.0001) return false;
+  const quantity = round3(Math.min(deficit, getMarketAvailableStock(location, "refined-fuels")));
+  if (quantity <= 0) return false;
+  const fuelDefinition = commodityDefinition("refined-fuels");
+  const quote = quoteMarketPurchase(fuelDefinition.basePrice, getMarketAvailableStock(location, "refined-fuels"), getMarketSurplusTargetT(location, "refined-fuels"), quantity);
+  if (quote.purchasedT + 0.0001 < quantity || company.credits + 0.0001 < quote.totalCost) return false;
+  location.inventory["refined-fuels"] = round3(location.inventory["refined-fuels"] - quantity);
+  ship.fuelT = round3((ship.fuelT ?? 0) + quantity);
+  company.credits = round3(company.credits - quote.totalCost);
+  addActivity(state, `${company.name} refuelled ${ship.name} with ${quantity.toFixed(2)} t of refined propellant at ${location.name}.`, "trade");
+  if (ship.routeOrder?.blockedReason?.toLowerCase().includes("propellant")) {
+    const order = ship.routeOrder;
+    try {
+      if (order.phase === "returning") launchShipInPlace(state, ship, order.originId);
+      else dispatchAutomatedOutbound(state, ship);
+      order.blockedReason = undefined;
+      return true;
+    } catch (error) {
+      order.blockedReason = error instanceof Error ? error.message : "Route remains blocked.";
+      addActivity(state, `${ship.name}'s automated route remains blocked: ${order.blockedReason}`, "economy");
+    }
+  }
+  return false;
+}
+
 function processAICompanyReview(state: GameState): void {
   for (const company of state.companies) {
     if (!company.active) continue;
@@ -1758,6 +1789,8 @@ function processAICompanyReview(state: GameState): void {
     for (const shipId of company.shipIds) {
       const ship = state.ships.find((item) => item.id === shipId);
       if (!ship) continue;
+      const resumedRoute = refuelAICompanyShip(state, company, ship);
+      if (resumedRoute || ship.routeOrder) continue;
       if (dispatchAICompanyCargoContract(state, company, ship)) continue;
       const plan = findBestAITrade(state, company, ship);
       if (!plan) continue;

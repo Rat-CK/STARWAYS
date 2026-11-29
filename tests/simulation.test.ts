@@ -597,7 +597,7 @@ test("a fuel-starved automated route stays blocked and resumes after physical re
   initial.companies.forEach((company) => { company.active = false; });
   const ship = initial.ships.find((item) => item.id === "SW-001")!;
   ship.fuelT = getDepartureFuelRequirement(initial.locations.find((item) => item.id === "earth-surface")!, getDesign(ship.designId));
-  const started = startAutomatedRoute(initial, ship.id, "luna-surface", { food: 1 }, false, ["earth-surface"]);
+  const started = startAutomatedRoute(initial, ship.id, "luna-surface", { food: 1 }, false);
   const atLuna = advanceHours(started, getDesign(ship.designId).travelHours);
   const blockedShip = atLuna.ships.find((item) => item.id === ship.id)!;
   assert.equal(blockedShip.status, "docked");
@@ -608,7 +608,7 @@ test("a fuel-starved automated route stays blocked and resumes after physical re
   assert.equal(returningShip.status, "in_transit");
   assert.equal(returningShip.destinationId, "earth-surface");
   assert.equal(returningShip.routeOrder?.blockedReason, undefined);
-  assert.ok(returningShip.fuelT < blockedShip.fuelT + 4.001);
+  assert.equal(returningShip.fuelT, 0, "the refuelled propellant is consumed immediately by the resumed return leg");
 });
 
 test("automated routes execute ordered physical purchases and deliveries across multiple waypoints", () => {
