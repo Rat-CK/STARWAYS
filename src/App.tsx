@@ -891,6 +891,7 @@ function App() {
                 return <div className="colony-dossier" key={location.id}>
                   <div className="panel-top compact"><div><span className="eyebrow">{location.kind.toUpperCase()} · ENVIRONMENTAL CLASS {colony.environmentalClass}</span><h2>{location.name}</h2><p>{location.population.toLocaleString("en-GB")} total population · {location.deposits.length} known deposits</p></div><span className="cdl-pill">CDL {colony.cdl}</span></div>
                   <div className="panel-actions context-inline-actions">
+                    <button onClick={() => selectLocationContext(location.id)}>Set current context</button>
                     <button onClick={() => { selectLocationContext(location.id); setPage("worlds"); if (location.worldProfileId) setSelectedWorldId(location.worldProfileId); }} disabled={!location.worldProfileId}>Physical world <ArrowUpRight size={13}/></button>
                     <button onClick={() => openContextPage("markets", location.id)}>Open local market <ArrowUpRight size={13}/></button>
                     <button onClick={() => { selectLocationContext(location.id); setPage("industry"); }}>Industry dossier <ArrowUpRight size={13}/></button>
@@ -985,7 +986,7 @@ function App() {
         )}
       </main>
 
-      <footer className="status-footer"><span><i/> STARWAYS SIMULATION ENVIRONMENT</span><span>PHYSICAL INVENTORY · LOCAL MARKETS · CONTINUOUS CLOCK</span><span>PRE-ALPHA 0.5.3 PACKAGE · 0.5.5 BUILD TRACK</span></footer>
+      <footer className="status-footer"><span><i/> STARWAYS SIMULATION ENVIRONMENT</span><span>PHYSICAL INVENTORY · LOCAL MARKETS · CONTINUOUS CLOCK</span><span>PRE-ALPHA · 0.6.3 INTERFACE ITERATION</span></footer>
     </div>
   );
 }
