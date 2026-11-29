@@ -296,6 +296,7 @@ export function createInitialState(): GameState {
     surveyMissions: [],
     marketOrders: [],
     marketPriceHistory: {},
+    nextMarketOrderExpiryHours: 0,
     contracts: [],
     peopleContracts: [],
     colonyProcurementOrders: [],
