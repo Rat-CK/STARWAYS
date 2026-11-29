@@ -314,10 +314,11 @@ export default function SolarSystemView(props: Props) {
     else if (id.startsWith("belt-prospect-")) point = positions.asteroids[id] ?? point;
     else if (id === "earth-orbit-station") point = { x: positions.earth.x + .035, y: positions.earth.y - .025 };
     transformRef.current = centerMapOnPoint(
-      transformRef.current,
+      { ...transformRef.current, zoom: Math.max(transformRef.current.zoom, 80) },
       point,
       { width: rect.width, height: rect.height }
     );
+    setZoomDisplay(transformRef.current.zoom);
   };
   const tickRef = useRef({ at: 0 });
   propsRef.current = props;
@@ -458,19 +459,19 @@ export default function SolarSystemView(props: Props) {
 
       for (const planet of planets) {
         const point = positions[planet.key];
-        drawPlanet(ctx, point, planet.radius / scale, planet.color, planet.name, scale,
+        drawPlanet(ctx, point, planet.radius * Math.pow(transform.zoom, .65) / scale, planet.color, planet.name, scale,
           current.selectedBodyId === planet.bodyId, hitTargets, planet.bodyId, centerX, centerY);
       }
 
       const moonPoint = positions.moon;
-      drawPlanet(ctx, moonPoint, 2.5 / scale, "#d7dde2", "Luna", scale,
+      drawPlanet(ctx, moonPoint, 2.5 * Math.pow(transform.zoom, .65) / scale, "#d7dde2", "Luna", scale,
         current.selectedBodyId === "luna", hitTargets, "luna", centerX, centerY);
 
       // Asteroid identities come from the body catalogue, not the economic-location list.
       for (const body of current.bodies.filter((item) => item.kind === "asteroid")) {
         const point = positions.asteroids[body.id];
         if (!point) continue;
-        drawPlanet(ctx, point, 2.0 / scale, "#c5a27b", body.name.replace("Belt Prospect ", "Belt "), scale,
+        drawPlanet(ctx, point, 2.0 * Math.pow(transform.zoom, .65) / scale, "#c5a27b", body.name.replace("Belt Prospect ", "Belt "), scale,
           current.selectedBodyId === body.id, hitTargets, body.id, centerX, centerY);
       }
 
@@ -503,8 +504,10 @@ export default function SolarSystemView(props: Props) {
           const dy = end.y - start.y;
           const distance = Math.hypot(dx, dy) || .01;
           const control = {
-            x: (start.x + end.x) / 2 - dy / distance * Math.max(.055, distance * .12),
-            y: (start.y + end.y) / 2 + dx / distance * Math.max(.055, distance * .12)
+            // Keep the visual bend proportional to the actual leg length. A fixed
+            // minimum made short Earth–Luna journeys draw huge loops around Luna.
+            x: (start.x + end.x) / 2 - dy * .12,
+            y: (start.y + end.y) / 2 + dx * .12
           };
           const progress = Math.max(0, Math.min(1, 1 - Math.max(0, ship.journeyRemainingHours - fraction) / Math.max(1, ship.journeyTotalHours)));
           point = interpolateQuadratic(start, control, end, progress);
