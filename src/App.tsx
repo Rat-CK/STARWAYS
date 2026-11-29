@@ -9,7 +9,8 @@ import {
   getDesign, getMarketPrice, launchShip, loadCargo, pickupCargoContract, purchaseGoods,
   startAutomatedRoute, stopAutomatedRoute
 } from "./sim/engine";
-import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./sim/seed";
+import { COMMODITIES, SHIP_DESIGNS } from "./sim/seed";
+import { deserializeGameState, SAVE_KEY, serializeGameState } from "./sim/persistence";
 import { FACILITY_DEFINITIONS, getDepositLifeYears } from "./sim/economy";
 import { quoteMarketPurchase } from "./sim/markets";
 import { calculateColonyIndicators, evaluateColonyCdl } from "./sim/colonies";
@@ -23,57 +24,10 @@ const tonnes = (value: number) => `${value.toLocaleString("en-GB", { maximumFrac
 const minutesPerDay = 1440;
 
 function migrateSavedState(): GameState {
-  const fresh = createInitialState();
   try {
-    const raw = localStorage.getItem("starways-save-v1");
-    if (!raw) return fresh;
-    const saved = JSON.parse(raw) as Partial<GameState> & { locations?: Array<Record<string, unknown>> };
-    if (!Array.isArray(saved.locations)) return fresh;
-    const oldLocations = saved.locations as unknown as Array<Location>;
-    // Version-one saves are migrated into the expanded commodity and colony schema.
-    for (const old of oldLocations) {
-      const target = fresh.locations.find((location) => location.id === old.id);
-      if (!target) continue;
-      for (const commodity of COMMODITIES) {
-        const oldValue = (old.inventory as Record<string, number> | undefined)?.[commodity.id];
-        const oldCompany = (old.companyInventory as Record<string, number> | undefined)?.[commodity.id];
-        const oldTarget = (old.targetStock as Record<string, number> | undefined)?.[commodity.id];
-        if (typeof oldValue === "number") target.inventory[commodity.id] = oldValue;
-        if (typeof oldCompany === "number") target.companyInventory[commodity.id] = oldCompany;
-        if (typeof oldTarget === "number") target.targetStock[commodity.id] = oldTarget;
-      }
-      if (typeof old.population === "number") target.population = old.population;
-    }
-    const oldEarthOrbit = oldLocations.find((location) => location.id === "earth-orbit");
-    if (oldEarthOrbit) {
-      const earth = fresh.locations.find((location) => location.id === "earth-surface");
-      if (earth) {
-        for (const commodity of COMMODITIES) {
-          const value = (oldEarthOrbit.inventory as Record<string, number> | undefined)?.[commodity.id] ?? 0;
-          earth.inventory[commodity.id] += value;
-        }
-      }
-    }
-    fresh.simHours = typeof saved.simHours === "number" ? saved.simHours : 0;
-    fresh.credits = typeof saved.credits === "number" ? saved.credits : fresh.credits;
-    if (Array.isArray(saved.ships)) {
-      const savedPlayerShips = saved.ships.map((ship) => ({ ...ship, ownerCompanyId: ship.ownerCompanyId ?? "player" }));
-      const seededRivals = fresh.ships.filter((ship) => ship.ownerCompanyId && ship.ownerCompanyId !== "player");
-      fresh.ships = [...savedPlayerShips, ...seededRivals.filter((rival) => !savedPlayerShips.some((ship) => ship.id === rival.id))];
-    }
-    if (Array.isArray(saved.companies)) fresh.companies = saved.companies;
-    if (Array.isArray(saved.worlds)) fresh.worlds = saved.worlds;
-    if (saved.shipyardStock) fresh.shipyardStock = { ...fresh.shipyardStock, ...saved.shipyardStock };
-    if (saved.shipyardMaterials) fresh.shipyardMaterials = { ...fresh.shipyardMaterials, ...saved.shipyardMaterials };
-    if (Array.isArray(saved.productionOrders)) fresh.productionOrders = saved.productionOrders;
-    if (Array.isArray(saved.contracts)) fresh.contracts = saved.contracts;
-    if (Array.isArray(saved.activities)) fresh.activities = saved.activities.slice(0, 60);
-    if (typeof saved.nextShipNumber === "number") fresh.nextShipNumber = saved.nextShipNumber;
-    if (typeof saved.nextOrderNumber === "number") fresh.nextOrderNumber = saved.nextOrderNumber;
-    if (typeof saved.nextContractNumber === "number") fresh.nextContractNumber = saved.nextContractNumber;
-    return fresh;
+    return deserializeGameState(localStorage.getItem(SAVE_KEY));
   } catch {
-    return fresh;
+    return deserializeGameState(null);
   }
 }
 
@@ -133,7 +87,7 @@ function App() {
   }, [paused, speed]);
 
   useEffect(() => {
-    try { localStorage.setItem("starways-save-v1", JSON.stringify(game)); } catch { /* Local saves are optional. */ }
+    try { localStorage.setItem(SAVE_KEY, serializeGameState(game)); } catch { /* Local saves are optional. */ }
   }, [game]);
 
   const currentDate = formatGameDate(game.simHours);
