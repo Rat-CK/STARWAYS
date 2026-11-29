@@ -203,6 +203,7 @@ export interface ShipDesign {
   family: string;
   propulsion: "Solar sail" | "Chemical";
   capacityT: number;
+  passengerCapacity: number;
   slotSizeT: number;
   compatible: CommodityId[];
   travelHours: number;
@@ -231,6 +232,8 @@ export interface Ship {
   designId: string;
   ownerCompanyId?: string;
   activeContractId?: string;
+  activePeopleContractId?: string;
+  passengersOnboard: number;
   locationId: string;
   status: "docked" | "in_transit" | "maintenance";
   destinationId?: string;
@@ -276,6 +279,38 @@ export interface CargoTransportContract {
   escrowedCredits: number;
 }
 
+export type PeopleTransportPurpose = "passenger" | "workforce";
+export type PeopleTransportContractStatus =
+  | "available" | "accepted" | "aboard" | "working" | "return_due" | "returning"
+  | "completed" | "expired" | "breached";
+export type PeoplePopulationSource =
+  | "general" | "residents" | "contractWorkers" | "rotationalWorkers" | "dependants" | "visitors";
+
+export interface PeopleTransportContract {
+  id: string;
+  issuerName: string;
+  issuerLocationId: string;
+  originId: string;
+  destinationId: string;
+  purpose: PeopleTransportPurpose;
+  passengerCount: number;
+  rewardCredits: number;
+  createdAtHours: number;
+  departureDeadlineHours: number;
+  arrivalDeadlineHours: number;
+  employmentTermHours?: number;
+  workEndsAtHours?: number;
+  lastReturnAttemptHours?: number;
+  breachedAtHours?: number;
+  sourcePopulation?: Partial<Record<PeoplePopulationSource, number>>;
+  status: PeopleTransportContractStatus;
+  assignedShipId?: string;
+  boardedAtHours?: number;
+  arrivedAtHours?: number;
+  completedAtHours?: number;
+  escrowedCredits: number;
+}
+
 export interface MarketOrder {
   id: string;
   locationId: string;
@@ -307,7 +342,7 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 9;
+  schemaVersion: 10;
   simHours: number;
   credits: number;
   locations: Location[];
@@ -320,12 +355,14 @@ export interface GameState {
   surveyMissions: ResourceSurveyMission[];
   marketOrders: MarketOrder[];
   contracts: CargoTransportContract[];
+  peopleContracts: PeopleTransportContract[];
   activities: Activity[];
   nextShipNumber: number;
   nextOrderNumber: number;
   nextContractNumber: number;
   nextSurveyNumber: number;
   nextMarketOrderNumber: number;
+  nextPeopleContractNumber: number;
   randomSeed: number;
 }
 export interface IndustryRecipe {

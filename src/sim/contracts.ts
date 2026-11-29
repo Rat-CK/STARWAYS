@@ -1,4 +1,4 @@
-import type { CargoTransportContract, CommodityId, GameState } from "./types";
+import type { CargoTransportContract, CommodityId, GameState, PeopleTransportContract, PeopleTransportPurpose } from "./types";
 
 interface ContractCommoditySeed {
   commodityId: CommodityId;
@@ -121,6 +121,91 @@ export function refreshCargoContractBoard(state: GameState): void {
 export function releaseCargoContractEscrow(
   state: GameState,
   contract: CargoTransportContract,
+  refundToIssuer: boolean
+): number {
+  const amount = Math.max(0, contract.escrowedCredits);
+  const issuer = state.locations.find((location) => location.id === contract.issuerLocationId);
+  if (issuer?.colony) {
+    issuer.colony.finances.committedFunds = Math.max(0, issuer.colony.finances.committedFunds - amount);
+    if (refundToIssuer) issuer.colony.finances.availableCapital += amount;
+  }
+  contract.escrowedCredits = 0;
+  return amount;
+}
+
+
+const PEOPLE_CONTRACT_SEEDS: Array<{
+  purpose: PeopleTransportPurpose;
+  passengerCount: number;
+  rewardCredits: number;
+  employmentTermHours?: number;
+}> = [
+  { purpose: "passenger", passengerCount: 3, rewardCredits: 2_400 },
+  { purpose: "workforce", passengerCount: 4, rewardCredits: 5_000, employmentTermHours: 60 * 24 }
+];
+
+export function isOpenPeopleContract(status: PeopleTransportContract["status"]): boolean {
+  return ["available", "accepted", "aboard", "working", "return_due", "returning"].includes(status);
+}
+
+export function refreshPeopleContractBoard(state: GameState): void {
+  if (!Array.isArray(state.peopleContracts)) state.peopleContracts = [];
+  for (const destination of state.locations) {
+    const colony = destination.colony;
+    if (!colony) continue;
+    const origin = state.locations.find((location) => location.id === colony.originLocationId);
+    if (!origin || origin.id === destination.id) continue;
+
+    for (const seed of PEOPLE_CONTRACT_SEEDS) {
+      const alreadyOpen = state.peopleContracts.some((contract) =>
+        isOpenPeopleContract(contract.status)
+        && contract.destinationId === destination.id
+        && contract.purpose === seed.purpose
+      );
+      if (alreadyOpen || origin.population < seed.passengerCount) continue;
+
+      if (seed.purpose === "workforce") {
+        const employed = (colony.populationGroups?.contractWorkers ?? colony.contractWorkers)
+          + (colony.populationGroups?.rotationalWorkers ?? 0);
+        if ((colony.capacities?.employmentSlots ?? 0) - employed < seed.passengerCount) continue;
+      } else {
+        const effectiveCapacity = Math.min(
+          colony.capacities?.housingPersons ?? Infinity,
+          colony.capacities?.lifeSupportPersons ?? Infinity,
+          colony.capacities?.servicesPersons ?? Infinity
+        );
+        if (effectiveCapacity - destination.population < seed.passengerCount) continue;
+      }
+      if (colony.finances.availableCapital + 0.0001 < seed.rewardCredits) continue;
+
+      colony.finances.availableCapital = Math.max(0, colony.finances.availableCapital - seed.rewardCredits);
+      colony.finances.committedFunds += seed.rewardCredits;
+      const number = state.nextPeopleContractNumber ?? 1;
+      const contract: PeopleTransportContract = {
+        id: "PPL-" + String(number).padStart(3, "0"),
+        issuerName: destination.name + " Colonial Logistics Office",
+        issuerLocationId: destination.id,
+        originId: origin.id,
+        destinationId: destination.id,
+        purpose: seed.purpose,
+        passengerCount: seed.passengerCount,
+        rewardCredits: seed.rewardCredits,
+        createdAtHours: state.simHours,
+        departureDeadlineHours: state.simHours + 5 * 24,
+        arrivalDeadlineHours: state.simHours + 18 * 24,
+        employmentTermHours: seed.employmentTermHours,
+        status: "available",
+        escrowedCredits: seed.rewardCredits
+      };
+      state.peopleContracts.push(contract);
+      state.nextPeopleContractNumber = number + 1;
+    }
+  }
+}
+
+export function releasePeopleContractEscrow(
+  state: GameState,
+  contract: PeopleTransportContract,
   refundToIssuer: boolean
 ): number {
   const amount = Math.max(0, contract.escrowedCredits);

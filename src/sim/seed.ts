@@ -1,7 +1,7 @@
 import type { CommodityDefinition, CommodityId, CommodityStock, GameState, Location, ShipDesign } from "./types";
 import { createDeposit } from "./economy";
 import { assertWorldCatalogueValid, WORLD_PROFILES } from "./worlds";
-import { refreshCargoContractBoard } from "./contracts";
+import { refreshCargoContractBoard, refreshPeopleContractBoard } from "./contracts";
 
 export const COMMODITIES: CommodityDefinition[] = [
   { id: "food", name: "Food provisions", shortName: "Food", category: "life-support", basePrice: 920, unit: "t", essential: true, description: "Packaged food and nutritional supplies." },
@@ -34,6 +34,7 @@ export const SHIP_DESIGNS: ShipDesign[] = [
     family: "Light transport",
     propulsion: "Solar sail",
     capacityT: 6,
+    passengerCapacity: 4,
     slotSizeT: 1,
     compatible: ["food", "water", "medicine"],
     travelHours: 120,
@@ -52,7 +53,8 @@ export const SHIP_DESIGNS: ShipDesign[] = [
     family: "Heavy freight",
     propulsion: "Chemical",
     capacityT: 18,
-    slotSizeT: 1,
+    passengerCapacity: 24,
+    slotSizeT: 1;
     compatible: COMMODITY_IDS.filter((id) => id !== "luxury-3"),
     travelHours: 96,
     fuelCostPerTrip: 4600,
@@ -165,7 +167,7 @@ export function createInitialState(): GameState {
   });
 
   const initialState: GameState = {
-    schemaVersion: 9,
+    schemaVersion: 10,
     simHours: 0,
     credits: 620000,
     worlds: WORLD_PROFILES,
@@ -271,17 +273,17 @@ export function createInitialState(): GameState {
       {
         id: "SW-001", name: "Wayfarer 01", designId: "heavy-chemical", ownerCompanyId: "player",
         locationId: "earth-surface", status: "docked", cargo: {},
-        journeyRemainingHours: 0, journeyTotalHours: 0
+        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0
       },
       {
         id: "HF-001", name: "Helios Pioneer", designId: "heavy-chemical", ownerCompanyId: "helios-freight",
         locationId: "earth-surface", status: "docked", cargo: {},
-        journeyRemainingHours: 0, journeyTotalHours: 0
+        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0
       },
       {
         id: "BM-001", name: "Beltline Prospector", designId: "heavy-chemical", ownerCompanyId: "beltline-materials",
         locationId: "belt-prospect-01", status: "docked", cargo: {},
-        journeyRemainingHours: 0, journeyTotalHours: 0
+        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0
       }
     ],
     shipyardStock: { "small-solar": 12, "heavy-chemical": 6 },
@@ -290,6 +292,7 @@ export function createInitialState(): GameState {
     surveyMissions: [],
     marketOrders: [],
     contracts: [],
+    peopleContracts: [],
     activities: [
       { id: "welcome", simHours: 0, message: "2080. Your company has received its initial operating capital. The commercial frontier is open.", kind: "system" },
       { id: "luna", simHours: 0, message: "Luna operates as a small enclosed research and extraction settlement. Local industrial deposits are expected to support decades of development.", kind: "economy" },
@@ -300,8 +303,10 @@ export function createInitialState(): GameState {
     nextContractNumber: 1,
     nextSurveyNumber: 1,
     nextMarketOrderNumber: 1,
+    nextPeopleContractNumber: 1,
     randomSeed: 2080
   };
   refreshCargoContractBoard(initialState);
+  refreshPeopleContractBoard(initialState);
   return initialState;
 }
