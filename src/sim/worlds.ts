@@ -45,7 +45,7 @@ export const WORLD_PROFILES: WorldProfile[] = [
     solarFluxRelativeEarth: 1,
     geologicalActivity: "low",
     volatileAvailability: "local",
-    terraformingPotential: "limited",
+    terraformingPotential: "none",
     terraformingProgress: { stageI: 0, stageII: 0, stageIII: 0 },
     environmentalConstraints: ["No breathable atmosphere", "High radiation exposure", "Extreme thermal cycling", "Low gravity", "Permanent dependence on enclosed life support"],
     terrainAndSites: ["Polar ice extraction sites", "Mare-region metal deposits", "Vacuum industrial sites", "Subsurface habitat opportunities"]
@@ -180,9 +180,8 @@ export function validateWorldProfile(world: WorldProfile): string[] {
   if ((world.bodyType === "rocky-moon" || world.bodyType === "icy-body") && world.intrinsicEnvironmentalClass > 2) {
     errors.push("Moon environmental class is capped at II.");
   }
-  if (world.bodyType !== "terrestrial" && world.intrinsicEnvironmentalClass > 2
-    && world.bodyType !== "icy-body") {
-    errors.push("Only planets and eligible larger bodies may be assigned class III–V.");
+  if (world.bodyType !== "terrestrial" && world.intrinsicEnvironmentalClass > 2) {
+    errors.push("Only planetary-class terrestrial bodies may be assigned class III–V.");
   }
   if (world.intrinsicEnvironmentalClass < 5 && world.terraformingPotential === "stage-i-iii") {
     errors.push("Stage III terraforming potential requires Class V potential.");
@@ -202,6 +201,17 @@ export function validateWorldProfile(world: WorldProfile): string[] {
 
 export function getEnvironmentalClassName(value: WorldProfile["intrinsicEnvironmentalClass"]): string {
   return ["Inhospitable", "Inviable Terraformer", "Enclosed Habitat Viable", "Limited Habitat", "Sustainable", "Earthlike Potential"][value];
+}
+
+export function assertWorldCatalogueValid(worlds: WorldProfile[] = WORLD_PROFILES): void {
+  const ids = new Set<string>();
+  const failures: string[] = [];
+  for (const world of worlds) {
+    if (ids.has(world.id)) failures.push(`Duplicate world id: ${world.id}`);
+    ids.add(world.id);
+    failures.push(...validateWorldProfile(world).map((message) => `${world.name}: ${message}`));
+  }
+  if (failures.length) throw new Error(`Invalid STARWAYS world catalogue:\\n${failures.join("\\n")}`);
 }
 
 export function getWorldProfile(worlds: WorldProfile[], id: string): WorldProfile {
