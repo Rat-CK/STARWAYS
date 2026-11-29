@@ -1843,6 +1843,8 @@ function refreshColonyProcurementOrders(state: GameState): void {
     // daily review. This keeps its demand funded and prioritised rather than
     // bidding for every missing tonne at once.
     for (const candidate of candidates.slice(0, 2)) {
+      const liveOperatingReserve = colony.finances.annualOperatingCosts / 365 * 14;
+      if (colony.finances.operatingFunds - liveOperatingReserve + 0.0001 < candidate.escrow) continue;
       const number = state.nextColonyProcurementOrderNumber ?? 1;
       const order: ColonyProcurementOrder = {
         id: "BUY-" + String(number).padStart(4, "0"),
@@ -1872,9 +1874,10 @@ function refreshColonyProcurementOrders(state: GameState): void {
   // Keep a useful recent board without unbounded history in a multi-year save.
   if (state.colonyProcurementOrders.length > 300) {
     const active = state.colonyProcurementOrders.filter(isActiveColonyProcurementOrder);
-    const terminal = state.colonyProcurementOrders.filter((order) => !isActiveColonyProcurementOrder(order)).slice(-300);
-    const keep = new Set(terminal.map((order) => order.id));
-    state.colonyProcurementOrders = [...terminal.filter((order) => keep.has(order.id)), ...active]
+    const terminalOrders = state.colonyProcurementOrders.filter((order) => !isActiveColonyProcurementOrder(order));
+    const terminalCapacity = Math.max(0, 300 - active.length);
+    const terminal = terminalCapacity > 0 ? terminalOrders.slice(-terminalCapacity) : [];
+    state.colonyProcurementOrders = [...terminal, ...active]
       .sort((a, b) => a.createdAtHours - b.createdAtHours);
   }
 }
