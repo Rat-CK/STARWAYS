@@ -404,7 +404,7 @@ function App() {
                       <div className="section-line"><span>LOCAL COMMODITIES</span><strong>AVAILABLE FOR PURCHASE</strong></div>
                       {COMMODITIES.filter((item) => (marketLocation.inventory[item.id] ?? 0) > 0 || (marketLocation.targetStock[item.id] ?? 0) > 0).map((item) => <div className="intel-market-row" key={item.id}><div><strong>{item.shortName}</strong><small>{tonnes(marketLocation.inventory[item.id] ?? 0)} stock · {currency(getMarketPrice(marketLocation, item.id))}/t</small></div><button disabled={getMarketAvailableStock(marketLocation, item.id) < 0.1 || getMarketPrice(marketLocation, item.id) > game.credits} onClick={() => perform(() => purchaseGoods(game, marketLocation.id, item.id, Math.min(1, getMarketAvailableStock(marketLocation, item.id))))}>Buy 1 t</button></div>)}
                       {COMMODITIES.every((item) => (marketLocation.inventory[item.id] ?? 0) <= 0 && (marketLocation.targetStock[item.id] ?? 0) <= 0) && <p className="empty-note">No local commodity records are available.</p>}
-                      <p className="empty-note">Limit orders, detailed price history and the full commodity board are not yet included in this compact panel.</p>
+                      <p className="empty-note">Limit-order management and detailed price history are not yet included in this compact panel.</p>
                     </div>
                   )}
                 </div>
