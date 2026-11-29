@@ -104,7 +104,7 @@ function App() {
   const [selectedWorldId, setSelectedWorldId] = useState("mars");
   const [selectedLocationId, setSelectedLocationId] = useState("luna-surface");
   const [selectedBodyId, setSelectedBodyId] = useState("luna");
-  const [informationTab, setInformationTab] = useState<"world" | "colony" | "market">("world");
+  const [informationTab, setInformationTab] = useState<"world" | "colony" | "market" | "fleet">("world");
   const [marketChartRange, setMarketChartRange] = useState<30 | 180 | 365>(30);
   const [selectedShipId, setSelectedShipId] = useState("");
   const [contractShipId, setContractShipId] = useState("SW-001");
@@ -113,6 +113,7 @@ function App() {
   const [cargoQuantity, setCargoQuantity] = useState(1);
   const [routeDestinationId, setRouteDestinationId] = useState("luna-surface");
   const [routeManifest, setRouteManifest] = useState<Record<CommodityId, number>>({ food: 1, water: 5, medicine: 0, "raw-metals": 0, "rare-metals": 0, volatiles: 0, "raw-fuels": 0, metals: 0, machinery: 0, "habitation-parts": 0, "ship-parts": 0, "refined-fuels": 0, "luxury-1": 0, "luxury-2": 0, "luxury-3": 0 });
+  const [routeReturnManifest, setRouteReturnManifest] = useState<Record<CommodityId, number>>({ food: 0, water: 0, medicine: 0, "raw-metals": 0, "rare-metals": 0, volatiles: 0, "raw-fuels": 0, metals: 0, machinery: 0, "habitation-parts": 0, "ship-parts": 0, "refined-fuels": 0, "luxury-1": 0, "luxury-2": 0, "luxury-3": 0 });
   const [repeatRoute, setRepeatRoute] = useState(true);
   const [routeWaypointIds, setRouteWaypointIds] = useState<string[]>([]);
   const [routeWaypointChoice, setRouteWaypointChoice] = useState("");
@@ -256,7 +257,9 @@ function App() {
   const routeDestination = game.locations.find((location) => location.id === routeDestinationId);
   const routeCapacity = routeOrigin && selectedDesign ? getCargoLoadLimit(routeOrigin, selectedDesign) : selectedDesign?.capacityT ?? 0;
   const routeCargoTotal = COMMODITIES.reduce((sum, item) => sum + (routeManifest[item.id] ?? 0), 0);
+  const routeReturnCargoTotal = COMMODITIES.reduce((sum, item) => sum + (routeReturnManifest[item.id] ?? 0), 0);
   const routePurchaseEstimate = routeOrigin ? COMMODITIES.reduce((sum, item) => sum + getMarketPrice(routeOrigin, item.id) * (routeManifest[item.id] ?? 0), 0) : 0;
+  const routeReturnPurchaseEstimate = routeDestination ? COMMODITIES.reduce((sum, item) => sum + getMarketPrice(routeDestination, item.id) * (routeReturnManifest[item.id] ?? 0), 0) : 0;
   const orderedRouteLocations = [routeDestination, ...routeWaypointIds.map((id) => game.locations.find((location) => location.id === id))].filter((location): location is Location => !!location);
   const routeFuelEstimate = routeOrigin && selectedDesign
     ? getDepartureFuelCost(routeOrigin, selectedDesign) + orderedRouteLocations.reduce((sum, location, index) => {
@@ -292,7 +295,7 @@ function App() {
   function refuelSelectedShip() { if (selectedShip) perform(() => refuelShip(game, selectedShip.id)); }
   function programRoute() {
     if (selectedShip) {
-      perform(() => startAutomatedRoute(game, selectedShip.id, routeDestinationId, routeManifest, repeatRoute, routeWaypointIds));
+      perform(() => startAutomatedRoute(game, selectedShip.id, routeDestinationId, routeManifest, repeatRoute, [], routeReturnManifest));
       setRouteWaypointIds([]);
       setRouteWaypointChoice("");
     }
@@ -366,8 +369,8 @@ function App() {
               <div className="map-frame">
                 <SolarSystemView ships={playerShips} locations={game.locations} bodies={CELESTIAL_BODIES} simHours={game.simHours} speed={speed} paused={paused}
                   selectedShipId={selectedShip?.id ?? ""} hoveredShipId="" selectedBodyId={selectedBody.id}
-                  onSelectBody={handleSelectBody} onSelectShip={setSelectedShipId} onHoverShip={() => undefined}
-                  onOpenShip={(id) => { setSelectedShipId(id); setPage("fleet"); }}/>
+                  onSelectBody={handleSelectBody} onSelectShip={(id) => { setSelectedShipId(id); if (id) setInformationTab("fleet"); }} onHoverShip={() => undefined}
+                  onOpenShip={(id) => { setSelectedShipId(id); setInformationTab("fleet"); }}/>
               </div>
               <div className="map-footer"><span>DRAG TO PAN · SCROLL TO ZOOM · SELECT A BODY OR VESSEL</span><span>SIMULATION RESOLUTION: 1 MINUTE</span></div>
             </section>
@@ -388,6 +391,7 @@ function App() {
                   <button role="tab" aria-selected={informationTab === "world"} className={informationTab === "world" ? "active" : ""} onClick={() => setInformationTab("world")}>World</button>
                   <button role="tab" aria-selected={informationTab === "colony"} className={informationTab === "colony" ? "active" : ""} disabled={!selectedBodyLocations.some((location) => !!location.colony)} onClick={() => setInformationTab("colony")}>Colony</button>
                   <button role="tab" aria-selected={informationTab === "market"} className={informationTab === "market" ? "active" : ""} disabled={!selectedBodyLocations.length} onClick={() => { setMarketLocationId(selectedLocation.id); setInformationTab("market"); }}>Market</button>
+                  <button role="tab" aria-selected={informationTab === "fleet"} className={informationTab === "fleet" ? "active" : ""} onClick={() => setInformationTab("fleet")}>Company Fleet</button>
                 </div>
                 <div className="intel-tab-content">
                   {informationTab === "world" && (
@@ -423,6 +427,56 @@ function App() {
                       {(["food", "water", "medicine"] as const).map((id) => { const item = COMMODITIES.find((commodity) => commodity.id === id)!; const stock = selectedLocation.inventory[id] ?? 0; const use = selectedLocation.consumptionPerDay[id] ?? 0; const days = use > 0 ? stock / use : Infinity; const target = selectedLocation.targetStock[id] ?? 0; const coverage = target > 0 ? Math.min(100, stock / target * 100) : stock > 0 ? 100 : 0; return <div className="colony-supply-row" key={id}><div><strong>{item.name}</strong><small>{tonnes(stock)} · {Number.isFinite(days) ? `${days.toFixed(1)} days cover` : "No recorded daily use"}</small></div><div className="progress-track"><i style={{width:`${coverage}%`}}/></div></div>; })}
                       <div className="finance-grid"><div><span>OPERATING FUNDS</span><strong>{currency(selectedLocation.colony.finances.operatingFunds)}</strong></div><div><span>COMMITTED FUNDS</span><strong>{currency(selectedLocation.colony.finances.committedFunds)}</strong></div><div><span>AVAILABLE CAPITAL</span><strong>{currency(selectedLocation.colony.finances.availableCapital)}</strong></div></div>
                     </div> : <p className="empty-note">No colony is established at this economic location.</p>
+                  )}
+                  {informationTab === "fleet" && (
+                    <div className="intel-section system-fleet-tab">
+                      <div className="panel-top compact"><div><span className="eyebrow">COMPANY OPERATIONS</span><h3>Company Fleet</h3><p>{playerShips.length} vessels · {fleetInTransit} underway · {playerShips.length - fleetInTransit} docked</p></div></div>
+                      <div className="system-fleet-list">
+                        {playerShips.map((ship) => {
+                          const design = getDesign(ship.designId);
+                          const location = game.locations.find((item) => item.id === ship.locationId);
+                          const destination = ship.destinationId ? game.locations.find((item) => item.id === ship.destinationId) : undefined;
+                          const cargo = Object.values(ship.cargo).reduce((sum, value) => sum + (value ?? 0), 0);
+                          return <button type="button" key={ship.id} className={selectedShip?.id === ship.id ? "system-fleet-row selected" : "system-fleet-row"} onClick={() => setSelectedShipId(ship.id)}>
+                            <span><strong>{ship.name}</strong><small>{design.name} · {ship.status === "in_transit" ? `${location?.name} → ${destination?.name} · ${formatDuration(ship.journeyRemainingHours)}` : location?.name ?? "Unknown location"}</small></span>
+                            <b>{cargo.toFixed(1)} / {design.capacityT} t</b>
+                          </button>;
+                        })}
+                        {!playerShips.length && <p className="empty-note">No company vessels are registered.</p>}
+                      </div>
+                      {selectedShip && selectedDesign && <div className="system-ship-config">
+                        <div className="section-line"><span>SHIP CONFIGURATION</span><strong>{selectedShip.id}</strong></div>
+                        <div className="system-ship-config-head"><div><strong>{selectedShip.name}</strong><small>{selectedDesign.propulsion} · {selectedDesign.capacityT} t cargo · {formatDuration(selectedDesign.travelHours)} nominal leg</small></div><span className={`status-pill ${selectedShip.status}`}>{selectedShip.status.replace("_"," ").toUpperCase()}</span></div>
+                        <div className="ship-passenger-capacity"><span>PROPELLANT</span><strong>{(selectedShip.fuelT ?? 0).toFixed(2)} / {getShipFuelCapacity(selectedDesign).toFixed(2)} t</strong></div>
+                        {selectedShip.routeOrder && <div className="route-status"><strong>ACTIVE ROUTE · {selectedShip.routeOrder.repeat ? "REPEATING" : "ONE CYCLE"}</strong><span>{game.locations.find((item) => item.id === selectedShip.routeOrder?.originId)?.name} → {game.locations.find((item) => item.id === selectedShip.routeOrder?.destinationId)?.name} → {game.locations.find((item) => item.id === selectedShip.routeOrder?.originId)?.name}</span><small>Next leg: {game.locations.find((item) => item.id === selectedShip.destinationId)?.name ?? "Awaiting dispatch"}</small><button type="button" onClick={stopRoute}>Stop after return</button></div>}
+                        {selectedShip.status === "in_transit" ? <div className="journey-status"><strong>IN TRANSIT</strong><span>Arrival at {game.locations.find((item) => item.id === selectedShip.destinationId)?.name} in {formatDuration(selectedShip.journeyRemainingHours)}</span><div className="progress-track"><i style={{width:`${100 - selectedShip.journeyRemainingHours / Math.max(1,selectedShip.journeyTotalHours) * 100}%`}}/></div></div> : (
+                          <>
+                            <div className="system-ship-actions">
+                              <button type="button" disabled={(selectedShip.fuelT ?? 0) >= getShipFuelCapacity(selectedDesign) - .0001} onClick={() => perform(() => refuelShip(game,selectedShip.id))}>Refuel at {routeOrigin?.name ?? "origin"}</button>
+                              <button type="button" disabled={Object.values(selectedShip.cargo).every((value) => !value || value <= 0)} onClick={() => perform(() => launchShip(game,selectedShip.id,destinationId))}>Dispatch manually</button>
+                            </div>
+                            {!selectedShip.routeOrder && <div className="system-route-editor">
+                              <div className="section-line"><span>REPEAT TRADE ROUTE</span><label className="checkbox-label"><input type="checkbox" checked={repeatRoute} onChange={(event) => setRepeatRoute(event.target.checked)}/> Repeat cycle</label></div>
+                              <div className="system-route-legs">
+                                <label>ORIGIN<select value={selectedShip.locationId} disabled><option value={selectedShip.locationId}>{routeOrigin?.name ?? selectedShip.locationId}</option></select></label>
+                                <span>→</span>
+                                <label>DESTINATION<select value={routeDestinationId} onChange={(event) => setRouteDestinationId(event.target.value)}>{game.locations.filter((location) => location.id !== selectedShip.locationId).map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
+                              </div>
+                              <div className="system-route-manifest">
+                                <div><strong>ORIGIN · PICK UP FOR DESTINATION</strong><small>Buy at origin and deliver to destination</small></div>
+                                {COMMODITIES.filter((item) => selectedDesign.compatible.includes(item.id)).map((item) => <label key={item.id}><span>{item.shortName}</span><input type="number" min="0" step={selectedDesign.slotSizeT} value={routeManifest[item.id] ?? 0} onChange={(event) => setRouteManifest((current) => ({...current,[item.id]:Math.max(0,Number(event.target.value)||0)}))}/></label>)}
+                              </div>
+                              <div className="system-route-manifest return">
+                                <div><strong>DESTINATION · PICK UP FOR ORIGIN</strong><small>Buy at destination and deliver on the return leg</small></div>
+                                {COMMODITIES.filter((item) => selectedDesign.compatible.includes(item.id)).map((item) => <label key={item.id}><span>{item.shortName}</span><input type="number" min="0" step={selectedDesign.slotSizeT} value={routeReturnManifest[item.id] ?? 0} onChange={(event) => setRouteReturnManifest((current) => ({...current,[item.id]:Math.max(0,Number(event.target.value)||0)}))}/></label>)}
+                              </div>
+                              <div className="route-estimate"><span>OUTBOUND {routeCargoTotal} / {routeCapacity} t · {currency(routePurchaseEstimate)}</span><span>RETURN {routeReturnCargoTotal} t · {currency(routeReturnPurchaseEstimate)}</span></div>
+                              <button type="button" className="action-button primary" disabled={(routeCargoTotal <= 0 && routeReturnCargoTotal <= 0) || routeCargoTotal > routeCapacity || routeReturnCargoTotal > (routeDestination ? getCargoLoadLimit(routeDestination,selectedDesign) : selectedDesign.capacityT) || !routeDestinationId || routeDestinationId === selectedShip.locationId} onClick={programRoute}><ArrowLeftRight size={14}/> Program origin → destination → origin</button>
+                            </div>}
+                          </>
+                        )}
+                      </div>}
+                    </div>
                   )}
                   {informationTab === "market" && (
                     <div className="intel-section">
