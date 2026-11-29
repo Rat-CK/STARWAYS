@@ -6,6 +6,7 @@ import type { AICompany, CargoTransportContract, CommodityId, FacilityDefinition
 import { getContractReservedInboundT, refreshCargoContractBoard, refreshPeopleContractBoard, releaseCargoContractEscrow, releasePeopleContractEscrow } from "./contracts";
 import { consumeLocalDemandStock, getMarketAvailableStock, getMarketSurplusTargetT } from "./inventory";
 import { transferCommodity } from "./transactions";
+import { refreshMarketNeedProfiles } from "./procurement";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -2044,43 +2045,7 @@ function processDailyReview(state: GameState): void {
         addActivity(state, message, "economy");
       }
     }
-    // Recalculate the local purchase plan from actual stock and consumption.
-    // Emergency and operational tiers are parts of one stock-replenishment
-    // requirement, not additional invented demand stacked on top of a reserve.
-    for (const commodity of COMMODITIES) {
-      const id = commodity.id;
-      const stock = location.inventory[id] ?? 0;
-      const target = location.targetStock[id] ?? 0;
-      const dailyUse = location.consumptionPerDay[id] ?? 0;
-      const shortage = Math.max(0, target - stock);
-      const profile = location.marketNeeds[id] ?? {
-        emergencyDemandT: 0,
-        expansionDemandT: 0,
-        operationalDemandT: 0,
-        reserveTargetT: target,
-        storageCapacityT: location.marketCapacity[id] ?? Math.max(target * 1.75, target + 1)
-      };
-      const capacity = location.marketCapacity[id] ?? Math.max(target * 1.75, target + 1);
-      const emergencyGap = Math.max(0, dailyUse * 3 - stock);
-      profile.emergencyDemandT = Math.min(shortage, emergencyGap);
-      const operationalGap = Math.max(0, dailyUse * 7 - stock - profile.emergencyDemandT);
-      profile.operationalDemandT = Math.min(
-        Math.max(0, shortage - profile.emergencyDemandT),
-        operationalGap
-      );
-
-      const expansionEligible = !!location.colony
-        && location.colony.cdl >= 2
-        && location.colony.finances.availableCapital > 50000
-        && state.simHours >= location.colony.expansionCooldownUntilHours;
-      const roomAfterEssentials = Math.max(0, capacity - stock - profile.emergencyDemandT - profile.operationalDemandT);
-      profile.expansionDemandT = expansionEligible
-        ? Math.min(Math.max(0, target * 0.12), roomAfterEssentials)
-        : 0;
-      profile.reserveTargetT = target;
-      profile.storageCapacityT = capacity;
-      location.marketNeeds[id] = profile;
-    }
+    refreshMarketNeedProfiles(location, state.simHours);
 
     if (!location.colony) continue;
     const colony = location.colony;
