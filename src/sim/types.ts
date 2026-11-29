@@ -372,6 +372,7 @@ export interface MarketBidQuote {
 }
 export interface GameState {
   schemaVersion: 13;
+  marketPriceHistory: import("./marketHistory").MarketPriceHistory;
   simHours: number;
   credits: number;
   locations: Location[];
