@@ -17,7 +17,7 @@ Implemented slice:
 - Selecting a celestial body updates the panel's physical-world context and its associated economic location. Selecting a listed economic location updates the shared body/location context.
 - The World tab presents intrinsic environmental characteristics, class, terraforming potential, constraints and associated economic locations without conflating physical bodies and economic sites.
 - The Colony tab is enabled only when an associated economic location has a colony. It summarises population, deposits, facilities, power, facility operating state, essential supply coverage and colony finances.
-- The Market tab is enabled only when the selected body has an associated economic location. It provides a location selector, physical stock and available surplus, and direct local commodity purchase actions. The full Markets workspace remains available for detailed orders, price history and trade records.
+- The Market tab is enabled only when the selected body has an associated economic location. It provides a location selector, physical stock and available surplus, and direct local commodity purchase actions; detailed limit-order management and price-history tools remain outside this compact panel.
 - The tab strip remains in a fixed position above a vertically scrollable content area, so changing tabs does not navigate away from the map or lose the selected body.
 - The tabbed summaries use existing simulation state and do not create placeholder colonies, markets, demand or pricing behaviour. Celestial identity, world profile and economic location remain separate model entities.
 
