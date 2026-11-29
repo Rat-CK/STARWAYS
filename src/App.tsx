@@ -78,6 +78,7 @@ function App() {
   const [selectedWorldId, setSelectedWorldId] = useState("mars");
   const [selectedLocationId, setSelectedLocationId] = useState("luna-surface");
   const [selectedBodyId, setSelectedBodyId] = useState("luna");
+  const [informationTab, setInformationTab] = useState<"world" | "colony" | "market">("world");
   const [selectedShipId, setSelectedShipId] = useState("");
   const [contractShipId, setContractShipId] = useState("SW-001");
   const [destinationId, setDestinationId] = useState("luna-surface");
@@ -295,11 +296,10 @@ function App() {
     perform(() => completeCargoContract(game, contractId));
   }
   const tabs: Array<{ id: Page; label: string }> = [
-    { id: "system", label: "System" }, { id: "worlds", label: "Worlds" },
-    { id: "colonies", label: "Colonies" }, { id: "markets", label: "Markets" },
-    { id: "economy", label: "Economy" }, { id: "companies", label: "Companies" },
-    { id: "contracts", label: "Contracts" }, { id: "fleet", label: "Fleet" },
-    { id: "shipyard", label: "Shipyard" }, { id: "industry", label: "Industry" }
+    { id: "system", label: "System" }, { id: "economy", label: "Economy" },
+    { id: "companies", label: "Companies" }, { id: "contracts", label: "Contracts" },
+    { id: "fleet", label: "Fleet" }, { id: "shipyard", label: "Shipyard" },
+    { id: "industry", label: "Industry" }
   ];
 
   return (
@@ -332,20 +332,6 @@ function App() {
       {notice && <div className="notice-strip"><Info size={15}/><span>{notice}</span><button onClick={() => setNotice("")}><X size={14}/></button></div>}
 
       <main className="main-content">
-        {(page === "worlds" || page === "colonies" || page === "markets") && (
-          <section className="panel context-navigation">
-            <div>
-              <span className="eyebrow">CURRENT OPERATIONAL CONTEXT</span>
-              <strong>{selectedBody.name} <span>·</span> {selectedLocation.name}</strong>
-              <small>{selectedLocation.colony ? `CDL ${selectedLocation.colony.cdl} colony` : "No colony administration recorded"} · {selectedLocation.kind.toUpperCase()}</small>
-            </div>
-            <div className="context-navigation-actions">
-              <button className={page === "worlds" ? "active" : ""} disabled={!selectedBody.worldProfileId} onClick={() => { setSelectedWorldId(selectedBody.worldProfileId!); setPage("worlds"); }}>World dossier</button>
-              <button className={page === "colonies" ? "active" : ""} disabled={!selectedLocation.colony} onClick={() => setPage("colonies")}>Colony administration</button>
-              <button className={page === "markets" ? "active" : ""} onClick={() => { setMarketLocationId(selectedLocation.id); setPage("markets"); }}>Local market</button>
-            </div>
-          </section>
-        )}
         {page === "system" && (
           <div className="system-layout">
             <section className="map-panel">
@@ -359,34 +345,69 @@ function App() {
               <div className="map-footer"><span>DRAG TO PAN · SCROLL TO ZOOM · SELECT A BODY OR VESSEL</span><span>SIMULATION RESOLUTION: 1 MINUTE</span></div>
             </section>
             <aside className="side-column">
-              <section className="panel location-panel">
-                <div className="panel-top compact">
+              <section className="panel location-panel intel-panel">
+                <div className="panel-top compact intel-panel-heading">
                   <div><span className="eyebrow">CELESTIAL BODY RECORD</span><h2>{selectedBody.name}</h2>
                     <p>{selectedBody.kind.toUpperCase().replace("-", " ")}{selectedBodyParent ? ` · Orbits ${selectedBodyParent.name}` : " · Primary system body"}</p>
                   </div>
                   <span className="location-type">{selectedBody.kind.toUpperCase().replace("-", " ")}</span>
                 </div>
-                <div className="dossier-facts">
-                  <div><span>PARENT BODY</span><strong>{selectedBodyParent?.name ?? "PRIMARY"}</strong></div>
-                  <div><span>WORLD PROFILE</span><strong>{selectedBodyProfile ? `CLASS ${selectedBodyProfile.intrinsicEnvironmentalClass}` : "NOT RECORDED"}</strong></div>
-                  <div><span>ECONOMIC LOCATIONS</span><strong>{selectedBodyLocations.length}</strong></div>
-                  <div><span>IDENTITY</span><strong>REGISTERED</strong></div>
+                <div className="intel-context-line">
+                  <span>{selectedBodyProfile ? `CLASS ${selectedBodyProfile.intrinsicEnvironmentalClass} WORLD` : "NO WORLD PROFILE"}</span>
+                  <span>{selectedBodyLocations.length} ECONOMIC LOCATION{selectedBodyLocations.length === 1 ? "" : "S"}</span>
                 </div>
-                {selectedBodyLocations.length === 0 ? (
-                  <div className="infrastructure-note"><Info size={15}/><span>No active economic location is associated with this object. Its celestial identity remains independently selectable without a colony, market or player operation.</span></div>
-                ) : selectedBodyLocations.map((location) => (
-                  <div key={location.id}>
-                    <div className="section-line"><span>ECONOMIC LOCATION · {location.name.toUpperCase()}</span><strong>{location.kind.toUpperCase()}</strong></div>
-                    <p>{location.subtitle}</p>
-                    <LocationFacts location={location}/>
-                    {location.logistics?.perk && <div className="infrastructure-note"><RadioTower size={15}/><span>{location.logistics.perk.name} · {location.logistics.cargoHandlingLimitT} t handling</span></div>}
-                    <div className="section-line"><span>LOCAL PHYSICAL STOCK</span><strong>TONNES</strong></div>
-                    <div className="stock-list">
-                      {COMMODITIES.filter((item) => (location.inventory[item.id] ?? 0) > 0 || (location.targetStock[item.id] ?? 0) > 0).slice(0, 8).map((item) => <div className="stock-row" key={item.id}><span>{item.shortName}</span><strong>{tonnes(location.inventory[item.id] ?? 0)}</strong><small>{currency(getMarketPrice(location, item.id))}/t</small></div>)}
+                <div className="intel-tabs" role="tablist" aria-label="Celestial body information">
+                  <button role="tab" aria-selected={informationTab === "world"} className={informationTab === "world" ? "active" : ""} onClick={() => setInformationTab("world")}>World</button>
+                  <button role="tab" aria-selected={informationTab === "colony"} className={informationTab === "colony" ? "active" : ""} disabled={!selectedLocation.colony} onClick={() => setInformationTab("colony")}>Colony</button>
+                  <button role="tab" aria-selected={informationTab === "market"} className={informationTab === "market" ? "active" : ""} onClick={() => { setMarketLocationId(selectedLocation.id); setInformationTab("market"); }}>Market</button>
+                </div>
+                <div className="intel-tab-content">
+                  {informationTab === "world" && (
+                    selectedBodyProfile ? <div className="intel-section">
+                      <div className="panel-top compact"><div><span className="eyebrow">PHYSICAL ENVIRONMENT</span><h3>{selectedBodyProfile.name}</h3><p>Intrinsic Class {selectedBodyProfile.intrinsicEnvironmentalClass} · {getEnvironmentalClassName(selectedBodyProfile.intrinsicEnvironmentalClass)}</p></div><span className="cdl-pill">{selectedBodyProfile.terraformingPotential === "none" ? "NO TERRAFORMING" : selectedBodyProfile.terraformingPotential.toUpperCase().replaceAll("-", " ")}</span></div>
+                      <div className="intel-metric-grid">
+                        <div><span>RADIUS</span><strong>{selectedBodyProfile.radiusKm.toLocaleString("en-GB")} km</strong></div>
+                        <div><span>GRAVITY</span><strong>{selectedBodyProfile.gravityG.toFixed(3)} g</strong></div>
+                        <div><span>ATMOSPHERE</span><strong>{selectedBodyProfile.surfacePressureKPa.toLocaleString("en-GB")} kPa</strong></div>
+                        <div><span>MEAN TEMP.</span><strong>{selectedBodyProfile.meanSurfaceTemperatureK} K</strong></div>
+                        <div><span>RADIATION</span><strong>{selectedBodyProfile.radiationBand.toUpperCase()}</strong></div>
+                        <div><span>SOLAR FLUX</span><strong>{selectedBodyProfile.solarFluxRelativeEarth.toFixed(2)}× Earth</strong></div>
+                        <div><span>LIQUID WATER</span><strong>{selectedBodyProfile.accessibleLiquidWater.toUpperCase()}</strong></div>
+                        <div><span>GEOLOGY</span><strong>{selectedBodyProfile.geologicalActivity.toUpperCase()}</strong></div>
+                      </div>
+                      <div className="section-line"><span>ASSOCIATED LOCATIONS</span><strong>{selectedBodyLocations.length}</strong></div>
+                      {selectedBodyLocations.length ? selectedBodyLocations.map((location) => <button className="intel-location-choice" key={location.id} onClick={() => selectLocationContext(location.id)}><span><strong>{location.name}</strong><small>{location.subtitle}</small></span><b>{location.colony ? `CDL ${location.colony.cdl}` : location.kind.toUpperCase()}</b></button>) : <p className="empty-note">No active economic location is associated with this body. Its physical identity exists independently of settlement or trade.</p>}
+                      {selectedBodyProfile.environmentalConstraints.length > 0 && <><div className="section-line"><span>ENVIRONMENTAL CONSTRAINTS</span><strong>{selectedBodyProfile.environmentalConstraints.length}</strong></div><ul className="world-constraint-list">{selectedBodyProfile.environmentalConstraints.map((item) => <li key={item}>{item}</li>)}</ul></>}
+                    </div> : <div className="infrastructure-note"><Info size={15}/><span>No physical world profile is recorded for this celestial body.</span></div>
+                  )}
+                  {informationTab === "colony" && (
+                    selectedLocation.colony ? <div className="intel-section">
+                      <div className="panel-top compact"><div><span className="eyebrow">COLONY ADMINISTRATION · {selectedLocation.kind.toUpperCase()}</span><h3>{selectedLocation.name}</h3><p>{selectedLocation.population.toLocaleString("en-GB")} population · {selectedLocation.facilities.length} facilities</p></div><span className="cdl-pill">CDL {selectedLocation.colony.cdl}</span></div>
+                      <div className="intel-metric-grid">
+                        <div><span>POPULATION</span><strong>{selectedLocation.population.toLocaleString("en-GB")}</strong></div>
+                        <div><span>KNOWN DEPOSITS</span><strong>{selectedLocation.deposits.filter((deposit) => deposit.discovered).length}</strong></div>
+                        <div><span>FACILITIES</span><strong>{selectedLocation.facilities.length}</strong></div>
+                        <div><span>POWER BALANCE</span><strong>{selectedLocation.energy ? `${(selectedLocation.energy.generationMwhPerWeek - selectedLocation.energy.consumptionMwhPerWeek >= 0 ? "+" : "") + (selectedLocation.energy.generationMwhPerWeek - selectedLocation.energy.consumptionMwhPerWeek).toFixed(1)} MWh/wk` : "N/A"}</strong></div>
+                      </div>
+                      <div className="section-line"><span>INDUSTRIAL STATUS</span><strong>{selectedLocation.facilities.filter((facility) => facility.productionEnabled && facility.condition > 0 && !facility.lastBlockedReason).length} / {selectedLocation.facilities.length} ACTIVE</strong></div>
+                      {selectedLocation.facilities.map((facility) => <div className="colony-facility-row" key={facility.id}><div><strong>{facility.name}</strong><small>{facility.operatingMode.toUpperCase()} · {Math.round(facility.condition * 100)}% condition</small></div><span className={facility.productionEnabled && facility.condition > 0 && !facility.lastBlockedReason ? "positive" : "negative"}>{facility.lastBlockedReason ? facility.lastBlockedReason.replaceAll("-", " ").toUpperCase() : facility.productionEnabled ? "OPERATING" : "STOPPED"}</span></div>)}
+                      <div className="section-line"><span>ESSENTIAL SUPPLIES</span><strong>LOCAL COVERAGE</strong></div>
+                      {(["food", "water", "medicine"] as const).map((id) => { const item = COMMODITIES.find((commodity) => commodity.id === id)!; const stock = selectedLocation.inventory[id] ?? 0; const use = selectedLocation.consumptionPerDay[id] ?? 0; const days = use > 0 ? stock / use : Infinity; const target = selectedLocation.targetStock[id] ?? 0; const coverage = target > 0 ? Math.min(100, stock / target * 100) : stock > 0 ? 100 : 0; return <div className="colony-supply-row" key={id}><div><strong>{item.name}</strong><small>{tonnes(stock)} · {Number.isFinite(days) ? `${days.toFixed(1)} days cover` : "No recorded daily use"}</small></div><div className="progress-track"><i style={{width:`${coverage}%`}}/></div></div>; })}
+                      <div className="finance-grid"><div><span>OPERATING FUNDS</span><strong>{currency(selectedLocation.colony.finances.operatingFunds)}</strong></div><div><span>COMMITTED FUNDS</span><strong>{currency(selectedLocation.colony.finances.committedFunds)}</strong></div><div><span>AVAILABLE CAPITAL</span><strong>{currency(selectedLocation.colony.finances.availableCapital)}</strong></div></div>
+                    </div> : <p className="empty-note">No colony is established at this economic location.</p>
+                  )}
+                  {informationTab === "market" && (
+                    <div className="intel-section">
+                      <div className="panel-top compact"><div><span className="eyebrow">LOCAL COMMODITY EXCHANGE</span><h3>{marketLocation.name}</h3><p>Goods remain at their physical location until transported.</p></div></div>
+                      <label className="select-wrap intel-market-select">MARKET LOCATION<select value={marketLocationId} onChange={(event) => { setMarketLocationId(event.target.value); selectLocationContext(event.target.value); }}>{game.locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
+                      <div className="market-pulse-grid intel-market-pulse"><div><span>PHYSICAL STOCK</span><strong>{tonnes(marketStockTonnes)}</strong></div><div><span>AVAILABLE SURPLUS</span><strong>{tonnes(marketAvailableTonnes)}</strong></div></div>
+                      <div className="section-line"><span>LOCAL COMMODITIES</span><strong>BUY & SELL AT LOCATION</strong></div>
+                      {COMMODITIES.filter((item) => (marketLocation.inventory[item.id] ?? 0) > 0 || (marketLocation.targetStock[item.id] ?? 0) > 0).map((item) => <div className="intel-market-row" key={item.id}><div><strong>{item.shortName}</strong><small>{tonnes(marketLocation.inventory[item.id] ?? 0)} stock · {currency(getMarketPrice(marketLocation, item.id))}/t</small></div><button disabled={getMarketAvailableStock(marketLocation, item.id) < 0.1 || getMarketPrice(marketLocation, item.id) > game.credits} onClick={() => perform(() => purchaseGoods(game, marketLocation.id, item.id, Math.min(1, getMarketAvailableStock(marketLocation, item.id))))}>Buy 1 t</button></div>)}
+                      {COMMODITIES.every((item) => (marketLocation.inventory[item.id] ?? 0) <= 0 && (marketLocation.targetStock[item.id] ?? 0) <= 0) && <p className="empty-note">No local commodity records are available.</p>}
+                      <p className="empty-note">For limit orders, detailed price history and the full commodity board, open the Markets workspace from the main navigation in a future iteration.</p>
                     </div>
-                    <div className="panel-actions"><button onClick={() => openContextPage("worlds", location.id)} disabled={!selectedBody.worldProfileId}>World dossier <ArrowUpRight size={13}/></button><button onClick={() => openContextPage("colonies", location.id)} disabled={!location.colony}>Colony <ArrowUpRight size={13}/></button><button onClick={() => openContextPage("markets", location.id)}>Open market <ArrowUpRight size={13}/></button><button onClick={() => { selectLocationContext(location.id); setPage("industry"); }}>Industry dossier <ArrowUpRight size={13}/></button></div>
-                  </div>
-                ))}
+                  )}
+                </div>
               </section>
               <section className="panel fleet-summary">
                 <div className="section-line"><span>COMPANY FLEET</span><strong>{playerShips.length} REGISTERED</strong></div>
@@ -918,7 +939,7 @@ function App() {
                           <div><span>POWER BALANCE</span><strong>{location.energy ? `${(location.energy.generationMwhPerWeek - location.energy.consumptionMwhPerWeek >= 0 ? "+" : "") + (location.energy.generationMwhPerWeek - location.energy.consumptionMwhPerWeek).toFixed(1)} MWh/wk` : "NOT MODELLED"}</strong></div>
                         </div>
                         <div className="panel-actions context-inline-actions">
-                          <button onClick={() => openContextPage("colonies", location.id)} disabled={!location.colony}>Colony administration <ArrowUpRight size={13}/></button>
+                          <button onClick={() => { selectLocationContext(location.id); setInformationTab("colony"); }} disabled={!location.colony}>Colony administration <ArrowUpRight size={13}/></button>
                           <button onClick={() => openContextPage("markets", location.id)}>Local market <ArrowUpRight size={13}/></button>
                         </div>
                       </article>
