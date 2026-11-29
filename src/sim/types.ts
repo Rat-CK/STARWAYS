@@ -273,6 +273,22 @@ export interface CargoTransportContract {
   escrowedCredits: number;
 }
 
+export interface MarketOrder {
+  id: string;
+  locationId: string;
+  ownerCompanyId: "player";
+  side: "buy" | "sell";
+  commodityId: CommodityId;
+  quantityT: number;
+  remainingT: number;
+  limitPriceCreditsPerT: number;
+  createdAtHours: number;
+  expiresAtHours: number;
+  status: "open" | "partial" | "filled" | "cancelled" | "expired";
+  /** Buy orders reserve credits; sell orders reserve the matching physical tonnes in this record. */
+  escrowedFundsCredits: number;
+}
+
 export interface Activity {
   id: string;
   simHours: number;
@@ -288,7 +304,7 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 8;
+  schemaVersion: 9;
   simHours: number;
   credits: number;
   locations: Location[];
@@ -299,12 +315,14 @@ export interface GameState {
   shipyardMaterials: { metals: number; machinery: number };
   productionOrders: ProductionOrder[];
   surveyMissions: ResourceSurveyMission[];
+  marketOrders: MarketOrder[];
   contracts: CargoTransportContract[];
   activities: Activity[];
   nextShipNumber: number;
   nextOrderNumber: number;
   nextContractNumber: number;
   nextSurveyNumber: number;
+  nextMarketOrderNumber: number;
   randomSeed: number;
 }
 export interface IndustryRecipe {

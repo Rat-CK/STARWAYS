@@ -165,7 +165,7 @@ export function createInitialState(): GameState {
   });
 
   const initialState: GameState = {
-    schemaVersion: 8,
+    schemaVersion: 9,
     simHours: 0,
     credits: 620000,
     worlds: WORLD_PROFILES,
@@ -288,6 +288,7 @@ export function createInitialState(): GameState {
     shipyardMaterials: { metals: 260, machinery: 92 },
     productionOrders: [],
     surveyMissions: [],
+    marketOrders: [],
     contracts: [],
     activities: [
       { id: "welcome", simHours: 0, message: "2080. Your company has received its initial operating capital. The commercial frontier is open.", kind: "system" },
@@ -298,6 +299,7 @@ export function createInitialState(): GameState {
     nextOrderNumber: 1,
     nextContractNumber: 1,
     nextSurveyNumber: 1,
+    nextMarketOrderNumber: 1,
     randomSeed: 2080
   };
   refreshCargoContractBoard(initialState);

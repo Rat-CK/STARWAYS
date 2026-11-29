@@ -1,10 +1,10 @@
 import type {
-  CargoTransportContract, ColonyProfile, GameState, Location, ResourceSurveyMission
+  CargoTransportContract, ColonyProfile, GameState, Location, ResourceSurveyMission, MarketOrder
 } from "./types";
 import { COMMODITIES, createInitialState } from "./seed";
 
 export const SAVE_KEY = "starways-save-v1";
-const CURRENT_SCHEMA_VERSION = 8;
+const CURRENT_SCHEMA_VERSION = 9;
 const COMMODITY_IDS = new Set<string>(COMMODITIES.map((commodity) => commodity.id));
 const CONTRACT_STATUSES = new Set([
   "available", "accepted", "picked_up", "completed", "expired", "breached"
@@ -88,6 +88,23 @@ function isCargoContract(value: unknown): value is CargoTransportContract {
     && isFiniteNumber(value.escrowedCredits) && value.escrowedCredits >= 0;
 }
 
+
+
+function isMarketOrder(value: unknown): value is MarketOrder {
+  if (!isRecord(value)) return false;
+  return typeof value.id === "string"
+    && typeof value.locationId === "string"
+    && value.ownerCompanyId === "player"
+    && (value.side === "buy" || value.side === "sell")
+    && typeof value.commodityId === "string" && COMMODITY_IDS.has(value.commodityId)
+    && isFiniteNumber(value.quantityT) && value.quantityT > 0
+    && isFiniteNumber(value.remainingT) && value.remainingT >= 0 && value.remainingT <= value.quantityT + 0.0001
+    && isFiniteNumber(value.limitPriceCreditsPerT) && value.limitPriceCreditsPerT > 0
+    && isFiniteNumber(value.createdAtHours)
+    && isFiniteNumber(value.expiresAtHours) && value.expiresAtHours > value.createdAtHours
+    && typeof value.status === "string" && ["open", "partial", "filled", "cancelled", "expired"].includes(value.status)
+    && isFiniteNumber(value.escrowedFundsCredits) && value.escrowedFundsCredits >= 0;
+}
 
 function isResourceSurveyMission(value: unknown): value is ResourceSurveyMission {
   if (!isRecord(value)) return false;
@@ -195,6 +212,11 @@ export function deserializeGameState(raw: string | null): GameState {
     for (const item of saved.surveyMissions) if (isResourceSurveyMission(item) && !unique.has(item.id)) unique.set(item.id, item);
     fresh.surveyMissions = [...unique.values()];
   }
+  if (Array.isArray(saved.marketOrders)) {
+    const unique = new Map<string, MarketOrder>();
+    for (const item of saved.marketOrders) if (isMarketOrder(item) && !unique.has(item.id)) unique.set(item.id, item);
+    fresh.marketOrders = [...unique.values()];
+  }
   if (Array.isArray(saved.contracts)) {
     const unique = new Map<string, CargoTransportContract>();
     for (const item of saved.contracts) {
@@ -208,6 +230,7 @@ export function deserializeGameState(raw: string | null): GameState {
   if (isFiniteNumber(saved.nextOrderNumber)) fresh.nextOrderNumber = saved.nextOrderNumber;
   if (isFiniteNumber(saved.nextContractNumber)) fresh.nextContractNumber = saved.nextContractNumber;
   if (isFiniteNumber(saved.nextSurveyNumber)) fresh.nextSurveyNumber = saved.nextSurveyNumber;
+  if (isFiniteNumber(saved.nextMarketOrderNumber)) fresh.nextMarketOrderNumber = saved.nextMarketOrderNumber;
   if (isFiniteNumber(saved.randomSeed)) fresh.randomSeed = saved.randomSeed;
 
   fresh.schemaVersion = CURRENT_SCHEMA_VERSION;
