@@ -1,4 +1,5 @@
 import type { CargoTransportContract, CommodityId, GameState, PeopleTransportContract, PeopleTransportPurpose } from "./types";
+import { getMarketAvailableStock } from "./inventory";
 
 interface ContractCommoditySeed {
   commodityId: CommodityId;
@@ -59,7 +60,7 @@ export function refreshCargoContractBoard(state: GameState): void {
         ? state.locations.find((location) =>
           location.kind === "asteroid"
           && location.deposits.some((deposit) => deposit.commodityId === "raw-metals")
-          && (location.inventory["raw-metals"] ?? 0) >= 1
+          && getMarketAvailableStock(location, "raw-metals") >= 1
         ) ?? defaultOrigin
         : defaultOrigin;
       if (origin.id === destination.id) continue;
@@ -78,7 +79,7 @@ export function refreshCargoContractBoard(state: GameState): void {
       const reservedInbound = getContractReservedInboundT(state, destination.id, commodityId);
       const need = Math.max(0, targetStock - localStock);
       const freeCapacity = Math.max(0, capacity - localStock - reservedInbound);
-      const originStock = Math.max(0, origin.inventory[commodityId] ?? 0);
+      const originStock = getMarketAvailableStock(origin, commodityId);
       const quantityT = Math.floor(Math.min(
         offerSeed.quantityT,
         need,
