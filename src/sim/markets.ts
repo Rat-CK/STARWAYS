@@ -91,7 +91,7 @@ export function quoteMarketPurchase(
     const roomInBand = threshold === 0 ? stock : Math.max(0, stock - threshold * target);
     const quantity = round3(Math.min(remaining, roomInBand > EPSILON ? roomInBand : remaining));
     if (quantity <= 0) break;
-    const multiplier = marketPurchaseMultiplier(coverage);
+    const multiplier = marketPurchaseMultiplier(Math.max(0, coverage - 0.0000001));
     const unitPrice = Math.max(0, Math.round(basePrice * multiplier));
     const label = coverage > 2 ? "Oversupply" :
       coverage > 1.5 ? "Surplus" :
