@@ -2,9 +2,10 @@ import type {
   CargoTransportContract, ColonyProfile, GameState, Location, ResourceSurveyMission, MarketOrder, PeopleTransportContract, ColonyProcurementOrder
 } from "./types";
 import { COMMODITIES, createInitialState } from "./seed";
+import { normaliseStockAllocations } from "./inventory";
 
 export const SAVE_KEY = "starways-save-v1";
-const CURRENT_SCHEMA_VERSION = 11;
+const CURRENT_SCHEMA_VERSION = 12;
 const COMMODITY_IDS = new Set<string>(COMMODITIES.map((commodity) => commodity.id));
 const CONTRACT_STATUSES = new Set([
   "available", "accepted", "picked_up", "completed", "expired", "breached"
@@ -53,6 +54,7 @@ function mergeLocation(seed: Location, value: unknown): Location {
     ...seed,
     ...old,
     inventory: { ...seed.inventory, ...(isRecord(old.inventory) ? old.inventory : {}) },
+    stockAllocations: isRecord(old.stockAllocations) ? old.stockAllocations : (seed.stockAllocations ?? {}),
     companyInventory: { ...seed.companyInventory, ...(isRecord(old.companyInventory) ? old.companyInventory : {}) },
     targetStock: { ...seed.targetStock, ...(isRecord(old.targetStock) ? old.targetStock : {}) },
     marketCapacity: { ...seed.marketCapacity, ...(isRecord(old.marketCapacity) ? old.marketCapacity : {}) },
@@ -66,6 +68,7 @@ function mergeLocation(seed: Location, value: unknown): Location {
     logistics: mergeRecord(seed.logistics, old.logistics)
   } as Location;
 
+  normaliseStockAllocations(merged);
   if (!isFiniteNumber(old.population)) merged.population = seed.population;
   if (old.name === undefined) merged.name = seed.name;
   if (old.subtitle === undefined) merged.subtitle = seed.subtitle;
