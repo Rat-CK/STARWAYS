@@ -131,6 +131,20 @@ test("local market price history is isolated by location, ordered and bounded", 
   assert.equal(history[key].length, 2, "invalid observations are ignored");
 });
 
+test("default market price history retains a full year of daily observations", () => {
+  const history: import("../src/sim/marketHistory").MarketPriceHistory = {};
+  const key = marketHistoryKey("mars", "water");
+  for (let day = 1; day <= 370; day += 1) {
+    recordMarketPricePoint(history, key, {
+      simHours: day * 24, stockT: day, referencePrice: 100,
+      marginalBuyPrice: 100 + day, marginalSellPrice: 100 + day
+    });
+  }
+  assert.equal(history[key].length, 365);
+  assert.equal(history[key][0].simHours, 6 * 24);
+  assert.equal(history[key][364].simHours, 370 * 24);
+});
+
 test("daily market review records location-specific prices and save/load preserves them", () => {
   const initial = createInitialState();
   const next = advanceHours(initial, 24);
@@ -1272,6 +1286,25 @@ test("colony procurement controller publishes funded priority bids within storag
   assert.ok(reviewedLuna.inventory.food + order.remainingT <= reviewedLuna.marketNeeds.food.storageCapacityT);
   assert.ok(reviewed.colonyProcurementOrders.filter((item) => item.status === "open" || item.status === "partial").length <= 2,
     "the colony should issue no more than two new orders in one daily review");
+});
+
+test("loading a ship can purchase local market stock directly into its hold", () => {
+  const initial = createInitialState();
+  const ship = initial.ships.find((item) => item.id === "SW-001")!;
+  const earth = initial.locations.find((location) => location.id === "earth-surface")!;
+  const design = getDesign(ship.designId);
+  const quantity = design.slotSizeT;
+  earth.companyInventory.food = 0;
+  const stockBefore = earth.inventory.food;
+  const creditsBefore = initial.credits;
+  const loaded = loadCargo(initial, ship.id, "food", quantity);
+  const loadedShip = loaded.ships.find((item) => item.id === ship.id)!;
+  const loadedEarth = loaded.locations.find((item) => item.id === earth.id)!;
+  assert.equal(loadedShip.cargo.food, quantity);
+  assert.equal(loadedEarth.companyInventory.food, 0, "market purchases must not enter a company stockpile");
+  assert.equal(loadedEarth.inventory.food, stockBefore - quantity, "the market transfers physical stock to the ship");
+  assert.ok(loaded.credits < creditsBefore, "the purchase is paid for at pickup");
+  assert.equal(loaded.marketTrades.at(-1)?.quantityT, quantity);
 });
 
 test("physical player freight fulfils a colony buy order and releases payment from escrow", () => {
