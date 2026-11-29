@@ -10,10 +10,13 @@ import {
 } from "./sim/engine";
 import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./sim/seed";
 import { FACILITY_DEFINITIONS, getDepositLifeYears } from "./sim/economy";
-import type { CommodityId, GameState, Location } from "./sim/types";
+import { quoteMarketPurchase } from "./sim/markets";
+import { calculateColonyIndicators, evaluateColonyCdl } from "./sim/colonies";
+import { getEnvironmentalClassName } from "./sim/worlds";
+import type { CommodityId, GameState, Location, WorldProfile } from "./sim/types";
 import SolarSystemView from "./components/SolarSystemView";
 
-type Page = "system" | "markets" | "fleet" | "shipyard" | "industry";
+type Page = "system" | "worlds" | "colonies" | "markets" | "economy" | "fleet" | "shipyard" | "industry";
 const currency = (value: number) => `₡ ${Math.round(value).toLocaleString("en-GB")}`;
 const tonnes = (value: number) => `${value.toLocaleString("en-GB", { maximumFractionDigits: 1 })} t`;
 const minutesPerDay = 1440;
@@ -101,6 +104,8 @@ function App() {
   const [speed, setSpeed] = useState(1);
   const [notice, setNotice] = useState("");
   const [marketLocationId, setMarketLocationId] = useState("earth-surface");
+  const [marketPurchaseQuantity, setMarketPurchaseQuantity] = useState(1);
+  const [selectedWorldId, setSelectedWorldId] = useState("mars");
   const [selectedLocationId, setSelectedLocationId] = useState("luna-surface");
   const [selectedShipId, setSelectedShipId] = useState("");
   const [destinationId, setDestinationId] = useState("luna-surface");
@@ -125,6 +130,8 @@ function App() {
   const currentClock = formatGameClock(game.simHours);
   const currentYear = new Date(Date.UTC(2080, 0, 1) + game.simHours * 3600000).getUTCFullYear();
   const selectedLocation = game.locations.find((location) => location.id === selectedLocationId) ?? game.locations[0];
+  const selectedWorld = game.worlds.find((world) => world.id === selectedWorldId) ?? game.worlds[0];
+  const colonyLocations = game.locations.filter((location) => !!location.colony);
   const marketLocation = game.locations.find((location) => location.id === marketLocationId) ?? game.locations[0];
   const selectedShip = game.ships.find((ship) => ship.id === selectedShipId) ?? game.ships[0];
   const selectedDesign = selectedShip ? getDesign(selectedShip.designId) : undefined;
@@ -231,7 +238,10 @@ function App() {
           <div className="page-grid markets-layout">
             <section className="panel">
               <div className="panel-top"><div><span className="eyebrow">COMMODITY EXCHANGE</span><h1>Local markets</h1><p>Market prices reflect uncovered needs, reserve levels and local oversupply. Goods remain at their physical location until loaded aboard a ship.</p></div>
+                <div className="market-select-controls">
                 <label className="select-wrap">MARKET<select value={marketLocationId} onChange={(event) => setMarketLocationId(event.target.value)}>{game.locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
+                <label className="select-wrap">PURCHASE QUANTITY (T)<input type="number" min="0.1" max="100000" step="0.1" value={marketPurchaseQuantity} onChange={(event) => setMarketPurchaseQuantity(Math.max(0.1, Number(event.target.value) || 0.1))}/></label>
+              </div>
               </div>
               <div className="market-grid-head"><span>COMMODITY</span><span>PHYSICAL STOCK</span><span>BUY PRICE / T</span><span>OWNED STOCK</span><span>TRADE</span></div>
               {COMMODITIES.map((item) => {
@@ -240,12 +250,14 @@ function App() {
                 const production = marketLocation.productionPerDay[item.id] ?? 0;
                 const demand = marketLocation.consumptionPerDay[item.id] ?? 0;
                 const net = production - demand;
+                const needs = marketLocation.marketNeeds[item.id];
+                const purchaseQuote = quoteMarketPurchase(item.basePrice, stock, target, marketPurchaseQuantity);
                 return <div className="market-row" key={item.id}>
                   <div className="market-good"><i className={item.category}/><div><strong>{item.name}</strong><small>{item.description}</small></div></div>
-                  <div><strong>{tonnes(stock)}</strong><small>{target > 0 ? `${(stock / target).toFixed(1)}× reserve target` : "No local target"}</small><small className={net >= 0 ? "positive" : "negative"}>{net >= 0 ? "+" : ""}{net.toFixed(2)} t/day net</small></div>
+                  <div><strong>{tonnes(stock)}</strong><small>{target > 0 ? `${(stock / target).toFixed(1)}× reserve target` : "No local target"}</small><small className={net >= 0 ? "positive" : "negative"}>{net >= 0 ? "+" : ""}{net.toFixed(2)} t/day net</small><small>Emergency ${(needs?.emergencyDemandT ?? 0).toFixed(1)} · Expansion ${(needs?.expansionDemandT ?? 0).toFixed(1)} · Operational ${(needs?.operationalDemandT ?? 0).toFixed(1)} t</small></div>
                   <div className="price-cell"><strong>{currency(getMarketPrice(marketLocation, item.id))}</strong><small>per tonne</small></div>
                   <div><strong>{tonnes(marketLocation.companyInventory[item.id] ?? 0)}</strong><small>company stock</small></div>
-                  <div className="trade-buttons"><button disabled={stock < 1} onClick={() => perform(() => purchaseGoods(game, marketLocation.id, item.id, 1))}>Buy 1</button><button disabled={stock < 5} onClick={() => perform(() => purchaseGoods(game, marketLocation.id, item.id, 5))}>Buy 5</button></div>
+                  <div className="trade-buttons"><strong>{purchaseQuote.purchasedT >= marketPurchaseQuantity ? currency(purchaseQuote.totalCost) : "Insufficient stock"}</strong><small>{purchaseQuote.purchasedT > 0 ? `${currency(purchaseQuote.averagePrice)} / t average` : "No executable quote"}</small><button disabled={purchaseQuote.purchasedT + 0.0001 < marketPurchaseQuantity || purchaseQuote.totalCost > game.credits} onClick={() => perform(() => purchaseGoods(game, marketLocation.id, item.id, marketPurchaseQuantity))}>Buy {marketPurchaseQuantity.toFixed(1)} t</button></div>
                 </div>;
               })}
             </section>
@@ -348,6 +360,121 @@ function App() {
           </div>
         )}
 
+        {page === "worlds" && (
+          <div className="worlds-layout">
+            <section className="panel">
+              <div className="panel-top"><div><span className="eyebrow">SOL SYSTEM · PHYSICAL ENVIRONMENT</span><h1>World register</h1><p>Intrinsic environmental potential is independent of settlement maturity and terraforming progress.</p></div></div>
+              <div className="world-register">
+                <div className="world-list">
+                  {game.worlds.map((world) => <button key={world.id} className={selectedWorld.id === world.id ? "selected" : ""} onClick={() => setSelectedWorldId(world.id)}>
+                    <span><strong>{world.name}</strong><small>{world.bodyType.replaceAll("-", " ")}</small></span>
+                    <b>CLASS {world.intrinsicEnvironmentalClass}</b>
+                  </button>)}
+                </div>
+                <div className="world-dossier">
+                  <div className="panel-top compact"><div><span className="eyebrow">WORLD DOSSIER · {selectedWorld.bodyType.toUpperCase()}</span><h2>{selectedWorld.name}</h2><p>Intrinsic Class {selectedWorld.intrinsicEnvironmentalClass} · {getEnvironmentalClassName(selectedWorld.intrinsicEnvironmentalClass)}</p></div><span className="cdl-pill">{selectedWorld.terraformingPotential === "none" ? "NO TERRAFORMING" : selectedWorld.terraformingPotential.toUpperCase().replaceAll("-", " ")}</span></div>
+                  <div className="world-metrics">
+                    <div><span>RADIUS</span><strong>{selectedWorld.radiusKm.toLocaleString("en-GB")} km</strong></div>
+                    <div><span>SURFACE GRAVITY</span><strong>{selectedWorld.gravityG.toFixed(3)} g</strong></div>
+                    <div><span>PRESSURE</span><strong>{selectedWorld.surfacePressureKPa.toLocaleString("en-GB")} kPa</strong></div>
+                    <div><span>MEAN TEMPERATURE</span><strong>{selectedWorld.meanSurfaceTemperatureK} K</strong></div>
+                    <div><span>RADIATION</span><strong>{selectedWorld.radiationBand.toUpperCase()}</strong></div>
+                    <div><span>SOLAR FLUX</span><strong>{selectedWorld.solarFluxRelativeEarth.toFixed(2)}× Earth</strong></div>
+                  </div>
+                  <div className="world-profile-columns">
+                    <section><div className="section-line"><span>ATMOSPHERE</span><strong>MOLE FRACTION</strong></div>
+                      {selectedWorld.atmosphere.length ? selectedWorld.atmosphere.map((gas) => <div className="world-detail-row" key={gas.species}><span>{gas.species}</span><strong>{(gas.fraction * 100).toFixed(2)}%</strong></div>) : <p className="empty-note">No meaningful atmosphere.</p>}
+                    </section>
+                    <section><div className="section-line"><span>ENVIRONMENT & RESOURCES</span><strong>PROFILE</strong></div>
+                      <div className="world-detail-row"><span>Accessible liquid water</span><strong>{selectedWorld.accessibleLiquidWater.toUpperCase()}</strong></div>
+                      <div className="world-detail-row"><span>Subsurface water</span><strong>{selectedWorld.subsurfaceWater.toUpperCase()}</strong></div>
+                      <div className="world-detail-row"><span>Volatiles</span><strong>{selectedWorld.volatileAvailability.toUpperCase()}</strong></div>
+                      <div className="world-detail-row"><span>Geological activity</span><strong>{selectedWorld.geologicalActivity.toUpperCase()}</strong></div>
+                    </section>
+                  </div>
+                  <div className="section-line"><span>ENVIRONMENTAL CONSTRAINTS</span><strong>{selectedWorld.environmentalConstraints.length} IDENTIFIED</strong></div>
+                  <ul className="world-constraint-list">{selectedWorld.environmentalConstraints.length ? selectedWorld.environmentalConstraints.map((item) => <li key={item}>{item}</li>) : <li>No major environmental constraints in the current model.</li>}</ul>
+                  <div className="section-line"><span>TERRAFORMING PROGRAMME</span><strong>STAGE PROGRESS</strong></div>
+                  {(["stageI", "stageII", "stageIII"] as const).map((stage, index) => <div className="terraform-row" key={stage}><div><strong>STAGE {index + 1}</strong><span>{selectedWorld.terraformingProgress[stage].toFixed(1)}%</span></div><div className="progress-track"><i style={{ width: `${selectedWorld.terraformingProgress[stage]}%` }}/></div></div>)}
+                  <div className="section-line"><span>INDUSTRIAL & SETTLEMENT SITES</span><strong>{selectedWorld.terrainAndSites.length}</strong></div>
+                  <ul className="world-constraint-list">{selectedWorld.terrainAndSites.map((item) => <li key={item}>{item}</li>)}</ul>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {page === "colonies" && (
+          <div className="colonies-layout">
+            <section className="panel">
+              <div className="panel-top"><div><span className="eyebrow">CIVILISATION DEVELOPMENT</span><h1>Colony administration</h1><p>Colony maturity is assessed across six minimum capability indicators; no single strong score can hide a critical weakness.</p></div></div>
+              {colonyLocations.map((location) => {
+                const colony = location.colony!;
+                const indicators = colony.indicators ?? calculateColonyIndicators(location, game.simHours);
+                const cdlReport = evaluateColonyCdl(location, indicators);
+                const groups = colony.populationGroups ?? { residents: Math.max(0, location.population - colony.contractWorkers), contractWorkers: colony.contractWorkers, rotationalWorkers: 0, dependants: 0, visitors: 0 };
+                const indicatorsList = [
+                  ["Population & civic capability", indicators.populationAndCivic],
+                  ["Production & infrastructure", indicators.productionReliability],
+                  ["Economic surplus", indicators.economicSurplus],
+                  ["Financial health", indicators.financialHealth],
+                  ["Resilience & logistics", indicators.resilienceAndLogistics],
+                  ["Administration & research", indicators.administrationAndResearch]
+                ] as const;
+                const capacity = colony.capacities;
+                return <div className="colony-dossier" key={location.id}>
+                  <div className="panel-top compact"><div><span className="eyebrow">{location.kind.toUpperCase()} · ENVIRONMENTAL CLASS {colony.environmentalClass}</span><h2>{location.name}</h2><p>{location.population.toLocaleString("en-GB")} total population · {location.deposits.length} known deposits</p></div><span className="cdl-pill">CDL {colony.cdl}</span></div>
+                  <div className="population-groups">
+                    <div><strong>{groups.residents.toLocaleString("en-GB")}</strong><span>RESIDENTS</span></div>
+                    <div><strong>{groups.contractWorkers.toLocaleString("en-GB")}</strong><span>CONTRACT WORKERS</span></div>
+                    <div><strong>{groups.rotationalWorkers.toLocaleString("en-GB")}</strong><span>ROTATIONAL</span></div>
+                    <div><strong>{groups.dependants.toLocaleString("en-GB")}</strong><span>DEPENDANTS</span></div>
+                    <div><strong>{groups.visitors.toLocaleString("en-GB")}</strong><span>VISITORS</span></div>
+                  </div>
+                  {capacity && <div className="capacity-lines">
+                    <div><span>HOUSING</span><strong>{location.population} / {capacity.housingPersons}</strong></div>
+                    <div><span>LIFE SUPPORT</span><strong>{location.population} / {capacity.lifeSupportPersons}</strong></div>
+                    <div><span>SERVICES</span><strong>{location.population} / {capacity.servicesPersons}</strong></div>
+                  </div>}
+                  <div className="section-line"><span>CDL INDICATORS</span><strong>MINIMUM-THRESHOLD MODEL</strong></div>
+                  <div className="indicator-grid">{indicatorsList.map(([label, value]) => <div className="indicator-row" key={label}><div><span>{label}</span><strong>{value.toFixed(1)} / 100</strong></div><div className="progress-track"><i style={{ width: `${value}%` }}/></div></div>)}</div>
+                  <div className="cdl-readiness"><div><span>NEXT LEVEL · CDL {Math.min(5, colony.cdl + 1)}</span><strong>{cdlReport.nextCdlReadiness.toFixed(1)}% readiness</strong></div><p>{cdlReport.nextCdlEligible ? "Capability thresholds met. Administrative approval and a funded development decision are still required." : cdlReport.unmetRequirements.join(" ")}</p></div>
+                  <div className="finance-grid">
+                    <div><span>OPERATING FUNDS</span><strong>{currency(colony.finances.operatingFunds)}</strong></div>
+                    <div><span>COMMITTED FUNDS</span><strong>{currency(colony.finances.committedFunds)}</strong></div>
+                    <div><span>AVAILABLE CAPITAL</span><strong>{currency(colony.finances.availableCapital)}</strong></div>
+                  </div>
+                </div>;
+              })}
+              {colonyLocations.length === 0 && <p className="empty-note">No active colony administrations are recorded in the current system.</p>}
+            </section>
+          </div>
+        )}
+
+        {page === "economy" && (
+          <div className="economy-layout">
+            <section className="panel">
+              <div className="panel-top"><div><span className="eyebrow">SYSTEM-WIDE COMMODITY FLOWS</span><h1>Economy overview</h1><p>Every location maintains its own stock and production. This is a comparative view, not a unified pool of goods.</p></div></div>
+              {game.locations.map((location) => <section className="economy-location" key={location.id}>
+                <div className="section-line"><span>{location.name.toUpperCase()}</span><strong>{location.population.toLocaleString("en-GB")} POPULATION</strong></div>
+                <div className="economy-table-head"><span>COMMODITY</span><span>LOCAL STOCK</span><span>PRODUCTION / DAY</span><span>USE / DAY</span><span>NET FLOW / DAY</span></div>
+                {COMMODITIES.filter((item) => (location.inventory[item.id] ?? 0) > 0 || (location.targetStock[item.id] ?? 0) > 0 || (location.productionPerDay[item.id] ?? 0) > 0 || (location.consumptionPerDay[item.id] ?? 0) > 0).map((commodity) => {
+                  const production = location.productionPerDay[commodity.id] ?? 0;
+                  const consumption = location.consumptionPerDay[commodity.id] ?? 0;
+                  const net = production - consumption;
+                  return <div className="economy-table-row" key={commodity.id}>
+                    <span>{commodity.shortName}</span>
+                    <strong>{tonnes(location.inventory[commodity.id] ?? 0)}</strong>
+                    <span>{production.toFixed(3)} t</span>
+                    <span>{consumption.toFixed(3)} t</span>
+                    <strong className={net >= 0 ? "positive" : "negative"}>{net >= 0 ? "+" : ""}{net.toFixed(3)} t</strong>
+                  </div>;
+                })}
+              </section>)}
+            </section>
+          </div>
+        )}
+
         {page === "industry" && (
           <div className="industry-layout">
             <section className="panel">
@@ -380,7 +507,7 @@ function App() {
         )}
       </main>
 
-      <footer className="status-footer"><span><i/> STARWAYS SIMULATION ENVIRONMENT</span><span>PHYSICAL INVENTORY · LOCAL MARKETS · CONTINUOUS CLOCK</span><span>PROTOTYPE 0.5</span></footer>
+      <footer className="status-footer"><span><i/> STARWAYS SIMULATION ENVIRONMENT</span><span>PHYSICAL INVENTORY · LOCAL MARKETS · CONTINUOUS CLOCK</span><span>PRE-ALPHA 0.5.5 DEVELOPMENT</span></footer>
     </div>
   );
 }
