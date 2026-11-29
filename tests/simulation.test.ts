@@ -50,6 +50,23 @@ test("local market price history is isolated by location, ordered and bounded", 
   assert.equal(history[key].length, 2, "invalid observations are ignored");
 });
 
+test("daily market review records location-specific prices and save/load preserves them", () => {
+  const initial = createInitialState();
+  const next = advanceHours(initial, 24);
+  const earthKey = marketHistoryKey("earth-surface", "food");
+  const lunaKey = marketHistoryKey("luna-surface", "food");
+  assert.equal(next.marketPriceHistory[earthKey].length, 1);
+  assert.equal(next.marketPriceHistory[earthKey][0].simHours, 24);
+  assert.equal(next.marketPriceHistory[lunaKey].length, 1);
+  assert.notEqual(
+    next.marketPriceHistory[earthKey][0].stockT,
+    next.marketPriceHistory[lunaKey][0].stockT,
+    "each location must retain its own physical stock observation"
+  );
+  const restored = deserializeGameState(serializeGameState(next));
+  assert.deepEqual(restored.marketPriceHistory, next.marketPriceHistory);
+});
+
 test("shared stock transfer is atomic, conserves mass and rejects overdrafts", () => {
   const market = { food: 12 };
   const warehouse = { food: 0 };
