@@ -1,3 +1,19 @@
+## 0.6.4 stabilisation audit — 29 November 2026
+
+The initial branch CI run completed the type-check and production build under Node.js 24, with 55/61 simulation tests passing. The six failing tests were traced before changes were made.
+
+### Audit findings and corrective work
+
+- **AI market-order scheduling:** AI buy orders were published after the same review had already dispatched autonomous vessels. Order publication/matching now occurs before route planning so an available docked vessel can collect a funded order rather than departing first.
+- **Physical market collection tests:** buy-order fills load the collecting vessel directly; they do not credit the legacy location company-inventory field. Tests now assert vessel cargo and ensure cancellation refunds only the unfilled escrow.
+- **Refinery travel accounting:** the refinery integration assertion now calculates expected metal consumption over the complete simulated timeline, including both travel legs and processing, rather than assuming only sixteen days elapsed.
+- **Repeat-route reserve fixture:** the Luna fixture now sets both the daily water-use field and the colony per-person consumption input to zero, preventing the daily review from restoring consumption during the journey.
+- **Freight reserve fixture:** the vessel is returned to Earth before the test checks an Earth-origin contract, so the assertion reaches the intended surplus-stock guard.
+
+### Verification state
+
+The corrections are committed to the 0.6.4 iteration branch. A fresh Node.js 24 CI run is required to verify all six cases and the full suite. The market-order expiry/refund path must be considered verified only if its assertions execute in that run. The branch remains pre-merge; no changes are made to main.
+
 # STARWAYS 0.6.4 — Implementation Status
 
 **Snapshot:** 29 November 2026  
