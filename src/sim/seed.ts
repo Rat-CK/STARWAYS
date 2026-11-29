@@ -54,7 +54,7 @@ export const SHIP_DESIGNS: ShipDesign[] = [
     propulsion: "Chemical",
     capacityT: 18,
     passengerCapacity: 24,
-    slotSizeT: 1;
+    slotSizeT: 1,
     compatible: COMMODITY_IDS.filter((id) => id !== "luxury-3"),
     travelHours: 96,
     fuelCostPerTrip: 4600,
