@@ -394,8 +394,8 @@ export function startAutomatedRoute(
   const seen = new Set<string>();
   for (const stopId of itinerary) {
     getLocation(next, stopId);
-    if (stopId === previousLocationId) throw new Error("Each route leg must travel to a different location.");
     if (seen.has(stopId)) throw new Error("An ordered route cannot contain the same delivery stop twice.");
+    if (stopId === previousLocationId) throw new Error("Each route leg must travel to a different location.");
     seen.add(stopId);
     previousLocationId = stopId;
   }
@@ -569,7 +569,25 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
           dispatchAutomatedOutbound(state, ship);
         } catch (error) {
           ship.routeOrder = undefined;
-          addActivity(state, `${ship.name}'s route stopped at ${destination.name}: ${error instanceof Error ? error.message : "next leg could not be funded or loaded"}.`, "system");
+          addActivity(state, ship.name + "'s route stopped at " + destination.name + ": " + (error instanceof Error ? error.message : "next leg could not be funded or loaded") + ".", "system");
+        }
+        continue;
+      }
+      // An explicit final waypoint at the base completes the route without
+      // attempting an impossible zero-distance return.
+      if (ship.locationId === order.originId) {
+        if (order.repeat) {
+          order.waypointIndex = 0;
+          order.destinationId = itinerary[0];
+          try {
+            dispatchAutomatedOutbound(state, ship);
+          } catch (error) {
+            ship.routeOrder = undefined;
+            addActivity(state, ship.name + "'s next route cycle stopped: " + (error instanceof Error ? error.message : "purchase failed") + ".", "system");
+          }
+        } else {
+          ship.routeOrder = undefined;
+          addActivity(state, ship.name + " completed its ordered route at base.", "system");
         }
         continue;
       }
