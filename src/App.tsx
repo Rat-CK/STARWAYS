@@ -25,6 +25,32 @@ type Page = "system" | "worlds" | "colonies" | "markets" | "contracts" | "econom
 const currency = (value: number) => `₡ ${Math.round(value).toLocaleString("en-GB")}`;
 const tonnes = (value: number) => `${value.toLocaleString("en-GB", { maximumFractionDigits: 1 })} t`;
 const minutesPerDay = 1440;
+const WORLD_FLAVOUR: Record<string, string> = {
+  sol: "The system’s constant, indifferent source of light and energy.",
+  mercury: "A scorched world of extremes, where sunlight is an industrial hazard.",
+  venus: "A world sealed beneath crushing skies and a runaway greenhouse.",
+  earth: "The cradle of civilisation, and still the beating heart of human industry.",
+  luna: "A silent frontier of ancient dust, buried ice and hard-won footholds.",
+  mars: "A cold desert of lost rivers, buried water and unfinished ambitions.",
+  "belt-prospect-01": "A metal-rich fragment: small in gravity, immense in industrial promise.",
+  "belt-prospect-02": "Dark carbonaceous rock holding the volatile ingredients of distant industry.",
+  "belt-prospect-03": "A compact metallic body, its value measured in recoverable rare metals.",
+  "belt-prospect-04": "An isolated mineral prospect waiting for the first serious investment.",
+  "earth-orbit-station": "The busy threshold between Earth's surface and the wider Solar System."
+};
+function marketChartPolyline(points: Array<{ marginalBuyPrice: number }>): string {
+  if (points.length < 2) return "";
+  const values = points.map((point) => point.marginalBuyPrice);
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const span = Math.max(1, high - low);
+  return values.map((value, index) => {
+    const x = 2 + (index / (values.length - 1)) * 296;
+    const y = 54 - ((value - low) / span) * 48;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+}
+
 
 function migrateSavedState(): GameState {
   try {
@@ -79,6 +105,7 @@ function App() {
   const [selectedLocationId, setSelectedLocationId] = useState("luna-surface");
   const [selectedBodyId, setSelectedBodyId] = useState("luna");
   const [informationTab, setInformationTab] = useState<"world" | "colony" | "market">("world");
+  const [marketChartRange, setMarketChartRange] = useState<30 | 180 | 365>(30);
   const [selectedShipId, setSelectedShipId] = useState("");
   const [contractShipId, setContractShipId] = useState("SW-001");
   const [destinationId, setDestinationId] = useState("luna-surface");
@@ -348,6 +375,7 @@ function App() {
               <section className="panel location-panel intel-panel">
                 <div className="panel-top compact intel-panel-heading">
                   <div><span className="eyebrow">CELESTIAL BODY RECORD</span><h2>{selectedBody.name}</h2>
+                    <p className="body-flavour">{WORLD_FLAVOUR[selectedBody.id] ?? "An uncharted presence in the Solar System, with more to discover."}</p>
                     <p>{selectedBody.kind.toUpperCase().replace("-", " ")}{selectedBodyParent ? ` · Orbits ${selectedBodyParent.name}` : " · Primary system body"}</p>
                   </div>
                   <span className="location-type">{selectedBody.kind.toUpperCase().replace("-", " ")}</span>
@@ -398,13 +426,39 @@ function App() {
                   )}
                   {informationTab === "market" && (
                     <div className="intel-section">
-                      <div className="panel-top compact"><div><span className="eyebrow">LOCAL COMMODITY EXCHANGE</span><h3>{marketLocation.name}</h3><p>Goods remain at their physical location until transported.</p></div></div>
+                      <div className="panel-top compact"><div><span className="eyebrow">LOCAL COMMODITY EXCHANGE</span><h3>{marketLocation.name}</h3><p>Local prices and stock. Goods must be collected by a vessel.</p></div></div>
                       <label className="select-wrap intel-market-select">MARKET LOCATION<select value={marketLocationId} onChange={(event) => { setMarketLocationId(event.target.value); selectLocationContext(event.target.value); }}>{game.locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
-                      <div className="market-pulse-grid intel-market-pulse"><div><span>PHYSICAL STOCK</span><strong>{tonnes(marketStockTonnes)}</strong></div><div><span>AVAILABLE SURPLUS</span><strong>{tonnes(marketAvailableTonnes)}</strong></div></div>
-                      <div className="section-line"><span>LOCAL COMMODITIES</span><strong>AVAILABLE FOR PURCHASE</strong></div>
-                      {COMMODITIES.filter((item) => (marketLocation.inventory[item.id] ?? 0) > 0 || (marketLocation.targetStock[item.id] ?? 0) > 0).map((item) => <div className="intel-market-row" key={item.id}><div><strong>{item.shortName}</strong><small>{tonnes(marketLocation.inventory[item.id] ?? 0)} stock · {currency(getMarketPrice(marketLocation, item.id))}/t</small></div><button disabled={getMarketAvailableStock(marketLocation, item.id) < 0.1 || getMarketPrice(marketLocation, item.id) > game.credits} onClick={() => perform(() => purchaseGoods(game, marketLocation.id, item.id, Math.min(1, getMarketAvailableStock(marketLocation, item.id))))}>Buy {Math.min(1, getMarketAvailableStock(marketLocation, item.id)).toFixed(1)} t</button></div>)}
-                      {COMMODITIES.every((item) => (marketLocation.inventory[item.id] ?? 0) <= 0 && (marketLocation.targetStock[item.id] ?? 0) <= 0) && <p className="empty-note">No local commodity records are available.</p>}
-                      <p className="empty-note">Limit-order management and detailed price history are not yet included in this compact panel.</p>
+                      <div className="market-chart-range" role="group" aria-label="Price history period">
+                        <span>PRICE HISTORY</span>
+                        <div>
+                          <button className={marketChartRange === 30 ? "active" : ""} onClick={() => setMarketChartRange(30)}>30 DAYS</button>
+                          <button className={marketChartRange === 180 ? "active" : ""} onClick={() => setMarketChartRange(180)}>6 MONTHS</button>
+                          <button className={marketChartRange === 365 ? "active" : ""} onClick={() => setMarketChartRange(365)}>1 YEAR</button>
+                        </div>
+                      </div>
+                      <div className="market-commodity-list">
+                        {COMMODITIES.map((item) => {
+                          const allPoints = game.marketPriceHistory[marketHistoryKey(marketLocation.id, item.id)] ?? [];
+                          const visiblePoints = allPoints.filter((point) => point.simHours >= Math.max(0, game.simHours - marketChartRange * 24));
+                          const latest = allPoints[allPoints.length - 1];
+                          const first = visiblePoints[0];
+                          const change = latest && first ? latest.marginalBuyPrice - first.marginalBuyPrice : 0;
+                          return <article className="market-commodity-card" key={item.id}>
+                            <div className="market-commodity-heading">
+                              <div><strong>{item.name}</strong><small>{tonnes(marketLocation.inventory[item.id] ?? 0)} local stock · {tonnes(getMarketAvailableStock(marketLocation, item.id))} available</small></div>
+                              <div className="market-commodity-price"><strong>{currency(getMarketPrice(marketLocation, item.id))}</strong><small>/ tonne</small></div>
+                            </div>
+                            <div className="market-commodity-chart">
+                              {visiblePoints.length > 1 ? <svg viewBox="0 0 300 60" role="img" aria-label={`${item.name} local market price over the selected period`} preserveAspectRatio="none">
+                                <line x1="0" y1="58" x2="300" y2="58" className="market-chart-axis"/>
+                                <polyline points={marketChartPolyline(visiblePoints)} className="market-chart-line"/>
+                              </svg> : <p>{visiblePoints.length === 1 ? "One daily observation recorded; more data needed for a trend." : "Price history will build as the simulation advances."}</p>}
+                            </div>
+                            <div className="market-chart-footer"><span>{first ? formatGameDate(first.simHours) : "No history"}{latest && first ? ` — ${formatGameDate(latest.simHours)}` : ""}</span><strong className={change > 0.001 ? "negative" : change < -0.001 ? "positive" : ""}>{visiblePoints.length > 1 ? `${change > 0 ? "+" : ""}${currency(change)} over period` : "Awaiting observations"}</strong></div>
+                            <div className="market-commodity-pickup"><span>PHYSICAL COLLECTION REQUIRED</span><small>Dock a compatible ship here and load this commodity to purchase it directly into the vessel.</small></div>
+                          </article>;
+                        })}
+                      </div>
                     </div>
                   )}
                 </div>
