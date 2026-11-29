@@ -139,6 +139,7 @@ function isMarketOrder(value: unknown): value is MarketOrder {
     && isFiniteNumber(value.expiresAtHours) && value.expiresAtHours > value.createdAtHours
     && typeof value.status === "string" && ["open", "partial", "filled", "cancelled", "expired"].includes(value.status)
     && isFiniteNumber(value.escrowedFundsCredits) && value.escrowedFundsCredits >= 0;
+    && (value.reservedCostBasisCreditsPerT === undefined || (isFiniteNumber(value.reservedCostBasisCreditsPerT) && value.reservedCostBasisCreditsPerT >= 0));
 }
 
 function isColonyProcurementOrder(value: unknown): value is ColonyProcurementOrder {
@@ -237,6 +238,30 @@ export function deserializeGameState(raw: string | null): GameState {
     fresh.companies = fresh.companies.map((company) => {
       const old = savedById.get(company.id);
       return old ? { ...company, ...old } as typeof company : company;
+    });
+    fresh.companies = fresh.companies.map((company) => {
+      const capacity = company.warehouseCapacityT;
+      const safeCapacity = isFiniteNumber(capacity) && capacity > 0 ? capacity : 20;
+      const cleanCosts: NonNullable<typeof company.warehouseAverageCostCreditsPerT> = {};
+      const rawCosts = company.warehouseAverageCostCreditsPerT;
+      if (isRecord(rawCosts)) {
+        for (const [locationId, rawStock] of Object.entries(rawCosts)) {
+          if (!isRecord(rawStock)) continue;
+          const costs: NonNullable<typeof company.warehouseAverageCostCreditsPerT>[string] = {};
+          for (const [commodityId, rawCost] of Object.entries(rawStock)) {
+            if (COMMODITY_IDS.has(commodityId) && isFiniteNumber(rawCost) && rawCost >= 0) {
+              costs[commodityId as CommodityId] = rawCost;
+            }
+          }
+          cleanCosts[locationId] = costs;
+        }
+      }
+      return {
+        ...company,
+        warehouseCapacityT: safeCapacity,
+        warehouseInventory: isRecord(company.warehouseInventory) ? company.warehouseInventory : {},
+        warehouseAverageCostCreditsPerT: cleanCosts
+      };
     });
     for (const item of saved.companies) {
       if (!isRecord(item) || typeof item.id !== "string") continue;
