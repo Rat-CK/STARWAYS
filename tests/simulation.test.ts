@@ -974,6 +974,10 @@ test("a fuel-starved automated route stays blocked and resumes after physical re
   assert.equal(returningShip.fuelT, 0, "the refuelled propellant is consumed immediately by the resumed return leg");
 });
 
+test("solar sail nominal Earth-Luna leg is four days", () => {
+  assert.equal(getDesign("small-solar").travelHours, 96);
+});
+
 test("repeat trade route buys separate cargo at destination for the return journey", () => {
   const initial = createInitialState();
   initial.companies.forEach((company) => { company.active = false; });
