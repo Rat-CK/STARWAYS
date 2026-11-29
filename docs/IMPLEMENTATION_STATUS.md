@@ -17,11 +17,14 @@ Implemented slice:
 - Selecting a world synchronises its celestial-body identity and associated economic location; selecting a location synchronises its linked world profile and celestial-body identity.
 - Changing the local market selector also updates the shared selected location and world context, preventing the market screen from silently drifting away from the selected colony.
 - System-map body records now provide direct navigation to the physical world dossier, colony administration where one exists, and the local market.
+- World dossiers now pair intrinsic environmental data with temperature range, pressure, water and radiation indicators, then list associated economic locations separately. Each location shows its population, colony level, known-deposit count, facilities and power balance, with direct links to its own colony and market.
+- Colony administration now focuses on one selected colony at a time rather than stacking every colony into one long report. Its overview brings population, employment capacity, facilities, deposits and power together; operational panels expose facility state and essential food, water and medicine stock coverage alongside the existing six CDL capability indicators and finance position.
+- The local market now opens with a location-level pulse for physical stock, available surplus, daily production and consumption, plus a supply-pressure monitor ranked by stock coverage. It uses the existing physical inventory, target stock, consumption, production and local price model; it does not create new demand or modify prices.
 - World dossiers link to their colony and market; colony dossiers link to the physical world, market and industry view; market views link back to the physical world and colony where applicable.
-- Navigation is context-preserving and display-only. It does not alter simulation state, economic outcomes, save data or the separation between celestial identities and economic locations.
+- Navigation and new dossier summaries are display-only. They do not alter simulation state, economic outcomes, save data or the separation between celestial identities and economic locations.
 - Controls are disabled when a body has no world profile or a location has no colony administration; no placeholder colony or market is fabricated.
 
-Verification: fresh 0.6.3 CI run pending.
+Verification: initial 0.6.3 context-navigation CI passed; expanded dossier build and type-check are running on the latest commits.
 
 ## 0.6.2 — System Map & Interaction
 
