@@ -1202,9 +1202,11 @@ function processSixHourEconomy(state: GameState): void {
       location.inventory[id] = round3(Math.max(0, (location.inventory[id] ?? 0) + production - consumption));
     }
 
-    // Facility faults use each installation's own commissioning/service age.
+    // Facility faults use each installation's own commissioning or last
+    // completed service date. A repaired installation receives a fresh grace window.
     for (const facility of location.facilities) {
-      const ageDays = (state.simHours - facility.commissionedAtHours) / 24;
+      const serviceReferenceHours = facility.lastServicedAtHours ?? facility.commissionedAtHours;
+      const ageDays = (state.simHours - serviceReferenceHours) / 24;
       if (facility.failureStartedAtHours !== undefined) {
         const graceDays = (state.simHours - facility.failureStartedAtHours) / 24;
         if (graceDays > 28) facility.condition = round3(Math.max(0, facility.condition - 0.002));
