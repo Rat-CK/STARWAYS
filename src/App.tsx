@@ -13,6 +13,7 @@ import { COMMODITIES, SHIP_DESIGNS } from "./sim/seed";
 import { deserializeGameState, SAVE_KEY, serializeGameState } from "./sim/persistence";
 import { FACILITY_DEFINITIONS, getDepositLifeYears } from "./sim/economy";
 import { quoteMarketPurchase } from "./sim/markets";
+import { getMarketAvailableStock, getMarketSurplusTargetT, getStockBuckets } from "./sim/inventory";
 import { calculateColonyIndicators, evaluateColonyCdl } from "./sim/colonies";
 import { getEnvironmentalClassName } from "./sim/worlds";
 import type { CommodityId, GameState, Location } from "./sim/types";
@@ -304,15 +305,17 @@ function App() {
               <div className="market-grid-head"><span>COMMODITY</span><span>PHYSICAL STOCK</span><span>BUY PRICE / T</span><span>OWNED STOCK</span><span>TRADE</span></div>
               {COMMODITIES.map((item) => {
                 const stock = marketLocation.inventory[item.id] ?? 0;
+                const buckets = getStockBuckets(marketLocation, item.id);
+                const availableStock = getMarketAvailableStock(marketLocation, item.id);
                 const target = marketLocation.targetStock[item.id] ?? 0;
                 const production = marketLocation.productionPerDay[item.id] ?? 0;
                 const demand = marketLocation.consumptionPerDay[item.id] ?? 0;
                 const net = production - demand;
                 const needs = marketLocation.marketNeeds[item.id];
-                const purchaseQuote = quoteMarketPurchase(item.basePrice, stock, target, marketPurchaseQuantity);
+                const purchaseQuote = quoteMarketPurchase(item.basePrice, availableStock, getMarketSurplusTargetT(marketLocation, item.id), marketPurchaseQuantity);
                 return <div className="market-row" key={item.id}>
                   <div className="market-good"><i className={item.category}/><div><strong>{item.name}</strong><small>{item.description}</small></div></div>
-                  <div><strong>{tonnes(stock)}</strong><small>{target > 0 ? `${(stock / target).toFixed(1)}× reserve target` : "No local target"}</small><small className={net >= 0 ? "positive" : "negative"}>{net >= 0 ? "+" : ""}{net.toFixed(2)} t/day net</small><small>Emergency ${(needs?.emergencyDemandT ?? 0).toFixed(1)} · Expansion ${(needs?.expansionDemandT ?? 0).toFixed(1)} · Operational ${(needs?.operationalDemandT ?? 0).toFixed(1)} t</small></div>
+                  <div><strong>{tonnes(stock)}</strong><small>{target > 0 ? `${(stock / target).toFixed(1)}× reserve target` : "No local target"}</small><small>Essential reserve {tonnes(buckets.essentialReserveT)} · Development {tonnes(buckets.developmentCommittedT)}</small><small>Surplus available {tonnes(buckets.surplusT)}</small><small className={net >= 0 ? "positive" : "negative"}>{net >= 0 ? "+" : ""}{net.toFixed(2)} t/day net</small><small>Emergency {(needs?.emergencyDemandT ?? 0).toFixed(1)} · Expansion {(needs?.expansionDemandT ?? 0).toFixed(1)} · Operational {(needs?.operationalDemandT ?? 0).toFixed(1)} t</small></div>
                   <div className="price-cell"><strong>{currency(getMarketPrice(marketLocation, item.id))}</strong><small>per tonne</small></div>
                   <div><strong>{tonnes(marketLocation.companyInventory[item.id] ?? 0)}</strong><small>company stock</small></div>
                   <div className="trade-buttons"><strong>{purchaseQuote.purchasedT >= marketPurchaseQuantity ? currency(purchaseQuote.totalCost) : "Insufficient stock"}</strong><small>{purchaseQuote.purchasedT > 0 ? `${currency(purchaseQuote.averagePrice)} / t average` : "No executable quote"}</small><button disabled={purchaseQuote.purchasedT + 0.0001 < marketPurchaseQuantity || purchaseQuote.totalCost > game.credits} onClick={() => perform(() => purchaseGoods(game, marketLocation.id, item.id, marketPurchaseQuantity))}>Buy {marketPurchaseQuantity.toFixed(1)} t</button></div>
