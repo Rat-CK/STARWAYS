@@ -1015,6 +1015,7 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
 
         const remainingManifest = remainingByShip.get(offer.offerId) ?? {};
         transferCommodity(remainingManifest, destination.inventory, commodityId, filled);
+        if ((remainingManifest[commodityId] ?? 0) <= 0.0001) delete remainingManifest[commodityId];
         remainingByShip.set(offer.offerId, remainingManifest);
       }
 
@@ -1064,6 +1065,7 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
 
       const remaining = remainingByShip.get(allocation.offerId) ?? {};
       transferCommodity(remaining, destination.inventory, commodityId, allocation.acceptedT);
+      if ((remaining[commodityId] ?? 0) <= 0.0001) delete remaining[commodityId];
       remainingByShip.set(allocation.offerId, remaining);
     }
   }
