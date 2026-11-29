@@ -51,7 +51,7 @@ export const FACILITY_DEFINITIONS: FacilityDefinition[] = [
     constructionVacuum: { machinery: 2, metals: 1.5 },
     commissioning: {},
     energyMwhPerWeek: 15,
-    outputPerWeek: { "raw-metals": 0.1 },
+    outputPerWeek: { "raw-metals": 1 },
     workforce: 2,
     notes: ["Basic automation: 10% of rated output.", "Maintained automation: up to 40% of rated output.", "Fully staffed: up to 100% of rated output and 10 MWh/week.", "Two to three workers; actual yield is calculated at the mine and standardised before shipment."]
   },
@@ -63,7 +63,7 @@ export const FACILITY_DEFINITIONS: FacilityDefinition[] = [
     constructionVacuum: { machinery: 1.5, metals: 1.5 },
     commissioning: {},
     energyMwhPerWeek: 8,
-    outputPerWeek: { water: 0.1 },
+    outputPerWeek: { water: 1 },
     workforce: 1,
     notes: ["Requires a real accessible water-bearing deposit.", "One worker at full operation.", "Water output is usable stock, not raw ice."]
   },
