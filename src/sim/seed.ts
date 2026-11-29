@@ -39,6 +39,8 @@ export const SHIP_DESIGNS: ShipDesign[] = [
     compatible: ["food", "water", "medicine"],
     travelHours: 120,
     fuelCostPerTrip: 900,
+    fuelCapacityT: 1.5,
+    fuelPerTripT: 0.75,
     price: 148000,
     productionHours: 240,
     metalRequirementT: 8,
@@ -58,6 +60,8 @@ export const SHIP_DESIGNS: ShipDesign[] = [
     compatible: COMMODITY_IDS.filter((id) => id !== "luxury-3"),
     travelHours: 96,
     fuelCostPerTrip: 4600,
+    fuelCapacityT: 8,
+    fuelPerTripT: 4,
     price: 385000,
     productionHours: 480,
     metalRequirementT: 28,
@@ -167,7 +171,7 @@ export function createInitialState(): GameState {
   });
 
   const initialState: GameState = {
-    schemaVersion: 12,
+    schemaVersion: 13,
     simHours: 0,
     credits: 620000,
     worlds: WORLD_PROFILES,
@@ -273,17 +277,17 @@ export function createInitialState(): GameState {
       {
         id: "SW-001", name: "Wayfarer 01", designId: "heavy-chemical", ownerCompanyId: "player",
         locationId: "earth-surface", status: "docked", cargo: {},
-        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0
+        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0, fuelT: 8
       },
       {
         id: "HF-001", name: "Helios Pioneer", designId: "heavy-chemical", ownerCompanyId: "helios-freight",
         locationId: "earth-surface", status: "docked", cargo: {},
-        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0
+        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0, fuelT: 8
       },
       {
         id: "BM-001", name: "Beltline Prospector", designId: "heavy-chemical", ownerCompanyId: "beltline-materials",
         locationId: "belt-prospect-01", status: "docked", cargo: {},
-        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0
+        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0, fuelT: 8
       }
     ],
     shipyardStock: { "small-solar": 12, "heavy-chemical": 6 },

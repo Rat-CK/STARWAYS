@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "../src/sim/markets";
 import { COMMODITIES, createInitialState } from "../src/sim/seed";
-import { acceptCargoContract, acceptPeopleContract, advanceHours, boardPeopleContract, cancelMarketOrder, getDepartureFuelCost, getDesign, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, purchaseGoods, startAutomatedRoute, startFacilityRepair, startResourceSurvey } from "../src/sim/engine";
+import { acceptCargoContract, acceptPeopleContract, advanceHours, boardPeopleContract, cancelMarketOrder, getDepartureFuelCost, getDepartureFuelRequirement, getShipFuelCapacity, getDesign, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, purchaseGoods, refuelShip, startAutomatedRoute, startFacilityRepair, startResourceSurvey } from "../src/sim/engine";
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
 import { WORLD_PROFILES } from "../src/sim/worlds";
@@ -113,7 +113,6 @@ test("freight contract acceptance, pickup, travel and escrow settlement move phy
   const contract = initial.contracts.find((item) => item.commodityId === "food")!;
   const ship = initial.ships.find((item) => item.id === "SW-001")!;
   const design = getDesign(ship.designId);
-  const departureCost = getDepartureFuelCost(initial.locations.find((item) => item.id === contract.originId)!, design);
   const initialCredits = initial.credits;
 
   const accepted = acceptCargoContract(initial, contract.id, ship.id);
@@ -144,7 +143,7 @@ test("freight contract acceptance, pickup, travel and escrow settlement move phy
   assert.equal(deliveredShip.activeContractId, undefined);
   assert.equal(deliveredShip.cargo[contract.commodityId] ?? 0, 0);
   assert.equal(deliveredLuna.inventory[contract.commodityId] - baselineLuna.inventory[contract.commodityId], contract.quantityT);
-  assert.equal(delivered.credits, initialCredits - departureCost + contract.rewardCredits);
+  assert.equal(delivered.credits, initialCredits + contract.rewardCredits, "fuel is consumed from the ship tank rather than charged as an abstract launch fee");
   assert.equal(initial.credits, initialCredits, "simulation commands must not mutate their input state");
 });
 
@@ -546,6 +545,53 @@ test("a failed survey costs its fee and creates no resources", () => {
 });
 
 
+test("ships consume physical refined propellant on departure and cannot launch without enough", () => {
+  const initial = createInitialState();
+  initial.companies.forEach((company) => { company.active = false; });
+  const ship = initial.ships.find((item) => item.id === "SW-001")!;
+  const design = getDesign(ship.designId);
+  const earth = initial.locations.find((item) => item.id === "earth-surface")!;
+  const required = getDepartureFuelRequirement(earth, design);
+  const before = ship.fuelT;
+  const departed = launchShip(initial, ship.id, "luna-surface");
+  assert.equal(departed.ships.find((item) => item.id === ship.id)!.fuelT, before - required);
+  assert.equal(departed.credits, initial.credits, "propellant already aboard is consumed without a second abstract departure charge");
+  const empty = structuredClone(initial);
+  empty.ships.find((item) => item.id === ship.id)!.fuelT = 0;
+  assert.throws(() => launchShip(empty, ship.id, "luna-surface"), /Insufficient propellant/);
+  assert.equal(empty.ships.find((item) => item.id === ship.id)!.status, "docked");
+});
+
+test("refuelling purchases local physical refined fuel and restores tank capacity", () => {
+  const initial = createInitialState();
+  initial.companies.forEach((company) => { company.active = false; });
+  const ship = initial.ships.find((item) => item.id === "SW-001")!;
+  ship.fuelT = 2;
+  const earth = initial.locations.find((item) => item.id === "earth-surface")!;
+  const stockBefore = earth.inventory["refined-fuels"];
+  const creditsBefore = initial.credits;
+  const filled = refuelShip(initial, ship.id);
+  const refuelledShip = filled.ships.find((item) => item.id === ship.id)!;
+  const refuelledEarth = filled.locations.find((item) => item.id === earth.id)!;
+  assert.equal(refuelledShip.fuelT, getShipFuelCapacity(getDesign(ship.designId)));
+  assert.equal(refuelledEarth.inventory["refined-fuels"], stockBefore - 6);
+  assert.ok(filled.credits < creditsBefore);
+  assert.equal(initial.ships.find((item) => item.id === ship.id)!.fuelT, 2);
+});
+
+test("legacy saves migrate ships to a full physical propellant tank and round-trip fuel state", () => {
+  const initial = createInitialState();
+  const legacy = structuredClone(initial) as unknown as { ships: Array<Record<string, unknown>>; schemaVersion: number };
+  legacy.schemaVersion = 12;
+  for (const ship of legacy.ships) delete ship.fuelT;
+  const migrated = deserializeGameState(JSON.stringify(legacy));
+  const ship = migrated.ships.find((item) => item.id === "SW-001")!;
+  assert.equal(ship.fuelT, getShipFuelCapacity(getDesign(ship.designId)));
+  ship.fuelT = 1.25;
+  const restored = deserializeGameState(serializeGameState(migrated));
+  assert.equal(restored.ships.find((item) => item.id === ship.id)!.fuelT, 1.25);
+});
+
 test("automated routes execute ordered physical purchases and deliveries across multiple waypoints", () => {
   const initial = createInitialState();
   initial.companies.forEach((company) => { company.active = false; });
@@ -763,7 +809,7 @@ test("rival carriers physically fulfil colony-funded freight contracts through l
   assert.equal(assignedShip.status, "in_transit");
   assert.equal(assignedShip.cargo.food, offer.quantityT);
   const balanceAfterFuel = dispatched.companies.find((company) => company.id === carrier.id)!.credits;
-  assert.ok(balanceAfterFuel < initialBalance, "the carrier must pay its own departure fuel");
+  assert.ok(assignedShip.fuelT < ship.fuelT, "the carrier must consume its own physical propellant");
 
   const delivered = advanceHours(dispatched, design.travelHours);
   const completed = delivered.contracts.find((contract) => contract.id === offer.id)!;
@@ -809,8 +855,7 @@ test("passenger contracts remove people from origin, occupy berths and disembark
   assert.equal(luna.population, lunaBefore + contract.passengerCount);
   assert.equal(luna.colony!.populationGroups!.visitors, contract.passengerCount);
   assert.equal(arrived.locations.find((item) => item.id === contract.originId)!.population, earthBefore - contract.passengerCount);
-  const fuel = getDepartureFuelCost(initial.locations.find((item) => item.id === contract.originId)!, design);
-  assert.equal(arrived.credits, creditsBefore - fuel + contract.rewardCredits);
+  assert.equal(arrived.credits, creditsBefore + contract.rewardCredits);
   assert.equal(initial.locations.find((item) => item.id === contract.originId)!.population, earthBefore, "commands must not mutate their input state");
 });
 
@@ -860,9 +905,7 @@ test("workforce contracts move aggregate workers for a fixed term and physically
   assert.equal(completedShip.passengersOnboard, 0);
   assert.equal(completedShip.activePeopleContractId, undefined);
   assert.equal(completed.locations.find((item) => item.id === contract.originId)!.population, earthBefore);
-  const outboundFuel = getDepartureFuelCost(initial.locations.find((item) => item.id === contract.originId)!, design);
-  const returnFuel = getDepartureFuelCost(lunaBefore, design);
-  assert.equal(completed.credits, creditsBefore - outboundFuel - returnFuel + contract.rewardCredits);
+  assert.equal(completed.credits, creditsBefore + contract.rewardCredits);
 });
 
 
@@ -905,7 +948,6 @@ test("physical player freight fulfils a colony buy order and releases payment fr
   const quote = quoteMarketPurchase(food.basePrice, earth.inventory.food, earth.marketNeeds.food.reserveTargetT, order.quantityT);
   assert.equal(quote.purchasedT, order.quantityT);
   const creditsBefore = funded.credits;
-  const fuel = getDepartureFuelCost(earth, design);
 
   const purchased = purchaseGoods(funded, earth.id, "food", order.quantityT);
   const loaded = loadCargo(purchased, ship.id, "food", order.quantityT);
@@ -925,7 +967,7 @@ test("physical player freight fulfils a colony buy order and releases payment fr
   );
   assert.equal(arrivedShip.cargo.food ?? 0, 0);
   assert.equal(arrivedShip.status, "docked");
-  assert.equal(arrived.credits, creditsBefore - quote.totalCost - fuel + order.quantityT * order.limitPriceCreditsPerT);
+  assert.equal(arrived.credits, creditsBefore - quote.totalCost + order.quantityT * order.limitPriceCreditsPerT);
   assert.ok(arrived.activities.some((activity) => activity.message.includes(order.id) && activity.message.includes("received")),
     "the settlement should be visible in the activity log");
 });

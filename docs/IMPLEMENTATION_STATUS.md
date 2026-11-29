@@ -82,9 +82,9 @@ The current simulation suite contains 36 tests. The latest fully verified build 
 | AI-02 | Partial | Colony finance buckets and limited development commitments exist; project viability, payback and solvency testing remain. |
 | AI-03 | Partial | Player survey missions consume funds and time, with deterministic success/failure against pre-existing deposits; autonomous survey and replacement-supply planning remain. |
 | AI-04 | Implemented slice | Rival carriers pay their own stock purchases, fuel and overhead, fulfil colony freight contracts, evaluate funded colony procurement bids and settle against physical inventory; broader strategic competition and multi-firm market-crossing remain. |
-| SHP-01 | Partial | Ship design, capacity, cargo, fuel costs, location and transit state exist; full compatibility and fuel invariants need wider tests. |
-| SHP-02 | Partial | Manual load, dispatch and freight-contract control exist; full manual playtest and exception handling remain. |
-| SHP-03 | Implemented slice | Ordered multi-waypoint legs purchase at each origin, deliver through the local market and can explicitly include the base as the final stop; waits, refuelling actions and structured blocked-step queues remain. |
+| SHP-01 | In progress | Design-specific tank capacity and per-leg propellant consumption are represented as physical ship state; departure and refuelling paths have regression coverage awaiting CI. Hull condition, broader engine/performance and maintenance/refit state remain. |
+| SHP-02 | In progress | Manual controls expose tank level and per-leg propellant requirement and allow local-market refuelling; regression coverage awaits CI and broader manual playtesting remains. |
+| SHP-03 | In progress | Ordered multi-waypoint legs consume physical propellant and retain a blocked reason when the next step cannot execute; route resumption after refuelling is wired, while explicit waypoint action queues and wait conditions remain. |
 | CON-01 | Implemented slice | One-off colony-funded physical cargo contracts, escrow, pickup, delivery, deadline and expiry are tested; recurring, bilateral and AI-carried contracts remain. |
 | CON-02 | Implemented slice | Passenger transfers reserve funded colony rewards, occupy explicit passenger berths, remove people from origin and add destination visitors on physical arrival; service classes and multi-leg passenger itineraries remain. |
 | YRD-01 | Partial | Ship purchase and material/time-based commissioning exist; construction progression and completion tests remain. |

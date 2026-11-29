@@ -1,11 +1,11 @@
 import type {
   CargoTransportContract, ColonyProfile, GameState, Location, ResourceSurveyMission, MarketOrder, PeopleTransportContract, ColonyProcurementOrder
 } from "./types";
-import { COMMODITIES, createInitialState } from "./seed";
+import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./seed";
 import { normaliseStockAllocations } from "./inventory";
 
 export const SAVE_KEY = "starways-save-v1";
-const CURRENT_SCHEMA_VERSION = 12;
+const CURRENT_SCHEMA_VERSION = 13;
 const COMMODITY_IDS = new Set<string>(COMMODITIES.map((commodity) => commodity.id));
 const CONTRACT_STATUSES = new Set([
   "available", "accepted", "picked_up", "completed", "expired", "breached"
@@ -15,6 +15,10 @@ const PEOPLE_CONTRACT_STATUSES = new Set([
 ]);
 
 type PlainRecord = Record<string, unknown>;
+
+function getShipFuelCapacityForPersistence(designId: string): number {
+  return SHIP_DESIGNS.find((design) => design.id === designId)?.fuelCapacityT ?? 0;
+}
 
 function isRecord(value: unknown): value is PlainRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -248,7 +252,10 @@ export function deserializeGameState(raw: string | null): GameState {
       .map((ship) => ({
         ...ship,
         ownerCompanyId: typeof ship.ownerCompanyId === "string" ? ship.ownerCompanyId : "player",
-        passengersOnboard: isFiniteNumber(ship.passengersOnboard) && ship.passengersOnboard >= 0 ? ship.passengersOnboard : 0
+        passengersOnboard: isFiniteNumber(ship.passengersOnboard) && ship.passengersOnboard >= 0 ? ship.passengersOnboard : 0,
+        fuelT: isFiniteNumber(ship.fuelT) && ship.fuelT >= 0
+          ? Math.min(getShipFuelCapacityForPersistence(String(ship.designId)), ship.fuelT)
+          : getShipFuelCapacityForPersistence(String(ship.designId))
       } as unknown as GameState["ships"][number]));
     const seededRivals = fresh.ships.filter((ship) =>
       ship.ownerCompanyId && ship.ownerCompanyId !== "player"

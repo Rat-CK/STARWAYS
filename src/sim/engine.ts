@@ -26,9 +26,16 @@ export function getLocation(state: GameState, locationId: string): Location {
 export function getCargoLoadLimit(location: Location, design: ShipDesign): number {
   return round3(Math.min(design.capacityT, location.logistics?.cargoHandlingLimitT ?? 8));
 }
-export function getDepartureFuelCost(location: Location, design: ShipDesign): number {
-  return round3(design.fuelCostPerTrip * (location.logistics?.departureFuelMultiplier ?? 1));
+export function getDepartureFuelRequirement(location: Location, design: ShipDesign): number {
+  return round3(design.fuelPerTripT * (location.logistics?.departureFuelMultiplier ?? 1));
 }
+export function getDepartureFuelCost(location: Location, design: ShipDesign): number {
+  return round3(getDepartureFuelRequirement(location, design) * (COMMODITIES.find((item) => item.id === "refined-fuels")?.basePrice ?? 0));
+}
+export function getShipFuelCapacity(design: ShipDesign): number {
+  return round3(design.fuelCapacityT);
+}
+
 
 function commodityDefinition(id: CommodityId) {
   const item = COMMODITIES.find((commodity) => commodity.id === id);
@@ -319,7 +326,7 @@ export function buyShip(state: GameState, designId: string): GameState {
     id: `SW-${String(next.nextShipNumber).padStart(3, "0")}`,
     name: design.id === "small-solar" ? `Wayfarer ${next.nextShipNumber}` : `Freighter ${next.nextShipNumber}`,
     designId, ownerCompanyId: "player", locationId: "earth-surface", status: "docked", cargo: {},
-    journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0
+    journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0, fuelT: design.fuelCapacityT
   };
   next.nextShipNumber += 1;
   next.ships.push(ship);
@@ -781,16 +788,54 @@ function launchShipInPlace(state: GameState, ship: Ship, destinationId: string):
   const origin = getLocation(state, ship.locationId);
   const cargoT = Object.values(ship.cargo).reduce((sum, value) => sum + (value ?? 0), 0);
   if (cargoT > getCargoLoadLimit(origin, design) + 0.0001) throw new Error("The cargo load exceeds the local facility limit.");
-  const fuelCost = getDepartureFuelCost(origin, design);
-  const ownerCredits = getCompanyCredits(state, ship.ownerCompanyId);
-  if (ownerCredits < fuelCost) throw new Error(`Insufficient departure funds (${Math.round(fuelCost).toLocaleString()} cr.).`);
-  changeCompanyCredits(state, ship.ownerCompanyId, -fuelCost);
+  const fuelRequired = getDepartureFuelRequirement(origin, design);
+  if ((ship.fuelT ?? 0) + 0.0001 < fuelRequired) {
+    throw new Error(`Insufficient propellant: ${(ship.fuelT ?? 0).toFixed(2)} t aboard; ${fuelRequired.toFixed(2)} t required. Refuel at ${origin.name} before departure.`);
+  }
+  ship.fuelT = round3(Math.max(0, (ship.fuelT ?? 0) - fuelRequired));
+  if (ship.routeOrder) ship.routeOrder.blockedReason = undefined;
   ship.status = "in_transit";
   ship.destinationId = destinationId;
   ship.journeyRemainingHours = design.travelHours;
   ship.journeyTotalHours = design.travelHours;
   addActivity(state, `${ship.name} departed ${origin.name} for ${destination.name}.`, "ship");
 }
+export function refuelShip(state: GameState, shipId: string, requestedT?: number): GameState {
+  const next = structuredClone(state);
+  const ship = next.ships.find((item) => item.id === shipId);
+  if (!ship) throw new Error("Select a vessel first.");
+  if (ship.status !== "docked") throw new Error("A vessel can only refuel while docked.");
+  const design = getDesign(ship.designId);
+  const capacity = getShipFuelCapacity(design);
+  const room = round3(Math.max(0, capacity - (ship.fuelT ?? 0)));
+  if (room <= 0.0001) throw new Error("The vessel's propellant tanks are already full.");
+  const location = getLocation(next, ship.locationId);
+  const quantity = round3(requestedT === undefined ? room : Math.min(room, Number(requestedT)));
+  if (!Number.isFinite(quantity) || quantity <= 0) throw new Error("Enter a refuelling quantity greater than zero.");
+  const available = getMarketAvailableStock(location, "refined-fuels");
+  if (available + 0.0001 < quantity) throw new Error(`${location.name} has only ${available.toFixed(2)} t of surplus refined fuel available.`);
+  const definition = commodityDefinition("refined-fuels");
+  const quote = quoteMarketPurchase(definition.basePrice, available, getMarketSurplusTargetT(location, "refined-fuels"), quantity);
+  if (quote.purchasedT + 0.0001 < quantity) throw new Error("The local market cannot supply that quantity of refined propellant.");
+  if (getCompanyCredits(next, ship.ownerCompanyId) + 0.0001 < quote.totalCost) throw new Error("Insufficient company funds to purchase refined propellant.");
+  location.inventory["refined-fuels"] = round3(location.inventory["refined-fuels"] - quantity);
+  ship.fuelT = round3((ship.fuelT ?? 0) + quantity);
+  changeCompanyCredits(next, ship.ownerCompanyId, -quote.totalCost);
+  addActivity(next, `${ship.name} refuelled ${quantity.toFixed(2)} t at ${location.name} for ${Math.round(quote.totalCost).toLocaleString()} cr.`, "ship");
+  if (ship.routeOrder) {
+    const order = ship.routeOrder;
+    try {
+      if (order.phase === "returning") launchShipInPlace(next, ship, order.originId);
+      else dispatchAutomatedOutbound(next, ship);
+      order.blockedReason = undefined;
+    } catch (error) {
+      order.blockedReason = error instanceof Error ? error.message : "Route step remains blocked.";
+      addActivity(next, `${ship.name}'s route remains blocked: ${order.blockedReason}`, "system");
+    }
+  }
+  return next;
+}
+
 export function launchShip(state: GameState, shipId: string, destinationId: string): GameState {
   const next = structuredClone(state);
   const ship = next.ships.find((item) => item.id === shipId);
@@ -827,15 +872,15 @@ function dispatchAutomatedOutbound(state: GameState, ship: Ship): void {
     purchaseCost += purchaseQuote.totalCost;
   }
   if (total > getCargoLoadLimit(origin, design) + 0.0001) throw new Error("The route exceeds local cargo handling capacity.");
-  const fuelCost = getDepartureFuelCost(origin, design);
-  if (getCompanyCredits(state, ship.ownerCompanyId) + 0.0001 < purchaseCost + fuelCost) throw new Error("Insufficient credits for route cargo and departure costs.");
+  const fuelRequired = getDepartureFuelRequirement(origin, design);
+  if ((ship.fuelT ?? 0) + 0.0001 < fuelRequired) throw new Error(`Insufficient propellant for route departure: ${fuelRequired.toFixed(2)} t required, ${(ship.fuelT ?? 0).toFixed(2)} t aboard.`);
+  if (getCompanyCredits(state, ship.ownerCompanyId) + 0.0001 < purchaseCost) throw new Error("Insufficient credits for route cargo.");
   for (const item of requested) {
     origin.inventory[item.id] = round3(origin.inventory[item.id] - item.quantity);
     ship.cargo[item.id] = item.quantity;
   }
-  // Cargo is bought from real local stock before launch; the separate launch
-  // operation then deducts departure costs. This keeps automated and manual
-  // purchasing on the same cash-and-inventory path.
+  // Cargo is bought from real local stock before launch. Propellant is a
+  // separate physical inventory aboard the ship and is consumed by launch.
   changeCompanyCredits(state, ship.ownerCompanyId, -purchaseCost);
   addActivity(state, `${ship.name} bought ${total.toFixed(1)} t of route cargo at ${origin.name} for ${Math.round(purchaseCost).toLocaleString()} cr.`, "trade");
   launchShipInPlace(state, ship, order.destinationId);
@@ -1111,8 +1156,8 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
         try {
           dispatchAutomatedOutbound(state, ship);
         } catch (error) {
-          ship.routeOrder = undefined;
-          addActivity(state, ship.name + "'s route stopped at " + destination.name + ": " + (error instanceof Error ? error.message : "next leg could not be funded or loaded") + ".", "system");
+          order.blockedReason = error instanceof Error ? error.message : "Next leg could not be funded or loaded.";
+          addActivity(state, ship.name + "'s route is blocked at " + destination.name + ": " + order.blockedReason, "system");
         }
         continue;
       }
@@ -1125,8 +1170,8 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
           try {
             dispatchAutomatedOutbound(state, ship);
           } catch (error) {
-            ship.routeOrder = undefined;
-            addActivity(state, ship.name + "'s next route cycle stopped: " + (error instanceof Error ? error.message : "purchase failed") + ".", "system");
+            order.blockedReason = error instanceof Error ? error.message : "Purchase failed.";
+            addActivity(state, ship.name + "'s next route cycle is blocked: " + order.blockedReason, "system");
           }
         } else {
           ship.routeOrder = undefined;
@@ -1138,8 +1183,8 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
       try {
         launchShipInPlace(state, ship, order.originId);
       } catch (error) {
-        ship.routeOrder = undefined;
-        addActivity(state, `${ship.name}'s automatic return stopped: ${error instanceof Error ? error.message : "departure failed"}.`, "system");
+        order.blockedReason = error instanceof Error ? error.message : "Return departure failed.";
+        addActivity(state, `${ship.name}'s automatic return is blocked: ${order.blockedReason}`, "system");
       }
       continue;
     }
@@ -1150,8 +1195,8 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
       try {
         dispatchAutomatedOutbound(state, ship);
       } catch (error) {
-        ship.routeOrder = undefined;
-        addActivity(state, `${ship.name}'s next route cycle stopped: ${error instanceof Error ? error.message : "purchase failed"}.`, "system");
+        order.blockedReason = error instanceof Error ? error.message : "Purchase failed.";
+        addActivity(state, `${ship.name}'s next route cycle is blocked: ${order.blockedReason}`, "system");
       }
     } else {
       ship.routeOrder = undefined;
@@ -2078,7 +2123,7 @@ function tickMinute(state: GameState): void {
         id: `SW-${String(state.nextShipNumber).padStart(3, "0")}`,
         name: design.id === "small-solar" ? `Wayfarer ${state.nextShipNumber}` : `Freighter ${state.nextShipNumber}`,
         designId: order.designId, ownerCompanyId: "player", locationId: "earth-surface", status: "docked", cargo: {},
-        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0
+        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0, fuelT: design.fuelCapacityT
       });
       state.nextShipNumber += 1;
       state.productionOrders = state.productionOrders.filter((item) => item.id !== order.id);

@@ -214,6 +214,8 @@ export interface ShipDesign {
   compatible: CommodityId[];
   travelHours: number;
   fuelCostPerTrip: number;
+  fuelCapacityT: number;
+  fuelPerTripT: number;
   price: number;
   productionHours: number;
   metalRequirementT: number;
@@ -231,6 +233,8 @@ export interface ShipRouteOrder {
   /** Ordered outbound delivery stops, first stop included. */
   waypoints?: string[];
   waypointIndex?: number;
+  /** Retained when a route leg cannot execute; the player can resolve and resume it. */
+  blockedReason?: string;
 }
 export interface Ship {
   id: string;
@@ -240,6 +244,8 @@ export interface Ship {
   activeContractId?: string;
   activePeopleContractId?: string;
   passengersOnboard: number;
+  /** Physical refined propellant aboard the vessel, in tonnes. */
+  fuelT: number;
   locationId: string;
   status: "docked" | "in_transit" | "maintenance";
   destinationId?: string;
@@ -365,7 +371,7 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 12;
+  schemaVersion: 13;
   simHours: number;
   credits: number;
   locations: Location[];
