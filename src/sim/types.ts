@@ -174,6 +174,19 @@ export interface Location {
   orbitalPhaseDeg?: number;
   worldProfileId?: string;
 }
+export interface AICompany {
+  id: string;
+  name: string;
+  role: "general-carrier" | "industrial-haulier";
+  homeLocationId: string;
+  credits: number;
+  operatingReserveCredits: number;
+  shipIds: string[];
+  preferredCommodities: CommodityId[];
+  minimumMarginCredits: number;
+  lastMarketReviewHours: number;
+  active: boolean;
+}
 export interface ShipDesign {
   id: string;
   name: string;
@@ -203,6 +216,7 @@ export interface Ship {
   id: string;
   name: string;
   designId: string;
+  ownerCompanyId?: string;
   locationId: string;
   status: "docked" | "in_transit" | "maintenance";
   destinationId?: string;
@@ -232,11 +246,12 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 4;
+  schemaVersion: 5;
   simHours: number;
   credits: number;
   locations: Location[];
   worlds: WorldProfile[];
+  companies: AICompany[];
   ships: Ship[];
   shipyardStock: Record<string, number>;
   shipyardMaterials: { metals: number; machinery: number };
