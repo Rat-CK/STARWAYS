@@ -358,8 +358,8 @@ function App() {
                 </div>
                 <div className="intel-tabs" role="tablist" aria-label="Celestial body information">
                   <button role="tab" aria-selected={informationTab === "world"} className={informationTab === "world" ? "active" : ""} onClick={() => setInformationTab("world")}>World</button>
-                  <button role="tab" aria-selected={informationTab === "colony"} className={informationTab === "colony" ? "active" : ""} disabled={!selectedLocation.colony} onClick={() => setInformationTab("colony")}>Colony</button>
-                  <button role="tab" aria-selected={informationTab === "market"} className={informationTab === "market" ? "active" : ""} onClick={() => { setMarketLocationId(selectedLocation.id); setInformationTab("market"); }}>Market</button>
+                  <button role="tab" aria-selected={informationTab === "colony"} className={informationTab === "colony" ? "active" : ""} disabled={!selectedBodyLocations.some((location) => !!location.colony)} onClick={() => setInformationTab("colony")}>Colony</button>
+                  <button role="tab" aria-selected={informationTab === "market"} className={informationTab === "market" ? "active" : ""} disabled={!selectedBodyLocations.length} onClick={() => { setMarketLocationId(selectedLocation.id); setInformationTab("market"); }}>Market</button>
                 </div>
                 <div className="intel-tab-content">
                   {informationTab === "world" && (
