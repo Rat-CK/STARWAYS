@@ -142,6 +142,7 @@ export interface ColonyProfile {
   immigrationPerThousandAnnual?: number;
   emigrationPerThousandAnnual?: number;
   lastPopulationUpdateHours?: number;
+  consumptionPerPersonPerDay?: Partial<Record<CommodityId, number>>;
 }
 export interface EnergyProfile {
   generationMwhPerWeek: number;
@@ -171,6 +172,7 @@ export interface Location {
   energy?: EnergyProfile;
   orbitalRadiusAU?: number;
   orbitalPhaseDeg?: number;
+  worldProfileId?: string;
 }
 export interface ShipDesign {
   id: string;
