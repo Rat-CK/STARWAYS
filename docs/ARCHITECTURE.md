@@ -38,13 +38,17 @@ Arrival checks include a small floating-point tolerance so a vessel does not rem
 
 ## Physical inventory and market settlement
 
-Goods exist in a local market inventory, company inventory, ship manifest or an explicitly modelled production/deposit state. Transfers must remove quantity from one physical location and add the same quantity to the next.
+Goods exist in a local market inventory, company inventory, finite AI warehouse, ship manifest or an explicitly modelled production/deposit state. Transfers use a shared atomic transaction service: quantity is removed from one physical account and added to the next exactly once, while rejected transfers leave both accounts unchanged.
 
 Market purchase quotes price successive quantities at marginal stock-coverage bands. Same-minute arrivals at a destination/commodity are cleared together so suppliers share scarce demand proportionally. The market accepts only eligible quantities within local demand and capacity; rejected cargo remains aboard. Contract-reserved inbound capacity is excluded from ordinary market deliveries.
 
 Each location also has an executable order book. Buy orders escrow funds; sell orders reserve uncommitted physical company stock. Player and AI orders cross between distinct companies using deterministic price-time priority, partial fills and the earlier resting order's price. AI buy orders may also acquire local market stock within their available funds and finite warehouse capacity. AI sell orders are backed by reserved warehouse stock and use weighted acquisition cost plus a configured minimum margin to set their limit price. Self-trading is prohibited. Unfilled buy escrow and sell stock are returned to the owning account on expiry; AI sell reservations also preserve and restore their cost basis.
 
 Rival companies maintain local warehouses and participate in both sides of the market. They do not create stock or funds: receipts update the warehouse ledger and weighted average cost, sell orders remove physical inventory into reservation, and settlement transfers the exact quantity to the buyer. Speculative market buying is constrained by warehouse capacity and avoids goods already committed to fleet cargo. Local price history records daily stock and marginal prices separately by location and commodity (180-point history); the Markets screen shows recent observations and the latest ten settled local trades. The persistent trade tape records counterparties, quantities, execution prices and values and is bounded to 300 entries.
+
+## Competing companies
+
+The seeded rival carriers maintain their own funds, operating reserves, fleets, local warehouses and warehouse capacity. They participate in freight and colony procurement, buy local stock and publish sell orders backed by physically reserved goods. Their market transactions use the same price-time matching, escrow and inventory settlement path as player orders. AI warehouse receipts maintain weighted acquisition cost; sell prices protect a configured minimum margin. This is a bounded Alpha-scale trading controller, not a complete simulation of extractors, processors, investment portfolios or complex commercial strategies.
 
 ## One-off physical freight contracts
 
@@ -62,7 +66,7 @@ The Contracts screen exposes offer acceptance, cargo pickup, dispatch and delive
 
 ## Fleet and routes
 
-Ships have a design, mass capacity, commodity compatibility, port-handling constraints, travel time, departure cost, physical manifest and location/transit state. Manual load and dispatch are available. A basic repeatable outbound/return route exists; multi-waypoint route actions, refuelling, conditional waits and comprehensive blocked-step reporting remain outstanding.
+Ships have a design, mass capacity, commodity compatibility, port-handling constraints, travel time, design-specific physical propellant tanks and per-leg fuel consumption, physical manifest and location/transit state. Departures consume fuel using the local departure multiplier; unfuelled launches are blocked. Player and rival carriers can buy local refined fuel to refuel and resume blocked route legs. Automated player routes support up to eight unique delivery stops and purchase physical cargo at each departure location. Blocked routes retain their reason. Explicit waypoint action queues, conditional waits, hull condition and maintenance/refit remain outstanding.
 
 ## User interface
 
