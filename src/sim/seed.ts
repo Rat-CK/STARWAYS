@@ -180,7 +180,7 @@ export function createInitialState(): GameState {
         id: "helios-freight", name: "Helios Freight Cooperative", role: "general-carrier",
         homeLocationId: "earth-surface", credits: 420000, operatingReserveCredits: 90000,
         shipIds: ["HF-001"], preferredCommodities: ["food", "water", "medicine", "machinery", "habitation-parts"],
-        minimumMarginCredits: 1200, dailyOperatingCostCredits: 85, lastMarketReviewHours: 0, active: true, warehouseInventory: {}
+        minimumMarginCredits: 1200, dailyOperatingCostCredits: 85, lastMarketReviewHours: 0, active: true, warehouseInventory: {}, warehouseCapacityT: 20, warehouseCapacityT: 30
       },
       {
         id: "beltline-materials", name: "Beltline Materials", role: "industrial-haulier",
