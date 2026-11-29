@@ -12,6 +12,7 @@ import { transferCommodity } from "../src/sim/transactions";
 import { refreshMarketNeedProfiles } from "../src/sim/procurement";
 import { marketHistoryKey, recordMarketPricePoint } from "../src/sim/marketHistory";
 import { findCrossCompanyMatches } from "../src/sim/marketOrderMatching";
+import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, reserveCompanyWarehouseStock } from "../src/sim/companyWarehouse";
 import type { GameState } from "../src/sim/types";
 
 test("local market price history is isolated by location, ordered and bounded", () => {
@@ -68,6 +69,18 @@ test("daily market review records location-specific prices and save/load preserv
   assert.deepEqual(restored.marketPriceHistory, next.marketPriceHistory);
 });
 
+test("AI warehouse ledger maintains weighted acquisition cost through reservations", () => {
+  const company = createInitialState().companies[0];
+  addCompanyWarehouseStock(company, "earth-surface", "food", 2, 800);
+  addCompanyWarehouseStock(company, "earth-surface", "food", 1, 1100);
+  assert.equal(company.warehouseInventory?.["earth-surface"]?.food, 3);
+  assert.equal(getCompanyWarehouseAverageCost(company, "earth-surface", "food", 0), 900);
+  const reservedCost = reserveCompanyWarehouseStock(company, "earth-surface", "food", 1, 0);
+  assert.equal(reservedCost, 900);
+  assert.equal(company.warehouseInventory?.["earth-surface"]?.food, 2);
+  assert.equal(getCompanyWarehouseAverageCost(company, "earth-surface", "food", 0), 900);
+});
+
 test("cross-company order matching applies price-time priority and never self-trades", () => {
   const base = {
     locationId: "earth-surface", commodityId: "food" as const,
@@ -112,6 +125,8 @@ test("AI companies sell reserved warehouse stock to player buy orders", () => {
   assert.ok(ask, "the AI should list physical warehouse stock for sale");
   assert.equal(ask!.quantityT, 1);
   assert.equal(ask!.status, "open");
+  assert.equal(ask!.reservedCostBasisCreditsPerT, COMMODITIES.find((item) => item.id === "food")!.basePrice);
+  assert.ok(ask!.limitPriceCreditsPerT >= ask!.reservedCostBasisCreditsPerT! + helios.minimumMarginCredits);
   assert.equal(reviewed.companies.find((company) => company.id === helios.id)!.warehouseInventory?.["earth-surface"]?.food, 0.5);
 
   const buyerCashBefore = reviewed.credits;
@@ -149,6 +164,7 @@ test("AI buy orders cross player sell orders and transfer goods into rival wareh
   assert.equal(playerAsk.status, "filled");
   assert.equal(rivalBid.status, "filled");
   assert.equal(rival.warehouseInventory?.["earth-surface"]?.food, 1);
+  assert.equal(rival.warehouseAverageCostCreditsPerT?.["earth-surface"]?.food, Math.round(food.basePrice * 1.1));
   assert.ok(crossed.credits > playerCashBefore, "the player receives the rival's settled payment");
   assert.equal(rivalBid.escrowedFundsCredits, 0);
 });
@@ -191,6 +207,7 @@ test("AI sell-order expiry returns reserved goods to the owning warehouse", () =
   const company = expired.companies.find((item) => item.id === helios.id)!;
   assert.equal(expired.marketOrders.find((order) => order.id === ask.id)!.status, "expired");
   assert.equal(company.warehouseInventory?.["earth-surface"]?.food, 1.5);
+  assert.equal(company.warehouseAverageCostCreditsPerT?.["earth-surface"]?.food, COMMODITIES.find((item) => item.id === "food")!.basePrice);
 });
 
 
