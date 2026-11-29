@@ -52,6 +52,7 @@ type SystemPositions = {
   earth: Point;
   moon: Point;
   mars: Point;
+  asteroids: Record<string, Point>;
 };
 
 type HitTarget = { kind: "location" | "ship"; id: string; x: number; y: number; radius: number };
@@ -206,13 +207,21 @@ function getSystemPositions(simHours: number): SystemPositions {
     venus: orbitalPoint(planetSnapshot(PLANET_ELEMENTS.venus, days).orbit, planetSnapshot(PLANET_ELEMENTS.venus, days).meanAnomaly),
     earth,
     moon: { x: earth.x + moonOffset.x * MOON_VISUAL_STRETCH, y: earth.y + moonOffset.y * MOON_VISUAL_STRETCH },
-    mars: orbitalPoint(planetSnapshot(PLANET_ELEMENTS.mars, days).orbit, planetSnapshot(PLANET_ELEMENTS.mars, days).meanAnomaly)
+    mars: orbitalPoint(planetSnapshot(PLANET_ELEMENTS.mars, days).orbit, planetSnapshot(PLANET_ELEMENTS.mars, days).meanAnomaly),
+    asteroids: Object.fromEntries([
+      ["belt-prospect-01", 28], ["belt-prospect-02", 112],
+      ["belt-prospect-03", 208], ["belt-prospect-04", 296]
+    ].map(([id, phase]) => {
+      const angle = radians(Number(phase) + days / (365.25 * 3.2) * 360);
+      return [String(id), { x: 1.68 * Math.cos(angle), y: 1.68 * Math.sin(angle) }];
+    }))
   };
 }
 
 function locationPoint(locationId: string, positions: SystemPositions): Point {
   if (locationId === "luna-surface") return positions.moon;
   if (locationId === "earth-orbit") return { x: positions.earth.x + .035, y: positions.earth.y - .025 };
+  if (locationId.startsWith("belt-prospect-")) return positions.asteroids[locationId] ?? positions.earth;
   return positions.earth;
 }
 
@@ -407,6 +416,14 @@ export default function SolarSystemView(props: Props) {
       const moonPoint = positions.moon;
       drawPlanet(ctx, moonPoint, 2.5 / scale, "#d7dde2", "Luna", scale,
         current.selectedLocationId === "luna-surface", hitTargets, "luna-surface", centerX, centerY);
+
+      // Small, distributed asteroid extraction sites act as local feeder markets.
+      for (const location of current.locations.filter((item) => item.kind === "asteroid")) {
+        const point = positions.asteroids[location.id];
+        if (!point) continue;
+        drawPlanet(ctx, point, 2.0 / scale, "#c5a27b", location.name.replace("Belt Prospect ", "Belt "), scale,
+          current.selectedLocationId === location.id, hitTargets, location.id, centerX, centerY);
+      }
 
       // Earth orbital station is an infrastructure icon linked to the single Earth market.
       const stationPoint = { x: positions.earth.x + .035, y: positions.earth.y - .025 };

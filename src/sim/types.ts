@@ -1,35 +1,105 @@
-export type CommodityId = "food" | "water" | "metals" | "machinery";
+export type CommodityId =
+  | "food" | "water" | "medicine" | "raw-metals" | "rare-metals" | "volatiles"
+  | "raw-fuels" | "metals" | "machinery" | "habitation-parts" | "ship-parts"
+  | "refined-fuels" | "luxury-1" | "luxury-2" | "luxury-3";
+
+export type CommodityCategory = "life-support" | "raw" | "industrial" | "consumer";
+export type LocationKind = "planet" | "orbit" | "moon" | "asteroid";
+export type OperatingMode = "automated" | "maintained" | "staffed";
+export type CommodityStock = Record<CommodityId, number>;
 
 export interface CommodityDefinition {
   id: CommodityId;
   name: string;
   shortName: string;
-  category: "life-support" | "industrial";
+  category: CommodityCategory;
   basePrice: number;
   unit: "t";
   description: string;
+  essential?: boolean;
 }
-
+export interface MarketNeedProfile {
+  emergencyDemandT: number;
+  expansionDemandT: number;
+  operationalDemandT: number;
+  reserveTargetT: number;
+  storageCapacityT: number;
+}
 export interface MarketLogistics {
   cargoHandlingLimitT: number;
   departureFuelMultiplier: number;
   perk?: { name: string; description: string };
 }
-
+export interface ResourceDeposit {
+  id: string;
+  name: string;
+  commodityId: CommodityId;
+  initialReserveT: number;
+  remainingReserveT: number;
+  baseAnnualExtractionT: number;
+  baseLifeYears: number;
+  advancedTechLifeYears: number;
+  discovered: boolean;
+  extractionDifficulty: "low" | "moderate" | "high" | "extreme";
+}
+export interface FacilityInstance {
+  id: string;
+  definitionId: string;
+  name: string;
+  commissionedAtHours: number;
+  condition: number;
+  operatingMode: OperatingMode;
+  staffedWorkers: number;
+  failureStartedAtHours?: number;
+  replacementPartsRequiredT?: number;
+  productionEnabled: boolean;
+}
+export interface ColonyFinances {
+  operatingFunds: number;
+  committedFunds: number;
+  availableCapital: number;
+  annualOperatingCosts: number;
+  expectedAnnualRevenue: number;
+}
+export interface ColonyProfile {
+  environmentalClass: 0 | 1 | 2 | 3 | 4 | 5;
+  cdl: 0 | 1 | 2 | 3 | 4 | 5;
+  reservePolicyMonths: number;
+  foundingGrantReceived: boolean;
+  finances: ColonyFinances;
+  contractWorkers: number;
+  contractTermMonths: 12 | 18 | 24;
+  originLocationId: string;
+  lastStrategicReviewHours: number;
+  expansionCooldownUntilHours: number;
+}
+export interface EnergyProfile {
+  generationMwhPerWeek: number;
+  consumptionMwhPerWeek: number;
+  storageMwh: number;
+  storageCapacityMwh: number;
+}
 export interface Location {
   id: string;
   name: string;
   subtitle: string;
-  kind: "planet" | "orbit" | "moon";
+  kind: LocationKind;
   logistics?: MarketLogistics;
-  inventory: Record<CommodityId, number>;
-  companyInventory: Record<CommodityId, number>;
-  targetStock: Record<CommodityId, number>;
+  inventory: CommodityStock;
+  companyInventory: CommodityStock;
+  targetStock: CommodityStock;
+  marketCapacity: CommodityStock;
   productionPerDay: Partial<Record<CommodityId, number>>;
   consumptionPerDay: Partial<Record<CommodityId, number>>;
+  marketNeeds: Partial<Record<CommodityId, MarketNeedProfile>>;
   population: number;
+  colony?: ColonyProfile;
+  deposits: ResourceDeposit[];
+  facilities: FacilityInstance[];
+  energy?: EnergyProfile;
+  orbitalRadiusAU?: number;
+  orbitalPhaseDeg?: number;
 }
-
 export interface ShipDesign {
   id: string;
   name: string;
@@ -48,7 +118,6 @@ export interface ShipDesign {
   description: string;
   limitation: string;
 }
-
 export interface ShipRouteOrder {
   originId: string;
   destinationId: string;
@@ -56,7 +125,6 @@ export interface ShipRouteOrder {
   repeat: boolean;
   phase: "outbound" | "returning";
 }
-
 export interface Ship {
   id: string;
   name: string;
@@ -69,22 +137,28 @@ export interface Ship {
   journeyTotalHours: number;
   routeOrder?: ShipRouteOrder;
 }
-
 export interface ProductionOrder {
   id: string;
   designId: string;
   remainingHours: number;
   totalHours: number;
 }
-
 export interface Activity {
   id: string;
   simHours: number;
   message: string;
   kind: "trade" | "ship" | "arrival" | "economy" | "system";
 }
-
+export interface MarketBidQuote {
+  requestedT: number;
+  acceptedT: number;
+  rejectedT: number;
+  revenue: number;
+  averagePrice: number;
+  tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
+}
 export interface GameState {
+  schemaVersion: 2;
   simHours: number;
   credits: number;
   locations: Location[];
@@ -95,4 +169,18 @@ export interface GameState {
   activities: Activity[];
   nextShipNumber: number;
   nextOrderNumber: number;
+  randomSeed: number;
+}
+export interface FacilityDefinition {
+  id: string;
+  name: string;
+  category: "power" | "extraction" | "processing" | "manufacturing" | "life-support" | "construction";
+  description: string;
+  constructionVacuum: Partial<Record<CommodityId, number>>;
+  constructionAtmosphere?: Partial<Record<CommodityId, number>>;
+  commissioning: Partial<Record<CommodityId, number>>;
+  energyMwhPerWeek: number;
+  outputPerWeek?: Partial<Record<CommodityId, number>>;
+  workforce: number;
+  notes: string[];
 }

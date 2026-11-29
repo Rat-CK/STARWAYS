@@ -1,42 +1,50 @@
-# STARWAYS 0.4
+# STARWAYS 0.5
 
-A continuous Solar System transportation and economic simulation beginning in 2080.
+A continuous Solar System transport and economic simulation beginning in 2080. The player operates an independent interplanetary carrier in a developing commercial system.
 
-## 0.4 direction
+## Design direction
 
-STARWAYS uses a restrained Aurora-style top-down plotting map: orbital tracks, small planetary markers, vessel symbols and dense labels. The map is 2D; there is no free 3D camera or textured planet renderer. Planetary positions, orbital progression, axial rotations and ship movement still follow the simulation clock.
+STARWAYS is built around a simple, flat 2D command interface: clear information hierarchy, restrained colour, thin borders, compact tables and a strategic orbital plot. The interface is intended to feel like an operational tool, not a decorative dashboard.
 
-Earth is one unified planetary market. Its orbital station network is an infrastructure perk attached to that market, not a second market called Earth Orbit. Luna remains its own market and currently has basic surface loading facilities.
+## Simulation clock
 
-## Logistics infrastructure
+- The displayed clock has minute resolution and remains fluid while running.
+- Playback rate is adjustable from 1× to 4×.
+- Manual time controls advance by one minute, one hour, six hours, or one to four days.
+- Six-hour boundaries are internal economic-processing intervals, not forced date jumps.
+- Daily reviews run at midnight; strategic colony reviews run every seven days.
+- Ships progress continuously in minute increments and arrive only when their travel time expires.
 
-- Earth station network: supports cargo handling up to 24 t per vessel departure and reduces departure fuel charges to 80% of the vessel's standard cost.
-- Luna surface facilities: support up to 8 t per vessel departure and charge standard departure fuel costs.
-- Vessel hull capacity remains unchanged. The local facility limit may restrict how much can be loaded at a particular market.
-- The former Earth Orbit inventory is consolidated into the Earth market. Existing local saves are migrated automatically, including ships and route orders that referenced Earth Orbit.
+## Economy foundations
 
-## Simulation foundations
+- Earth remains one consolidated market with food, water and medicine effectively abundant at gameplay scale.
+- Luna begins as a small enclosed settlement with an environmental Class II profile and CDL 1.
+- Major moon deposits begin with approximately 60–80 years of baseline extraction life. Advanced extraction and recovery technology can extend useful life toward 100 years.
+- Asteroid deposits are smaller, more numerous feeder opportunities, generally around 3–12 years at their baseline extraction rate.
+- Deposits are local physical reserves. Extraction reduces the reserve; stock is not created by market orders.
+- The commodity catalogue distinguishes raw feedstocks, refined and manufactured industrial goods, essential provisions and three luxury tiers.
+- Local market pricing responds to essential reserves, operational demand, expansion needs, emergencies, stock coverage and over-supply.
+- Deliveries are priced marginally. A local market may buy high-priority quantities at a premium, accept top-ups at discounts, or refuse deliveries when storage is saturated.
+- Goods remain at their physical location, in company warehouses or aboard ships. They are never transferred by market abstraction.
 
-- Physical market inventory and company-owned inventory are separate.
-- Buying transfers ownership at the current market; loading moves goods into a ship manifest.
-- Goods remain aboard ships during transit; arrivals transfer them to the destination market.
-- Local production and consumption change inventory over simulation time.
-- Prices respond to physical market stock relative to local target stock.
-- The market dossier displays net daily flow and current stock coverage.
-- Automated routes buy and load a configured manifest on departure and can repeat.
-- Government shipyard stock is finite; commissioned ships consume physical materials and production time.
+## Fleet and logistics
+
+- Ships have physical cargo, design compatibility, hull limits, port handling limits and departure costs.
+- Manual cargo handling and repeatable round-trip orders are supported.
+- Arrival transfers only accepted cargo into the destination's market stock. Refused cargo remains aboard the vessel.
+- The system view is a top-down orbital plot with selectable bodies and company ships.
+
+## Industry foundations
+
+- Facility definitions describe dedicated power, extraction, processing, manufacturing and life-support roles.
+- The starting lunar site includes a solar installation, mining, water extraction and hydroponics.
+- Small asteroid feeder depots use maintained automated extraction.
+- Facility condition and failure timers are local to each commissioned installation.
+- Colony finance separates operating funds, committed funds and available capital. Colony maturity (CDL) is independent of environmental class.
 
 ## Current prototype scope
 
-- Earth and Luna markets, with Earth orbital logistics infrastructure represented as a market perk.
-- Mercury, Venus, Earth, Luna and Mars in the live system plotting map.
-- 2D orbital plotting and labelled ship positions; drag to pan, scroll to zoom, click to inspect.
-- Simulation clock with pause and speed controls.
-- Small Solar Vessel: 6 t nominal hull capacity, food and water compatibility.
-- Heavy Chemical Thrust vessel: 18 t nominal hull capacity, mixed freight compatibility.
-- Location facility limits can restrict usable cargo load per departure.
-- Cargo loading, automated purchases, transit and delivery.
-- Basic local production, consumption, stockpile targets and scarcity pricing.
+The 0.5 rebuild establishes the new simulation types, expanded market catalogue, resource deposit profiles, facility definitions, minute-resolution clock, six-hour economic processing, marginal delivery pricing and rebuilt flat interface. Detailed recipes, workforce contracts, complete AI-company trading, passenger transport, ship-part construction and full terraforming remain staged development areas rather than completed features.
 
 ## Local development
 
@@ -45,12 +53,5 @@ Requires Node.js 20 or newer.
 ```bash
 npm install
 npm run dev
-```
-
-Build check:
-
-```bash
 npm run build
 ```
-
-Version 0.4 remains an early playable prototype. Passenger manifests, production recipes, workforce flows, signed transport contracts, competitor carriers, full outer-planet coverage and high-precision multi-body gravity remain future work.

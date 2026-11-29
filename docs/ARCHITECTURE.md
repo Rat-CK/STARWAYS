@@ -1,45 +1,57 @@
-# STARWAYS — 0.4 architecture
+# STARWAYS 0.5 architecture
 
 ## Guiding rule
 
-The simulation engine is the authority. The interface reads and changes simulation state through explicit operations; it must not invent economic outcomes or move goods on its own.
+The simulation engine is authoritative. UI actions call explicit engine operations; the interface must not invent economic outcomes or move goods between locations.
 
 ## Main modules
 
-- `src/sim/types.ts` — shared simulation and location logistics types.
-- `src/sim/seed.ts` — commodities, vessels, initial markets and station/outpost facilities.
-- `src/sim/engine.ts` — market pricing, cargo handling limits, departure fuel costs, ship transactions and time advancement.
-- `src/components/SolarSystemView.tsx` — 2D top-down orbital plot, planet positions, ship tracks and selection.
-- `src/App.tsx` — market, fleet, shipyard and floating location/vessel panels.
-- `src/styles.css` — restrained command-interface presentation.
+- `src/sim/types.ts` — shared simulation, commodity, market, deposit, facility, colony and vessel types.
+- `src/sim/seed.ts` — commodity catalogue, vessel designs, Earth and Luna markets, initial facilities and asteroid feeder depots.
+- `src/sim/economy.ts` — facility definitions, deposit life profiles and resource-lifespan helpers.
+- `src/sim/engine.ts` — physical inventory, marginal market pricing, delivery acceptance, fleet actions, minute clock and scheduled processing.
+- `src/components/SolarSystemView.tsx` — top-down orbital plotting, planetary positions, asteroid depots, ship tracks and selection.
+- `src/App.tsx` — flat 2D command shell, system dossier, local markets, fleet control and industry pages.
+- `src/styles.css` — flat command-interface design system.
 
-## Market model
+## Time model
 
-Earth is one consolidated market. Its former Earth Orbit stock and local activity are merged into Earth. The orbital station network is an infrastructure perk, not a separate market or separate stock location.
+The clock is minute-resolved. Playback speed changes the rate at which simulation minutes pass; manual stepping can advance by 1 minute, 1 hour, 6 hours or 1–4 days.
 
-Luna remains a separate market. The market interface shows local stock, ownership, prices, production, consumption, net daily flow and stock coverage.
+Simulation processing remains separate from display time:
+- Every six simulation hours: local production, consumption, deposit extraction, energy balance and facility condition checks.
+- Every midnight: colony operating-fund review and continuity/development priorities.
+- Every seven days: strategic review of deposit longevity and expansion priorities.
+- Journeys, arrivals and shipyard production progress continuously at minute resolution.
 
-## Logistics profiles
+The six-hour cadence is not exposed as a forced clock jump. It is an internal processing boundary.
 
-A location may carry a logistics profile:
+## Markets
 
-- `cargoHandlingLimitT`: maximum tonnes its facilities can load onto a vessel per departure.
-- `departureFuelMultiplier`: location-specific multiplier applied to the ship design's standard departure fuel cost.
-- `perk`: optional named infrastructure advantage.
+Each location has its own physical stock, target reserves, storage capacity and need profile. Earth remains consolidated; Luna and individual asteroid feeder depots are separate markets.
 
-The starting Earth market has a station-network perk: 24 t cargo handling limit and 0.8 fuel multiplier. Luna has basic surface facilities: 8 t cargo handling limit and standard fuel costs. The vessel's nominal hull capacity is unchanged; port infrastructure may restrict the usable payload for a particular departure.
+A delivery is priced by marginal tier:
+1. Emergency demand.
+2. Expansion demand.
+3. Operational requirement.
+4. Reserve replenishment.
+5. Discounted surplus absorption, up to local capacity.
 
-All checks are enforced in the simulation engine for manual loading, automated route manifests and departure fuel payments.
+Any quantity beyond market capacity is refused. Accepted quantities are added to local physical inventory and paid at their tier prices. Rejected quantities remain in the arriving vessel's cargo.
 
-## Physical inventory model
+## Deposits and resource life
 
-1. Market purchase transfers ownership from local market stock to company inventory.
-2. Loading transfers quantities from company inventory into the ship manifest.
-3. Goods remain aboard ships during transit.
-4. Arrival transfers goods into the destination market and settles the sale.
-5. Production and consumption change local inventory over simulation time.
+Deposit records are attached to locations. Remaining reserve is reduced by local extraction, not by shipment or sale. Major moon deposits use 60–80 years as the baseline range and can approach 100 years under advanced technology. Asteroid sites are deliberately shorter-lived and more numerous, providing feeder supply and recurring logistical opportunities.
 
-No operation should teleport goods between markets.
+These are simulation balance profiles, not geological claims about specific real-world bodies.
+
+## Physical inventory flow
+
+1. A market purchase transfers ownership from local stock into company inventory.
+2. Loading moves company inventory into a ship's manifest.
+3. Goods remain aboard during transit.
+4. Arrival bids goods into the destination market; only accepted quantities are transferred and paid.
+5. Rejected cargo remains aboard for another destination or later sale.
 
 ## Local development
 
