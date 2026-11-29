@@ -13,6 +13,7 @@ import { COMMODITIES, SHIP_DESIGNS } from "./sim/seed";
 import { deserializeGameState, SAVE_KEY, serializeGameState } from "./sim/persistence";
 import { FACILITY_DEFINITIONS, getDepositLifeYears } from "./sim/economy";
 import { quoteMarketPurchase } from "./sim/markets";
+import { marketHistoryKey } from "./sim/marketHistory";
 import { getMarketAvailableStock, getMarketSurplusTargetT, getStockBuckets } from "./sim/inventory";
 import { calculateColonyIndicators, evaluateColonyCdl } from "./sim/colonies";
 import { getEnvironmentalClassName } from "./sim/worlds";
@@ -110,6 +111,7 @@ function App() {
   const colonyLocations = game.locations.filter((location) => !!location.colony);
   const marketLocation = game.locations.find((location) => location.id === marketLocationId) ?? game.locations[0];
   const marketOrderLimit = marketOrderLimitPrice > 0 ? marketOrderLimitPrice : getMarketPrice(marketLocation, marketOrderCommodity);
+  const selectedMarketPriceHistory = game.marketPriceHistory[marketHistoryKey(marketLocation.id, marketOrderCommodity)] ?? [];
   const marketOrderOpen = game.marketOrders.filter((order) => order.locationId === marketLocation.id && (order.status === "open" || order.status === "partial"))
     .sort((a, b) => a.createdAtHours - b.createdAtHours || a.id.localeCompare(b.id));
   const marketOrderHistory = game.marketOrders.filter((order) => order.locationId === marketLocation.id && !["open", "partial"].includes(order.status)).slice(-8).reverse();
@@ -322,6 +324,15 @@ function App() {
                   <div className="trade-buttons"><strong>{purchaseQuote.purchasedT >= marketPurchaseQuantity ? currency(purchaseQuote.totalCost) : "Insufficient stock"}</strong><small>{purchaseQuote.purchasedT > 0 ? `${currency(purchaseQuote.averagePrice)} / t average` : "No executable quote"}</small><button disabled={purchaseQuote.purchasedT + 0.0001 < marketPurchaseQuantity || purchaseQuote.totalCost > game.credits} onClick={() => perform(() => purchaseGoods(game, marketLocation.id, item.id, marketPurchaseQuantity))}>Buy {marketPurchaseQuantity.toFixed(1)} t</button></div>
                 </div>;
               })}
+              <div className="market-history-panel">
+                <div className="section-line"><span>LOCAL PRICE HISTORY · {COMMODITIES.find((item) => item.id === marketOrderCommodity)?.shortName ?? marketOrderCommodity}</span><strong>{selectedMarketPriceHistory.length} DAILY OBSERVATIONS</strong></div>
+                {selectedMarketPriceHistory.length === 0 && <p className="empty-note">Daily local price history will appear after the next market review.</p>}
+                {selectedMarketPriceHistory.slice(-7).reverse().map((point) => <div className="market-order-history" key={point.simHours}>
+                  <span>{formatGameDate(point.simHours)} · stock {tonnes(point.stockT)}</span>
+                  <strong>Buy {currency(point.marginalBuyPrice)} / t</strong>
+                  <small>Reference {currency(point.referencePrice)} · local bid {currency(point.marginalSellPrice)} / t</small>
+                </div>)}
+              </div>
               <div className="market-order-panel">
               <div className="panel-top"><div><span className="eyebrow">LIMIT ORDER BOOK</span><h2>Trade instructions</h2><p>Buy orders reserve available capital. Sell orders reserve physical company stock. Partial fills remain open until filled, withdrawn or expired.</p></div></div>
               <div className="market-order-form">
