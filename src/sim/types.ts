@@ -42,6 +42,12 @@ export interface ResourceDeposit {
   discovered: boolean;
   extractionDifficulty: "low" | "moderate" | "high" | "extreme";
 }
+export interface FacilityBatch {
+  recipeId: string;
+  remainingHours: number;
+  totalHours: number;
+  reservedInputs: Partial<Record<CommodityId, number>>;
+}
 export interface FacilityInstance {
   id: string;
   definitionId: string;
@@ -53,6 +59,8 @@ export interface FacilityInstance {
   failureStartedAtHours?: number;
   replacementPartsRequiredT?: number;
   productionEnabled: boolean;
+  activeBatch?: FacilityBatch;
+  lastServicedAtHours?: number;
 }
 export interface ColonyFinances {
   operatingFunds: number;
@@ -158,7 +166,7 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 2;
+  schemaVersion: 3;
   simHours: number;
   credits: number;
   locations: Location[];
@@ -171,6 +179,15 @@ export interface GameState {
   nextOrderNumber: number;
   randomSeed: number;
 }
+export interface IndustryRecipe {
+  id: string;
+  facilityDefinitionId: string;
+  batchHours: number;
+  inputs: Partial<Record<CommodityId, number>>;
+  outputs: Partial<Record<CommodityId, number>>;
+  energyMwhPerWeek: number;
+  workforce: number;
+}
 export interface FacilityDefinition {
   id: string;
   name: string;
@@ -181,6 +198,7 @@ export interface FacilityDefinition {
   commissioning: Partial<Record<CommodityId, number>>;
   energyMwhPerWeek: number;
   outputPerWeek?: Partial<Record<CommodityId, number>>;
+  recipeId?: string;
   workforce: number;
   notes: string[];
 }
