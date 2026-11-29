@@ -123,7 +123,7 @@ test("freight contract acceptance, pickup, travel and escrow settlement move phy
   const deliveredLuna = delivered.locations.find((item) => item.id === contract.destinationId)!;
   const baselineLuna = idleBaseline.locations.find((item) => item.id === contract.destinationId)!;
 
-  assert.equal(completedContract.status, "completed", JSON.stringify({ simHours: delivered.simHours, ship: { status: deliveredShip.status, locationId: deliveredShip.locationId, destinationId: deliveredShip.destinationId, journeyRemainingHours: deliveredShip.journeyRemainingHours, activeContractId: deliveredShip.activeContractId, cargo: deliveredShip.cargo }, contract: completedContract, recentActivities: delivered.activities.slice(0, 8).map((activity) => activity.message), lunaStock: deliveredLuna.inventory[contract.commodityId], baselineStock: baselineLuna.inventory[contract.commodityId] }));
+  assert.equal(completedContract.status, "completed");
   assert.equal(completedContract.escrowedCredits, 0);
   assert.equal(deliveredShip.activeContractId, undefined);
   assert.equal(deliveredShip.cargo[contract.commodityId] ?? 0, 0);
