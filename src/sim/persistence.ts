@@ -299,6 +299,14 @@ export function deserializeGameState(raw: string | null): GameState {
     }
     fresh.marketPriceHistory = history;
   }
+  if (isFiniteNumber(saved.nextMarketOrderExpiryHours) && saved.nextMarketOrderExpiryHours >= 0) {
+    fresh.nextMarketOrderExpiryHours = saved.nextMarketOrderExpiryHours;
+  } else {
+    const expiries = fresh.marketOrders
+      .filter((order) => order.status === "open" || order.status === "partial")
+      .map((order) => order.expiresAtHours);
+    fresh.nextMarketOrderExpiryHours = expiries.length ? Math.min(...expiries) : 0;
+  }
   if (Array.isArray(saved.contracts)) {
     const unique = new Map<string, CargoTransportContract>();
     for (const item of saved.contracts) {
