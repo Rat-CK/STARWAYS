@@ -178,7 +178,6 @@ export function createInitialState(): GameState {
         minimumMarginCredits: 900, dailyOperatingCostCredits: 55, lastMarketReviewHours: 0, active: true
       }
     ],
-    contracts: [],
     locations: [
       {
         id: "earth-surface",
