@@ -1,6 +1,6 @@
 import type { CommodityDefinition, CommodityId, CommodityStock, GameState, Location, ShipDesign } from "./types";
 import { createDeposit } from "./economy";
-import { WORLD_PROFILES } from "./worlds";
+import { assertWorldCatalogueValid, WORLD_PROFILES } from "./worlds";
 
 export const COMMODITIES: CommodityDefinition[] = [
   { id: "food", name: "Food provisions", shortName: "Food", category: "life-support", basePrice: 920, unit: "t", essential: true, description: "Packaged food and nutritional supplies." },
@@ -94,7 +94,7 @@ function makeAsteroidSite(
     reserveTargetT: targetStock[commodityId], storageCapacityT: marketCapacity[commodityId]
   };
   return {
-    id, name, subtitle: "Asteroid belt · automated extraction and export depot",
+    id, worldProfileId: id, name, subtitle: "Asteroid belt · automated extraction and export depot",
     kind: "asteroid", orbitalRadiusAU: 1.68, orbitalPhaseDeg: phase,
     logistics: { cargoHandlingLimitT: 4, departureFuelMultiplier: 1.35 },
     inventory, companyInventory: blankStock(), targetStock, marketCapacity,
@@ -116,7 +116,7 @@ const ASTEROID_SITES: Location[] = [
   makeAsteroidSite("belt-prospect-04", "Belt Prospect 04", "raw-metals", 480, 80, 6, "moderate", 296)
 ];
 
-export function createInitialState(): GameState {
+export function createInitialState(): GameState {\n  assertWorldCatalogueValid();
   const earthInventory = blankStock();
   Object.assign(earthInventory, {
     food: 2438, water: 4262, medicine: 680,
