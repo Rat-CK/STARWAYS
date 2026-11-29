@@ -8,6 +8,7 @@ import { consumeLocalDemandStock, getMarketAvailableStock, getMarketSurplusTarge
 import { transferCommodity } from "./transactions";
 import { refreshMarketNeedProfiles } from "./procurement";
 import { marketHistoryKey, recordMarketPricePoint } from "./marketHistory";
+import { findCrossCompanyMatches } from "./marketOrderMatching";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -163,50 +164,55 @@ function matchSellMarketOrder(state: GameState, order: MarketOrder, location: Lo
     "trade");
 }
 
-function matchIntercompanyBuyOrders(state: GameState, location: Location, commodityId: CommodityId): void {
-  const buys = state.marketOrders.filter((order) =>
-    order.locationId === location.id && order.commodityId === commodityId
-    && order.side === "buy" && order.ownerCompanyId !== "player" && isActiveMarketOrder(order)
-  ).sort((a, b) => b.limitPriceCreditsPerT - a.limitPriceCreditsPerT
-    || a.createdAtHours - b.createdAtHours || a.id.localeCompare(b.id));
-  const sells = state.marketOrders.filter((order) =>
-    order.locationId === location.id && order.commodityId === commodityId
-    && order.side === "sell" && order.ownerCompanyId === "player" && isActiveMarketOrder(order)
-  ).sort((a, b) => a.limitPriceCreditsPerT - b.limitPriceCreditsPerT
-    || a.createdAtHours - b.createdAtHours || a.id.localeCompare(b.id));
+function matchIntercompanyOrders(state: GameState, location: Location, commodityId: CommodityId): void {
+  const eligible = state.marketOrders.filter((order) =>
+    order.locationId === location.id && order.commodityId === commodityId && isActiveMarketOrder(order)
+  );
+  const byId = new Map(eligible.map((order) => [order.id, order]));
 
-  for (const buy of buys) {
-    const company = state.companies.find((item) => item.id === buy.ownerCompanyId);
-    if (!company) continue;
-    for (const sell of sells) {
-      if (!isActiveMarketOrder(buy)) break;
-      if (!isActiveMarketOrder(sell) || buy.limitPriceCreditsPerT < sell.limitPriceCreditsPerT) continue;
-      const filledT = round3(Math.min(buy.remainingT, sell.remainingT));
-      if (filledT <= 0) continue;
-      const executionPrice = buy.createdAtHours <= sell.createdAtHours
-        ? buy.limitPriceCreditsPerT
-        : sell.limitPriceCreditsPerT;
-      const spent = round3(filledT * executionPrice);
-      const newBuyRemaining = round3(Math.max(0, buy.remainingT - filledT));
-      const newEscrow = round3(newBuyRemaining * buy.limitPriceCreditsPerT);
-      const refund = round3(buy.escrowedFundsCredits - spent - newEscrow);
-      if (refund < -0.001) throw new Error("AI market buy-order escrow invariant failed.");
+  for (const match of findCrossCompanyMatches(eligible)) {
+    const buy = byId.get(match.buyOrderId);
+    const sell = byId.get(match.sellOrderId);
+    if (!buy || !sell || !isActiveMarketOrder(buy) || !isActiveMarketOrder(sell)) continue;
+    const buyer = buy.ownerCompanyId === "player"
+      ? undefined
+      : state.companies.find((company) => company.id === buy.ownerCompanyId);
+    const seller = sell.ownerCompanyId === "player"
+      ? undefined
+      : state.companies.find((company) => company.id === sell.ownerCompanyId);
+    if (buy.ownerCompanyId !== "player" && !buyer) continue;
+    if (sell.ownerCompanyId !== "player" && !seller) continue;
 
-      company.warehouseInventory ??= {};
-      const warehouse = company.warehouseInventory[location.id] ?? (company.warehouseInventory[location.id] = {});
+    const filledT = round3(Math.min(match.quantityT, buy.remainingT, sell.remainingT));
+    const spent = round3(filledT * match.executionPriceCreditsPerT);
+    const newBuyRemaining = round3(Math.max(0, buy.remainingT - filledT));
+    const newEscrow = round3(newBuyRemaining * buy.limitPriceCreditsPerT);
+    const refund = round3(buy.escrowedFundsCredits - spent - newEscrow);
+    if (filledT <= 0 || refund < -0.001) throw new Error("Cross-company market settlement invariant failed.");
+
+    if (buy.ownerCompanyId === "player") {
+      location.companyInventory[commodityId] = round3((location.companyInventory[commodityId] ?? 0) + filledT);
+    } else {
+      buyer!.warehouseInventory ??= {};
+      const warehouse = buyer!.warehouseInventory[location.id] ?? (buyer!.warehouseInventory[location.id] = {});
       warehouse[commodityId] = round3((warehouse[commodityId] ?? 0) + filledT);
-      company.credits = round3(company.credits + Math.max(0, refund));
-      state.credits = round3(state.credits + spent);
-      buy.remainingT = newBuyRemaining;
-      buy.escrowedFundsCredits = newEscrow;
-      sell.remainingT = round3(Math.max(0, sell.remainingT - filledT));
-      buy.status = newBuyRemaining <= 0.0001 ? "filled" : "partial";
-      sell.status = sell.remainingT <= 0.0001 ? "filled" : "partial";
-      addActivity(state,
-        company.name + " bought " + filledT.toFixed(3) + " t of " + commodityDefinition(commodityId).shortName
-          + " from STARWAYS at " + location.name + " for " + Math.round(spent).toLocaleString("en-GB") + " cr.",
-        "trade");
     }
+
+    changeCompanyCredits(state, buy.ownerCompanyId, Math.max(0, refund));
+    changeCompanyCredits(state, sell.ownerCompanyId, spent);
+    buy.remainingT = newBuyRemaining;
+    buy.escrowedFundsCredits = newEscrow;
+    sell.remainingT = round3(Math.max(0, sell.remainingT - filledT));
+    buy.status = newBuyRemaining <= 0.0001 ? "filled" : "partial";
+    sell.status = sell.remainingT <= 0.0001 ? "filled" : "partial";
+
+    const buyerName = buyer?.name ?? "STARWAYS";
+    const sellerName = seller?.name ?? "STARWAYS";
+    addActivity(state,
+      buyerName + " bought " + filledT.toFixed(3) + " t of " + commodityDefinition(commodityId).shortName
+        + " from " + sellerName + " at " + location.name + " for "
+        + Math.round(spent).toLocaleString("en-GB") + " cr.",
+      "trade");
   }
 }
 
@@ -214,7 +220,7 @@ function matchMarketOrdersAtLocation(state: GameState, locationId: string, commo
   const location = getLocation(state, locationId);
   const commodities = commodityId ? [commodityId] : COMMODITIES.map((item) => item.id);
   for (const id of commodities) {
-    matchIntercompanyBuyOrders(state, location, id);
+    matchIntercompanyOrders(state, location, id);
     const orders = state.marketOrders.filter((order) =>
       order.locationId === locationId && order.commodityId === id && isActiveMarketOrder(order)
     );
