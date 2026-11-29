@@ -254,8 +254,8 @@ export interface ShipDesign {
   name: string;
   family: string;
   propulsion: PropulsionFamily;
-  /** True only for vessels whose Solar propulsion is specifically a deployable sail. */
-  solarSail?: boolean;
+  /** Explicit capability flag: true only for vessels using a deployable solar sail. */
+  solarSail: boolean;
   capacityT: number;
   passengerCapacity: number;
   slotSizeT: number;
