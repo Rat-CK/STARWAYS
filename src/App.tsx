@@ -4,9 +4,9 @@ import {
   PackageCheck, Pause, Play, RadioTower, Rocket, ShoppingCart, Ship as ShipIcon, X
 } from "lucide-react";
 import {
-  acceptCargoContract, advanceMinutes, buyShip, commissionShip, completeCargoContract,
+  acceptCargoContract, advanceMinutes, buyShip, cancelMarketOrder, commissionShip, completeCargoContract,
   formatDuration, formatGameClock, formatGameDate, getCargoLoadLimit, getDepartureFuelCost,
-  getDesign, getMarketPrice, launchShip, loadCargo, pickupCargoContract, purchaseGoods,
+  getDesign, getMarketPrice, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, purchaseGoods,
   startAutomatedRoute, startResourceSurvey, stopAutomatedRoute
 } from "./sim/engine";
 import { COMMODITIES, SHIP_DESIGNS } from "./sim/seed";
@@ -68,6 +68,10 @@ function App() {
   const [notice, setNotice] = useState("");
   const [marketLocationId, setMarketLocationId] = useState("earth-surface");
   const [marketPurchaseQuantity, setMarketPurchaseQuantity] = useState(1);
+  const [marketOrderCommodity, setMarketOrderCommodity] = useState<CommodityId>("food");
+  const [marketOrderSide, setMarketOrderSide] = useState<"buy" | "sell">("buy");
+  const [marketOrderQuantity, setMarketOrderQuantity] = useState(1);
+  const [marketOrderLimitPrice, setMarketOrderLimitPrice] = useState(0);
   const [selectedWorldId, setSelectedWorldId] = useState("mars");
   const [selectedLocationId, setSelectedLocationId] = useState("luna-surface");
   const [selectedShipId, setSelectedShipId] = useState("");
@@ -104,6 +108,10 @@ function App() {
   const selectedWorld = game.worlds.find((world) => world.id === selectedWorldId) ?? game.worlds[0];
   const colonyLocations = game.locations.filter((location) => !!location.colony);
   const marketLocation = game.locations.find((location) => location.id === marketLocationId) ?? game.locations[0];
+  const marketOrderLimit = marketOrderLimitPrice > 0 ? marketOrderLimitPrice : getMarketPrice(marketLocation, marketOrderCommodity);
+  const marketOrderOpen = game.marketOrders.filter((order) => order.locationId === marketLocation.id && (order.status === "open" || order.status === "partial"))
+    .sort((a, b) => a.createdAtHours - b.createdAtHours || a.id.localeCompare(b.id));
+  const marketOrderHistory = game.marketOrders.filter((order) => order.locationId === marketLocation.id && !["open", "partial"].includes(order.status)).slice(-8).reverse();
   const playerShips = game.ships.filter((ship) => !ship.ownerCompanyId || ship.ownerCompanyId === "player");
   const selectedShip = playerShips.find((ship) => ship.id === selectedShipId) ?? playerShips[0];
   const contractShip = playerShips.find((ship) => ship.id === contractShipId) ?? selectedShip;
@@ -139,6 +147,12 @@ function App() {
   function stepTime(minutes: number) {
     setPaused(true);
     setGame((current) => advanceMinutes(current, minutes));
+  }
+  function submitMarketOrder() {
+    perform(() => placeMarketOrder(game, marketLocation.id, marketOrderCommodity, marketOrderSide, marketOrderQuantity, marketOrderLimit));
+  }
+  function withdrawMarketOrder(orderId: string) {
+    perform(() => cancelMarketOrder(game, orderId));
   }
   function loadShip() { if (selectedShip) perform(() => loadCargo(game, selectedShip.id, cargoId, cargoQuantity)); }
   function launchSelectedShip() { if (selectedShip) perform(() => launchShip(game, selectedShip.id, destinationId)); }
@@ -259,6 +273,33 @@ function App() {
                   <div className="trade-buttons"><strong>{purchaseQuote.purchasedT >= marketPurchaseQuantity ? currency(purchaseQuote.totalCost) : "Insufficient stock"}</strong><small>{purchaseQuote.purchasedT > 0 ? `${currency(purchaseQuote.averagePrice)} / t average` : "No executable quote"}</small><button disabled={purchaseQuote.purchasedT + 0.0001 < marketPurchaseQuantity || purchaseQuote.totalCost > game.credits} onClick={() => perform(() => purchaseGoods(game, marketLocation.id, item.id, marketPurchaseQuantity))}>Buy {marketPurchaseQuantity.toFixed(1)} t</button></div>
                 </div>;
               })}
+            </section>
+            <section className="panel market-order-panel">
+              <div className="panel-top"><div><span className="eyebrow">LIMIT ORDER BOOK</span><h2>Trade instructions</h2><p>Buy orders reserve available capital. Sell orders reserve physical company stock. Partial fills remain open until filled, withdrawn or expired.</p></div></div>
+              <div className="market-order-form">
+                <label>COMMODITY<select value={marketOrderCommodity} onChange={(event) => { setMarketOrderCommodity(event.target.value as CommodityId); setMarketOrderLimitPrice(0); }}>{COMMODITIES.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                <label>SIDE<select value={marketOrderSide} onChange={(event) => setMarketOrderSide(event.target.value as "buy" | "sell")}><option value="buy">Buy · acquire market stock</option><option value="sell">Sell · offer warehouse stock</option></select></label>
+                <label>QUANTITY (T)<input type="number" min="0.1" step="0.1" value={marketOrderQuantity} onChange={(event) => setMarketOrderQuantity(Math.max(0.1, Number(event.target.value) || 0.1))}/></label>
+                <label>LIMIT PRICE (CR / T)<input type="number" min="1" step="1" value={Math.round(marketOrderLimit)} onChange={(event) => setMarketOrderLimitPrice(Math.max(1, Number(event.target.value) || 1))}/></label>
+                <button className="action-button primary" onClick={submitMarketOrder}>Place {marketOrderSide} order</button>
+              </div>
+              <div className="market-order-note"><span>GOOD FOR 7 DAYS</span>{marketOrderSide === "buy"
+                ? <small>Maximum reservation: {currency(marketOrderQuantity * marketOrderLimit)}. Unused funds are returned as the order fills or is withdrawn.</small>
+                : <small>Available warehouse stock: {tonnes(Math.max(0, (marketLocation.companyInventory[marketOrderCommodity] ?? 0) - game.contracts.filter((item) => item.status === "accepted" && item.originId === marketLocation.id && item.commodityId === marketOrderCommodity).reduce((sum, item) => sum + item.quantityT, 0)))}</small>}
+              </div>
+              <div className="section-line"><span>OPEN ORDERS</span><strong>{marketOrderOpen.length}</strong></div>
+              {marketOrderOpen.length === 0 && <p className="empty-note">No open orders at this market.</p>}
+              {marketOrderOpen.map((order) => {
+                const commodity = COMMODITIES.find((item) => item.id === order.commodityId);
+                const filled = order.quantityT - order.remainingT;
+                return <div className="market-order-row" key={order.id}>
+                  <div><strong>{order.id} · {order.side.toUpperCase()} {commodity?.shortName ?? order.commodityId}</strong><small>{filled.toFixed(2)} t filled · {order.remainingT.toFixed(2)} t remaining · limit {currency(order.limitPriceCreditsPerT)}/t</small><small>Expires in {formatDuration(Math.max(0, order.expiresAtHours - game.simHours))}{order.side === "buy" ? " · " + currency(order.escrowedFundsCredits) + " reserved" : " · physical stock reserved"}</small></div>
+                  <button className="text-action" onClick={() => withdrawMarketOrder(order.id)}>Withdraw</button>
+                </div>;
+              })}
+              <div className="section-line"><span>RECENT SETTLEMENTS</span></div>
+              {marketOrderHistory.length === 0 && <p className="empty-note">Completed and withdrawn orders will appear here.</p>}
+              {marketOrderHistory.map((order) => <div className="market-order-history" key={order.id}><span>{order.id} · {order.side.toUpperCase()} {COMMODITIES.find((item) => item.id === order.commodityId)?.shortName ?? order.commodityId}</span><strong>{order.status.toUpperCase()}</strong><small>{(order.quantityT - order.remainingT).toFixed(2)} t filled · {order.remainingT.toFixed(2)} t unfilled</small></div>)}
             </section>
             <aside className="panel account-panel">
               <span className="eyebrow">COMPANY ACCOUNT</span><h2>Warehouse · {marketLocation.name}</h2>
