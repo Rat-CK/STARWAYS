@@ -129,7 +129,7 @@ function isMarketOrder(value: unknown): value is MarketOrder {
   if (!isRecord(value)) return false;
   return typeof value.id === "string"
     && typeof value.locationId === "string"
-    && value.ownerCompanyId === "player"
+    && typeof value.ownerCompanyId === "string" && value.ownerCompanyId.length > 0
     && (value.side === "buy" || value.side === "sell")
     && typeof value.commodityId === "string" && COMMODITY_IDS.has(value.commodityId)
     && isFiniteNumber(value.quantityT) && value.quantityT > 0
