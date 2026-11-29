@@ -964,6 +964,69 @@ test("simultaneous carriers share a scarce colony procurement order proportional
   assert.equal(rivalAfter.credits, rivalCredits + 2 * order.limitPriceCreditsPerT);
 });
 
+
+test("rival carrier evaluates and physically fulfils a funded colony procurement order", () => {
+  const initial = createInitialState();
+  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
+  const earth = initial.locations.find((location) => location.id === "earth-surface")!;
+  const helio = initial.companies.find((company) => company.id === "helios-freight")!;
+  const beltline = initial.companies.find((company) => company.id === "beltline-materials")!;
+  const ship = initial.ships.find((item) => item.id === "HF-001")!;
+  const design = getDesign(ship.designId);
+
+  // Set up one high-value local buy instruction. Its reward is fully escrowed
+  // by the colony before the AI gets its daily commercial review.
+  initial.contracts = []; // do not let this scenario dispatch a separate freight-contract job
+  beltline.active = false;
+  helio.active = true;
+  helio.preferredCommodities = ["machinery"];
+  luna.inventory.machinery = 0;
+  luna.colony!.finances.operatingFunds += 600_000;
+  const quantityT = 18;
+  const limitPrice = 30_000;
+  const escrow = quantityT * limitPrice;
+  luna.colony!.finances.committedFunds += escrow;
+  const order = {
+    id: "BUY-AI-01",
+    locationId: luna.id,
+    commodityId: "machinery" as const,
+    quantityT,
+    remainingT: quantityT,
+    priority: "operational" as const,
+    limitPriceCreditsPerT: limitPrice,
+    createdAtHours: 0,
+    expiresAtHours: 14 * 24,
+    status: "open" as const,
+    escrowedFundsCredits: escrow
+  };
+  initial.colonyProcurementOrders.push(order);
+  initial.nextColonyProcurementOrderNumber = 2;
+  const companyBefore = helio.credits;
+  const earthStockBefore = earth.inventory.machinery;
+
+  const dispatched = advanceHours(initial, 24);
+  const dispatchedShip = dispatched.ships.find((item) => item.id === ship.id)!;
+  const companyAfterPurchase = dispatched.companies.find((item) => item.id === helio.id)!;
+  assert.equal(dispatchedShip.status, "in_transit");
+  assert.equal(dispatchedShip.destinationId, luna.id);
+  assert.equal(dispatchedShip.cargo.machinery, quantityT);
+  assert.equal(dispatched.locations.find((item) => item.id === earth.id)!.inventory.machinery, earthStockBefore - quantityT);
+  assert.ok(companyAfterPurchase.credits < companyBefore, "the rival must fund its actual market purchase and departure fuel");
+  assert.ok(dispatched.activities.some((activity) => activity.message.includes("dispatched") && activity.message.includes("Machine Parts")));
+
+  const delivered = advanceHours(dispatched, design.travelHours);
+  const settledOrder = delivered.colonyProcurementOrders.find((item) => item.id === order.id)!;
+  const deliveredShip = delivered.ships.find((item) => item.id === ship.id)!;
+  const finalCompany = delivered.companies.find((item) => item.id === helio.id)!;
+  assert.equal(settledOrder.status, "filled");
+  assert.equal(settledOrder.remainingT, 0);
+  assert.equal(settledOrder.escrowedFundsCredits, 0);
+  assert.equal(deliveredShip.status, "in_transit", "the carrier returns to base after its sale");
+  assert.equal(deliveredShip.destinationId, earth.id);
+  assert.ok(finalCompany.credits > companyAfterPurchase.credits, "the rival is paid only after physical goods arrive");
+  assert.ok(delivered.activities.some((activity) => activity.message.includes(order.id) && activity.message.includes("received")));
+});
+
 test("one-year simulation preserves physical inventory, deposit, fleet and contract invariants", () => {
   const state = advanceHours(createInitialState(), 24 * 365);
   assertLongRunInvariants(state, 1);
