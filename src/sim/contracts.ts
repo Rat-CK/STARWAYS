@@ -98,7 +98,7 @@ export function refreshCargoContractBoard(state: GameState, shipDesigns: ShipDes
       const pickupOrigin = availableShip
         ? state.locations.find((location) => location.id === (availableShip.status === "in_transit" ? availableShip.destinationId : availableShip.locationId)) ?? defaultOrigin
         : defaultOrigin;
-      const pickupHours = travelDesign
+      const pickupHours = travelDesign && pickupOrigin.id !== origin.id
         ? calculateTravel({ origin: pickupOrigin, destination: origin, design: travelDesign, departureHours: state.simHours }).plan.totalHours
         : 0;
       const deliveryHours = travelDesign
