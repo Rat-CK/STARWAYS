@@ -16,6 +16,7 @@ A continuous Solar System transport and economic simulation beginning in 2080. T
 - Two rival commercial actors with finite accounts and basic physical-market trading.
 - A working one-off freight-contract slice: colony-funded offers, escrow, physical stock reservation, pickup, ship transport, delivery, payment and expiry handling.
 - Whole-state local persistence with current-schema migration, tested JSON round-trip, legacy-save defaults and corrupt-save fallback.
+- Deterministic 1-, 5- and 10-year simulation invariant checkpoints in the automated regression suite.
 - Navigation to System, Worlds, Colonies, Markets, Economy, Companies, Contracts, Fleet, Shipyard and Industry views.
 
 The implemented systems are deliberately bounded. They do not yet constitute the complete game loop described by the Master Design Document.
