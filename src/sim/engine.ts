@@ -49,12 +49,6 @@ function changeCompanyCredits(state: GameState, companyId: string | undefined, d
   company.credits = round3(company.credits + delta);
 }
 
-function getCompany(state: GameState, companyId: string): AICompany {
-  const company = state.companies.find((item) => item.id === companyId);
-  if (!company) throw new Error(`Unknown commercial company: ${companyId}`);
-  return company;
-}
-
 export function getMarketPrice(location: Location, commodityId: CommodityId): number {
   const definition = commodityDefinition(commodityId);
   const stock = location.inventory[commodityId] ?? 0;
@@ -736,7 +730,6 @@ function processAICompanyReview(state: GameState): void {
 }
 
 function processDailyReview(state: GameState): void {
-  processAICompanyReview(state);
   for (const location of state.locations) {
     if (location.colony) {
       for (const id of ["food", "water", "medicine"] as CommodityId[]) {
@@ -807,6 +800,7 @@ function processDailyReview(state: GameState): void {
       addActivity(state, `${location.name} has entered financial retrenchment; its development level has fallen to CDL ${colony.cdl}.`, "economy");
     }
   }
+  processAICompanyReview(state);
 }
 
 function processWeeklyReview(state: GameState): void {
