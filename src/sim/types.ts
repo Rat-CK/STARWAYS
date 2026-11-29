@@ -329,6 +329,18 @@ export interface PeopleTransportContract {
   escrowedCredits: number;
 }
 
+export interface MarketTrade {
+  id: string;
+  simHours: number;
+  locationId: string;
+  commodityId: CommodityId;
+  buyerCompanyId: string;
+  sellerCompanyId: string;
+  quantityT: number;
+  priceCreditsPerT: number;
+  totalValueCredits: number;
+}
+
 export interface MarketOrder {
   id: string;
   locationId: string;
@@ -381,6 +393,8 @@ export interface MarketBidQuote {
 export interface GameState {
   schemaVersion: 13;
   marketPriceHistory: import("./marketHistory").MarketPriceHistory;
+  marketTrades: MarketTrade[];
+  nextMarketTradeNumber: number;
   /** Cached next market-order expiry; negative means no active expiry is scheduled. */
   nextMarketOrderExpiryHours?: number;
   simHours: number;
