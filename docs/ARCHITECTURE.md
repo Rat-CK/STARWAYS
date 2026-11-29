@@ -13,6 +13,7 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 - `src/sim/economy.ts` — facility definitions, production recipes, deposit life profiles and resource-lifespan helpers.
 - `src/sim/markets.ts` — marginal purchase quotes and proportional same-minute delivery allocation.
 - `src/sim/contracts.ts` — colony-funded freight-board generation, inbound-capacity reservations and escrow release.
+- `src/sim/persistence.ts` — whole-state JSON serialization, seeded-default migration, and validation of saved freight-contract records.
 - `src/sim/engine.ts` — physical inventory operations, market transactions, ship control, freight-contract transitions, minute clock and scheduled processing.
 - `src/components/SolarSystemView.tsx` — orbital plotting, planetary positions, asteroid depots, ship tracks and selection.
 - `src/App.tsx` — command interface, screen navigation, player actions, contract board and browser save integration.
@@ -62,7 +63,7 @@ The primary navigation exposes System, Worlds, Colonies, Markets, Economy, Compa
 
 ## Persistence and validation
 
-The browser application saves state locally and includes migration defaults for the freight-contract fields. A full round-trip persistence test, corruption handling and multi-year simulation report suite are not yet complete.
+The browser application saves state locally through the shared persistence adapter. Automated tests cover round-trip preservation of dynamic inventories, deposits, facilities, colony finances/population, ships and manifests, companies, shipyard stock, production orders, contract escrow and simulation counters. Legacy saves receive current schema defaults without inheriting phantom new-game escrow offers; corrupt saves fall back to a fresh scenario. Browser restart/manual validation, broader no-duplication invariants and the multi-year simulation report suite remain outstanding.
 
 Run locally:
 
