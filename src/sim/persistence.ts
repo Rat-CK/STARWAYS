@@ -5,7 +5,7 @@ import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./seed";
 import { normaliseStockAllocations } from "./inventory";
 
 export const SAVE_KEY = "starways-save-v1";
-const CURRENT_SCHEMA_VERSION = 13;
+const CURRENT_SCHEMA_VERSION = 14;
 const COMMODITY_IDS = new Set<string>(COMMODITIES.map((commodity) => commodity.id));
 const CONTRACT_STATUSES = new Set([
   "available", "accepted", "picked_up", "completed", "expired", "breached"

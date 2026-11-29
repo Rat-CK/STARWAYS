@@ -223,19 +223,54 @@ export interface AICompany {
   /** Quantity-weighted acquisition cost per tonne for each local warehouse commodity. */
   warehouseAverageCostCreditsPerT?: Record<string, Partial<Record<CommodityId, number>>>;
 }
+export type PropulsionFamily = "Solar sail" | "Chemical" | "Ion";
+export type JourneyPhase = "acceleration" | "coasting" | "braking" | "approach" | "docking";
+export interface OrbitVectorAU { x: number; y: number; z: number }
+
+/** Immutable calculation snapshot used by the simulation for one dispatched leg. */
+export interface ShipJourneyPlan {
+  departureHours: number;
+  arrivalHours: number;
+  totalHours: number;
+  distanceAU: number;
+  massT: number;
+  effectiveAccelerationMps2: number;
+  peakVelocityMps: number;
+  accelerationHours: number;
+  coastingHours: number;
+  brakingHours: number;
+  approachHours: number;
+  dockingHours: number;
+  plannedPropellantT: number;
+  /** Optional sail steering angle from the transfer line; zero is aligned thrust. */
+  sailOrientationDeg?: number;
+  originPositionAU: OrbitVectorAU;
+  predictedOriginPositionAU: OrbitVectorAU;
+  predictedDestinationPositionAU: OrbitVectorAU;
+}
+
 export interface ShipDesign {
   id: string;
   name: string;
   family: string;
-  propulsion: "Solar sail" | "Chemical";
+  propulsion: PropulsionFamily;
   capacityT: number;
   passengerCapacity: number;
   slotSizeT: number;
   compatible: CommodityId[];
-  travelHours: number;
-  fuelCostPerTrip: number;
+  /** Dry vessel mass; cargo and passenger mass are added for each journey. */
+  dryMassT: number;
+  /** Reference mass at which the design's nominal acceleration is specified. */
+  referenceMassT: number;
+  /** Effective thrust acceleration at reference mass, in m/s². */
+  accelerationMps2: number;
+  /** Maximum designed transfer velocity, in m/s. */
+  maximumVelocityMps: number;
+  /** Propellant allowance per astronomical unit at reference mass. */
+  propellantPerAUT: number;
+  /** Start/stop propellant allowance at reference mass. */
+  propellantBaseT: number;
   fuelCapacityT: number;
-  fuelPerTripT: number;
   price: number;
   productionHours: number;
   metalRequirementT: number;
@@ -275,6 +310,16 @@ export interface Ship {
   cargo: Partial<Record<CommodityId, number>>;
   journeyRemainingHours: number;
   journeyTotalHours: number;
+  journeyElapsedHours?: number;
+  journeyPhase?: JourneyPhase;
+  journeyPlan?: ShipJourneyPlan;
+  journeyPropellantConsumedT?: number;
+  journeyVelocityMps?: number;
+  journeyPositionAU?: OrbitVectorAU;
+  /** The legacy 0.6.3 flight already paid its full propellant cost at departure. */
+  journeyLegacyFuelSettled?: boolean;
+  /** Solar-sail thrust orientation in degrees relative to the direct transfer line. */
+  sailOrientationDeg?: number;
   routeOrder?: ShipRouteOrder;
 }
 export interface ProductionOrder {
@@ -408,7 +453,7 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 13;
+  schemaVersion: 14;
   marketPriceHistory: import("./marketHistory").MarketPriceHistory;
   marketTrades: MarketTrade[];
   nextMarketTradeNumber: number;

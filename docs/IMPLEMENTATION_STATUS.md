@@ -1,14 +1,35 @@
-# STARWAYS 0.6.3 — Implementation Status
+# STARWAYS 0.6.4 — Implementation Status
 
 **Snapshot:** 29 November 2026  
 **Application package version:** `0.5.3`  
-**Working branch:** `rebuild/0.6.3-world-colony-market-interface`  
+**Working branch:** `rebuild/0.6.4-universal-travel-propulsion`  
 **Design authority:** [Master Design Document v1.0](MASTER_DESIGN_DOCUMENT.md)  
 **Current state:** Pre-Alpha — the §48 Alpha quality gate is not met.
 
-**Latest inherited verification:** GitHub Actions run #359 passed on the 0.6.2 code at commit `991ad1cf07514e950a39e94630a821dcb0e3a441`: 55/55 simulation tests, TypeScript type-check and Vite production build. The 0.6.3 interface changes require a fresh branch run.
+**Latest inherited verification:** GitHub Actions run #359 passed on the 0.6.2 code at commit `991ad1cf07514e950a39e94630a821dcb0e3a441`: 55/55 simulation tests, TypeScript type-check and Vite production build. The 0.6.3 interface and 0.6.4 travel changes require fresh branch verification.
 
 This is the implementation checklist required by §50 of the Master Design Document. Status describes verified behaviour, not the presence of a type, data field or screen. “Implemented slice” is deliberately bounded to the behaviour listed; it does not mean the whole requirement or Alpha scope is complete.
+
+## 0.6.4 — Universal Travel & Propulsion Mechanics
+
+**Implementation branch:** `rebuild/0.6.4-universal-travel-propulsion`  
+**Status:** Implementation drafted; branch verification and in-browser playtesting pending.
+
+Implemented slice:
+- A shared analytical orbital ephemeris provides deterministic AU positions for Mercury, Venus, Earth, Luna, Mars and authored belt prospects at arbitrary simulation timestamps. The solar-system map and voyage calculations use the same body/location position source.
+- A central travel calculator iterates journey duration against future origin and destination positions. Each dispatched leg stores its own mass, distance, estimated arrival, predicted interception position, acceleration/braking/coasting/approach/docking durations and planned propellant.
+- Chemical vessels use high-thrust acceleration/braking and physical tank consumption across the relevant burns. Solar-sail vessels use continuous low acceleration without conventional propellant, with a dockside orientation control that changes effective thrust and the plotted trajectory. Ion propulsion has a separate low-thrust, continuous acceleration/braking model and propellant requirement; no current starting vessel uses an ion design.
+- Journey progression is authoritative in the minute tick. It records phase, elapsed/remaining time, speed, map position and propellant consumed; delivery, arrival and docking settlement happens only after the planned lifecycle completes.
+- Manual dispatch, automated route previews, independent return legs, workforce returns, rival freight contracts, rival trade profitability and contract deadlines now reference calculated travel. Cargo and passenger mass contribute to the calculation.
+- The Company Fleet and System Map displays use the stored journey plan and current simulation telemetry rather than a separate UI timer.
+- Save schema version 14 preserves new journey plans and migrates 0.6.3 vessels already in transit without charging the legacy departure fuel cost twice.
+
+**Verification required before marking this iteration complete:** run the full simulation suite, strict TypeScript check and production build on this branch; then exercise actual manual dispatch, route repetition, orbital interception, arrival/docking and save/reload in the browser. The new regression cases have been authored but are not yet recorded as passing.
+
+Known model boundaries:
+- Orbits are deterministic analytical approximations suitable for the current simulation scale; this is not an n-body gravity solver.
+- Transfer motion is a simplified acceleration/coast/braking model. Gravity assists, atmospheric entry and detailed spacecraft engineering remain out of scope.
+- Course corrections are not yet simulated as independent manoeuvre events; ideal planned transfer trajectories are used.
 
 ## 0.6.3 — World, Colony & Market Interface
 
@@ -153,12 +174,11 @@ The 0.6.2 branch adds two navigation regression tests. Final CI evidence is pend
 
 GitHub Actions run #359 passed at commit `991ad1cf07514e950a39e94630a821dcb0e3a441`: 55/55 simulation tests, TypeScript type-check and Vite production build. The production bundle completed successfully in 1.98 seconds.
 
-## Next implementation sequence
+## 0.6.4 verification sequence
 
-1. Continue browser-level System Map playtesting across desktop and narrow viewports; check label collisions, selection accuracy and ship/body overlap under dense traffic.
-2. Implement the planned Planet / Colony / Market dossier iteration without moving economic state back into celestial-body records.
-3. Continue deterministic scheduler, inventory conservation and save/load round-trip coverage before extending long-running simulation behaviour.
-4. Complete the physical logistics layer: multi-waypoint route execution, blocked-step reasons and contract edge cases.
-5. Expand passenger/workforce edge cases, autonomous procurement and colony/company strategic responses; then run reproducible 1/5/10-year scenarios.
+1. Run the full simulation test suite, strict TypeScript check and production build on `rebuild/0.6.4-universal-travel-propulsion`.
+2. Exercise manual Earth–Luna and Earth–Mars dispatch, loaded-mass changes, propellant starvation, time acceleration, arrival settlement and docking in the browser.
+3. Validate automated outbound/return legs, route repetition, rival freight deadlines and save/reload of an in-flight vessel.
+4. Tune vessel performance and freight economics only after observing actual calculated journeys; do not restore fixed route durations to solve balance problems.
 
-Do not promote this branch to Alpha based on build success or interface completeness. The acceptance gate is the behaviour and playtest evidence defined in §48 of the Master Design Document.
+Do not promote this branch to Alpha based on build success or interface completeness. The acceptance gate remains the behaviour and playtest evidence defined in §48 of the Master Design Document.

@@ -2,7 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "../src/sim/markets";
 import { COMMODITIES, createInitialState } from "../src/sim/seed";
-import { acceptCargoContract, acceptPeopleContract, advanceHours, boardPeopleContract, cancelMarketOrder, getDepartureFuelCost, getDepartureFuelRequirement, getShipFuelCapacity, getDesign, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, refuelShip, sellCargoToMarket, startAutomatedRoute, startFacilityRepair, startResourceSurvey } from "../src/sim/engine";
+import { acceptCargoContract, acceptPeopleContract, advanceHours, boardPeopleContract, cancelMarketOrder, calculateShipJourney, setShipSailOrientation, getShipFuelCapacity, getDesign, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, refuelShip, sellCargoToMarket, startAutomatedRoute, startFacilityRepair, startResourceSurvey } from "../src/sim/engine";
+import { calculateTravel } from "../src/sim/travel";
+import { getLocationPositionAU } from "../src/sim/orbits";
+import { getJourneyPosition } from "../src/sim/travel";
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
 import { assertCelestialCatalogueValid, CELESTIAL_BODIES, getCelestialBody, getEconomicLocationsForBody } from "../src/sim/celestialBodies";
 import { centerMapOnPoint, MAX_MAP_ZOOM, MIN_MAP_ZOOM, zoomMapAtPoint } from "../src/components/mapNavigation";
@@ -476,7 +479,6 @@ test("freight contract acceptance, pickup, travel and escrow settlement move phy
   initial.companies.forEach((company) => { company.active = false; });
   const contract = initial.contracts.find((item) => item.commodityId === "food")!;
   const ship = initial.ships.find((item) => item.id === "SW-001")!;
-  const design = getDesign(ship.designId);
   const initialCredits = initial.credits;
 
   const accepted = acceptCargoContract(initial, contract.id, ship.id);
@@ -494,9 +496,10 @@ test("freight contract acceptance, pickup, travel and escrow settlement move phy
   assert.equal(pickedShip.cargo[contract.commodityId], contract.quantityT);
   assert.equal(pickedUp.locations.find((item) => item.id === contract.originId)!.companyInventory[contract.commodityId], 0);
 
-  const idleBaseline = advanceHours(pickedUp, design.travelHours);
+  const calculatedHours = calculateShipJourney(pickedUp, ship.id, contract.originId, contract.destinationId, pickedShip.cargo).plan.totalHours;
+  const idleBaseline = advanceHours(pickedUp, calculatedHours);
   const dispatched = launchShip(pickedUp, ship.id, contract.destinationId);
-  const delivered = advanceHours(dispatched, design.travelHours);
+  const delivered = advanceHours(dispatched, dispatched.ships.find((item) => item.id === ship.id)!.journeyTotalHours);
   const completedContract = delivered.contracts.find((item) => item.id === contract.id)!;
   const deliveredShip = delivered.ships.find((item) => item.id === ship.id)!;
   const deliveredLuna = delivered.locations.find((item) => item.id === contract.destinationId)!;
@@ -772,14 +775,14 @@ test("asteroid feedstock contract physically feeds the lunar refinery batch", ()
   }
 
   const toAsteroid = launchShip(initial, shipId, offer.originId);
-  const atAsteroid = advanceHours(toAsteroid, design.travelHours);
+  const atAsteroid = advanceHours(toAsteroid, toAsteroid.ships.find((item) => item.id === shipId)!.journeyTotalHours);
   assert.equal(atAsteroid.ships.find((item) => item.id === shipId)!.locationId, offer.originId);
   const accepted = acceptCargoContract(atAsteroid, offer.id, shipId);
   const pickedUp = pickupCargoContract(accepted, offer.id);
   assert.equal(pickedUp.ships.find((item) => item.id === shipId)!.cargo["raw-metals"], 4);
 
   const dispatched = launchShip(pickedUp, shipId, offer.destinationId);
-  const delivered = advanceHours(dispatched, design.travelHours);
+  const delivered = advanceHours(dispatched, dispatched.ships.find((item) => item.id === shipId)!.journeyTotalHours);
   const completedOffer = delivered.contracts.find((contract) => contract.id === offer.id)!;
   const deliveredLuna = delivered.locations.find((location) => location.id === "luna-surface")!;
   const refinery = deliveredLuna.facilities.find((facility) => facility.definitionId === "metal-refinery-small")!;
@@ -909,21 +912,31 @@ test("a failed survey costs its fee and creates no resources", () => {
 });
 
 
-test("ships consume physical refined propellant on departure and cannot launch without enough", () => {
+test("ships calculate propellant before dispatch and consume it during acceleration and braking", () => {
   const initial = createInitialState();
   initial.companies.forEach((company) => { company.active = false; });
   const ship = initial.ships.find((item) => item.id === "SW-001")!;
-  const design = getDesign(ship.designId);
   const earth = initial.locations.find((item) => item.id === "earth-surface")!;
-  const required = getDepartureFuelRequirement(earth, design);
+  const plan = calculateShipJourney(initial, ship.id, earth.id, "luna-surface").plan;
   const before = ship.fuelT;
+  assert.ok(plan.plannedPropellantT > 0);
   const departed = launchShip(initial, ship.id, "luna-surface");
-  assert.equal(departed.ships.find((item) => item.id === ship.id)!.fuelT, before - required);
-  assert.equal(departed.credits, initial.credits, "propellant already aboard is consumed without a second abstract departure charge");
-  const empty = structuredClone(initial);
-  empty.ships.find((item) => item.id === ship.id)!.fuelT = 0;
-  assert.throws(() => launchShip(empty, ship.id, "luna-surface"), /Insufficient propellant/);
-  assert.equal(empty.ships.find((item) => item.id === ship.id)!.status, "docked");
+  const underway = departed.ships.find((item) => item.id === ship.id)!;
+  assert.equal(underway.fuelT, before, "fuel is not deducted as an arbitrary lump at launch");
+  assert.ok(underway.journeyPlan);
+  const afterBurn = advanceHours(departed, Math.min(2, plan.accelerationHours / 2));
+  assert.ok(afterBurn.ships.find((item) => item.id === ship.id)!.fuelT < before, "chemical propellant is consumed during the acceleration phase");
+  const arrived = advanceHours(departed, plan.totalHours);
+  const arrivedShip = arrived.ships.find((item) => item.id === ship.id)!;
+  assert.ok(arrivedShip.fuelT < before, "the planned acceleration and braking burns reduce the physical tank");
+  assert.equal(arrivedShip.status, "docked");
+  assert.equal(arrivedShip.journeyPhase, undefined, "arrival and docking clear the live journey phase");
+  assert.equal(arrivedShip.journeyPlan, undefined);
+  assert.equal(departed.credits, initial.credits, "onboard propellant is consumed without a duplicate abstract departure charge");
+  const underfuelled = structuredClone(initial);
+  underfuelled.ships.find((item) => item.id === ship.id)!.fuelT = Math.max(0, plan.plannedPropellantT - 0.001);
+  assert.throws(() => launchShip(underfuelled, ship.id, "luna-surface"), /Insufficient propellant/);
+  assert.equal(underfuelled.ships.find((item) => item.id === ship.id)!.status, "docked");
 });
 
 test("refuelling purchases local physical refined fuel and restores tank capacity", () => {
@@ -960,9 +973,9 @@ test("a fuel-starved automated route stays blocked and resumes after physical re
   const initial = createInitialState();
   initial.companies.forEach((company) => { company.active = false; });
   const ship = initial.ships.find((item) => item.id === "SW-001")!;
-  ship.fuelT = getDepartureFuelRequirement(initial.locations.find((item) => item.id === "earth-surface")!, getDesign(ship.designId));
+  ship.fuelT = calculateShipJourney(initial, ship.id, ship.locationId, "luna-surface", { food: 1 }).plan.plannedPropellantT;
   const started = startAutomatedRoute(initial, ship.id, "luna-surface", { food: 1 }, false);
-  const atLuna = advanceHours(started, getDesign(ship.designId).travelHours);
+  const atLuna = advanceHours(started, started.ships.find((item) => item.id === ship.id)!.journeyTotalHours);
   const blockedShip = atLuna.ships.find((item) => item.id === ship.id)!;
   assert.equal(blockedShip.status, "docked");
   assert.ok(blockedShip.routeOrder?.blockedReason?.includes("Insufficient propellant"));
@@ -971,11 +984,56 @@ test("a fuel-starved automated route stays blocked and resumes after physical re
   assert.equal(returningShip.status, "in_transit");
   assert.equal(returningShip.destinationId, "earth-surface");
   assert.equal(returningShip.routeOrder?.blockedReason, undefined);
-  assert.equal(returningShip.fuelT, 0, "the refuelled propellant is consumed immediately by the resumed return leg");
+  assert.ok(returningShip.fuelT > 0, "return propellant remains aboard until the acceleration/braking burns occur");
 });
 
-test("solar sail nominal Earth-Luna leg is four days", () => {
-  assert.equal(getDesign("small-solar").travelHours, 96);
+test("universal travel calculations distinguish bodies, orbits, mass and propulsion", () => {
+  const initial = createInitialState();
+  const earth = initial.locations.find((item) => item.id === "earth-surface")!;
+  const luna = initial.locations.find((item) => item.id === "luna-surface")!;
+  const mars = { ...earth, id: "mars-surface", name: "Mars", worldProfileId: "mars" };
+  const solar = getDesign("small-solar");
+  const chemical = getDesign("heavy-chemical");
+  const lunaSolar = calculateTravel({ origin: earth, destination: luna, design: solar, departureHours: 0 });
+  const marsSolar = calculateTravel({ origin: earth, destination: mars, design: solar, departureHours: 0 });
+  const shiftedMarsSolar = calculateTravel({ origin: earth, destination: mars, design: solar, departureHours: 180 * 24 });
+  const lunaChemical = calculateTravel({ origin: earth, destination: luna, design: chemical, departureHours: 0 });
+  const loadedSolar = calculateTravel({ origin: earth, destination: luna, design: solar, departureHours: 0, cargoMassT: solar.capacityT });
+  const ion = { ...solar, id: "ion-test", propulsion: "Ion" as const, accelerationMps2: 0.00035, maximumVelocityMps: 50000, propellantBaseT: 0.08, propellantPerAUT: 0.45, fuelCapacityT: 8 };
+  const lunaIon = calculateTravel({ origin: earth, destination: luna, design: ion, departureHours: 0 });
+
+  assert.ok(lunaSolar.plan.totalHours > 0);
+  assert.notEqual(lunaSolar.plan.totalHours, marsSolar.plan.totalHours, "Earth-Luna and Earth-Mars are distance/orbit-specific");
+  assert.notEqual(marsSolar.plan.totalHours, shiftedMarsSolar.plan.totalHours, "moving orbital configurations alter the calculated duration");
+  assert.ok(marsSolar.plan.coastingHours > 0, "the solar sail reaches its velocity cap and coasts on the longer interplanetary leg");
+  assert.ok(calculateTravel({ origin: earth, destination: mars, design: chemical, departureHours: 0 }).plan.coastingHours > 0,
+    "chemical transfers include a coast phase when the distance exceeds the acceleration/braking envelope");
+  assert.ok(lunaChemical.plan.totalHours < lunaSolar.plan.totalHours, "chemical thrust accelerates a comparable vessel faster than a solar sail");
+  assert.ok(loadedSolar.plan.totalHours > lunaSolar.plan.totalHours, "cargo mass reduces effective acceleration");
+  assert.equal(lunaSolar.plan.plannedPropellantT, 0, "solar sailing uses no conventional propellant");
+  assert.ok(lunaIon.plan.totalHours > lunaSolar.plan.totalHours, "ion propulsion uses a distinct low-thrust profile");
+  assert.ok(lunaIon.plan.plannedPropellantT > 0, "ion propulsion is propellant-efficient rather than propellant-free");
+  const predictedLuna = getLocationPositionAU(luna, lunaSolar.plan.arrivalHours);
+  const missDistance = Math.hypot(
+    predictedLuna.x - lunaSolar.plan.predictedDestinationPositionAU.x,
+    predictedLuna.y - lunaSolar.plan.predictedDestinationPositionAU.y,
+    predictedLuna.z - lunaSolar.plan.predictedDestinationPositionAU.z
+  );
+  assert.ok(missDistance < 0.00001, "the trajectory intercepts the predicted future destination position");
+
+  const solarState = structuredClone(initial);
+  solarState.ships.push({ ...solarState.ships[0], id: "SS-TEST", name: "Sail Test", designId: "small-solar", fuelT: 0 });
+  const steeredState = setShipSailOrientation(solarState, "SS-TEST", 35);
+  const steeredSolar = calculateShipJourney(steeredState, "SS-TEST", earth.id, luna.id);
+  assert.equal(steeredSolar.plan.sailOrientationDeg, 35, "the selected sail angle is captured in the voyage plan");
+  assert.ok(steeredSolar.plan.totalHours > calculateShipJourney(solarState, "SS-TEST", earth.id, luna.id).plan.totalHours,
+    "off-axis sail orientation reduces effective thrust");
+  const departurePosition = getJourneyPosition(lunaSolar.plan, 0, earth);
+  const arrivalPosition = getJourneyPosition(lunaSolar.plan, lunaSolar.plan.totalHours, earth);
+  assert.ok(Math.hypot(departurePosition.x - lunaSolar.plan.originPositionAU.x,
+    departurePosition.y - lunaSolar.plan.originPositionAU.y) < 1e-8, "the ship starts at its origin's departure position");
+  assert.ok(Math.hypot(arrivalPosition.x - predictedLuna.x, arrivalPosition.y - predictedLuna.y) < 1e-5,
+    "the ship ends at the destination's predicted arrival position");
 });
 
 test("repeat trade route buys separate cargo at destination for the return journey", () => {
@@ -995,14 +1053,14 @@ test("repeat trade route buys separate cargo at destination for the return journ
   luna.productionPerDay.water = 0;
   luna.marketNeeds.water = { emergencyDemandT: 0, expansionDemandT: 0, operationalDemandT: 0, reserveTargetT: 0, storageCapacityT: 100 };
   const started = startAutomatedRoute(initial, ship.id, "luna-surface", { food: 1 }, true, [], { water: 1 });
-  const atLuna = advanceHours(started, getDesign(ship.designId).travelHours);
+  const atLuna = advanceHours(started, started.ships.find((item) => item.id === ship.id)!.journeyTotalHours);
   const returning = atLuna.ships.find((item) => item.id === ship.id)!;
   assert.equal(returning.status, "in_transit");
   assert.equal(returning.destinationId, "earth-surface");
   assert.equal(returning.routeOrder?.phase, "returning");
   assert.equal(returning.cargo.water, 1, "destination cargo is bought and loaded before the return flight");
   assert.equal(returning.cargo.food ?? 0, 0, "outbound cargo is sold at destination");
-  const atEarth = advanceHours(atLuna, getDesign(ship.designId).travelHours);
+  const atEarth = advanceHours(atLuna, atLuna.ships.find((item) => item.id === ship.id)!.journeyTotalHours);
   const home = atEarth.ships.find((item) => item.id === ship.id)!;
   assert.equal(home.locationId, "earth-surface");
   assert.equal(home.status, "in_transit", "a repeating route immediately begins its next outbound cycle");
@@ -1022,7 +1080,7 @@ test("automated routes execute ordered physical purchases and deliveries across 
   assert.equal(routeShip.routeOrder?.waypointIndex, 0);
   assert.equal(routeShip.status, "in_transit");
 
-  const atLuna = advanceHours(route, design.travelHours);
+  const atLuna = advanceHours(route, routeShip.journeyTotalHours);
   const lunaShip = atLuna.ships.find((ship) => ship.id === vessel.id)!;
   const lunaAfter = atLuna.locations.find((location) => location.id === "luna-surface")!;
   assert.equal(lunaShip.locationId, "luna-surface");
@@ -1031,7 +1089,7 @@ test("automated routes execute ordered physical purchases and deliveries across 
   assert.equal(lunaShip.destinationId, "earth-surface");
   assert.equal(lunaShip.cargo.food, 1, "the second leg must physically purchase fresh food at Luna after unloading the first leg");
   assert.ok(atLuna.activities.some((activity) => activity.message.includes("bought 1.0 t of route cargo at Luna")), "the event log must record the second physical purchase at the waypoint");
-  const atEarth = advanceHours(atLuna, design.travelHours);
+  const atEarth = advanceHours(atLuna, lunaShip.journeyTotalHours);
   const earthShip = atEarth.ships.find((ship) => ship.id === vessel.id)!;
   const earthAfter = atEarth.locations.find((location) => location.id === "earth-surface")!;
   assert.equal(earthShip.locationId, "earth-surface");
@@ -1206,8 +1264,9 @@ test("rival carriers physically fulfil colony-funded freight contracts through l
   const origin = initial.locations.find((location) => location.id === offer.originId)!;
   const destination = initial.locations.find((location) => location.id === offer.destinationId)!;
   const profitableReward = Math.ceil(
-    getDepartureFuelCost(origin, design)
-    + carrier.dailyOperatingCostCredits * design.travelHours / 24
+    calculateShipJourney(initial, ship.id, origin.id, destination.id, { food: offer.quantityT }).plan.plannedPropellantT
+      * COMMODITIES.find((item) => item.id === "refined-fuels")!.basePrice
+    + carrier.dailyOperatingCostCredits * calculateShipJourney(initial, ship.id, origin.id, destination.id, { food: offer.quantityT }).plan.totalHours / 24
     + carrier.minimumMarginCredits
     + 1_000
   );
@@ -1228,14 +1287,14 @@ test("rival carriers physically fulfil colony-funded freight contracts through l
   assert.equal(assignedShip.status, "in_transit");
   assert.equal(assignedShip.cargo.food, offer.quantityT);
   const balanceAfterFuel = dispatched.companies.find((company) => company.id === carrier.id)!.credits;
-  assert.ok(assignedShip.fuelT < ship.fuelT, "the carrier must consume its own physical propellant");
-
-  const delivered = advanceHours(dispatched, design.travelHours);
+  const outboundHours = assignedShip.journeyTotalHours;
+  const delivered = advanceHours(dispatched, outboundHours);
   const completed = delivered.contracts.find((contract) => contract.id === offer.id)!;
   const arrivedShip = delivered.ships.find((item) => item.id === ship.id)!;
   const finalCompany = delivered.companies.find((company) => company.id === carrier.id)!;
   assert.equal(completed.status, "completed");
-  assert.equal(completed.completedAtHours, 24 + design.travelHours);
+  assert.equal(completed.completedAtHours, 24 + outboundHours);
+  assert.ok(arrivedShip.fuelT < ship.fuelT, "the carrier burns physical propellant during the planned journey");
   assert.equal(arrivedShip.activeContractId, undefined);
   assert.equal(arrivedShip.cargo.food ?? 0, 0);
   assert.ok(finalCompany.credits > balanceAfterFuel, "the carrier receives the colony's escrow only after physical delivery");
@@ -1263,7 +1322,7 @@ test("passenger contracts remove people from origin, occupy berths and disembark
   assert.equal(boarded.peopleContracts.find((item) => item.id === contract.id)!.status, "aboard");
 
   const dispatched = launchShip(boarded, ship.id, contract.destinationId);
-  const arrived = advanceHours(dispatched, design.travelHours);
+  const arrived = advanceHours(dispatched, dispatched.ships.find((item) => item.id === ship.id)!.journeyTotalHours);
   const deliveredContract = arrived.peopleContracts.find((item) => item.id === contract.id)!;
   const deliveredShip = arrived.ships.find((item) => item.id === ship.id)!;
   const luna = arrived.locations.find((item) => item.id === contract.destinationId)!;
@@ -1294,12 +1353,13 @@ test("workforce contracts move aggregate workers for a fixed term and physically
   const boarded = boardPeopleContract(accepted, contract.id);
   assert.equal(boarded.ships.find((item) => item.id === ship.id)!.passengersOnboard, contract.passengerCount);
   const outbound = launchShip(boarded, ship.id, contract.destinationId);
-  const atColony = advanceHours(outbound, design.travelHours);
+  const outboundHours = outbound.ships.find((item) => item.id === ship.id)!.journeyTotalHours;
+  const atColony = advanceHours(outbound, outboundHours);
   const workingContract = atColony.peopleContracts.find((item) => item.id === contract.id)!;
   const workingShip = atColony.ships.find((item) => item.id === ship.id)!;
   const staffedLuna = atColony.locations.find((item) => item.id === contract.destinationId)!;
   assert.equal(workingContract.status, "working");
-  assert.equal(workingContract.workEndsAtHours, design.travelHours + 48);
+  assert.equal(workingContract.workEndsAtHours, outboundHours + 48);
   assert.equal(workingShip.status, "docked");
   assert.equal(workingShip.passengersOnboard, 0);
   assert.equal(staffedLuna.colony!.populationGroups!.contractWorkers, workersBefore + contract.passengerCount);
@@ -1316,7 +1376,7 @@ test("workforce contracts move aggregate workers for a fixed term and physically
   assert.equal(returnedFromColony.colony!.populationGroups!.contractWorkers, workersBefore);
   assert.equal(returnedFromColony.population, lunaBefore.population);
 
-  const completed = advanceHours(returning, design.travelHours);
+  const completed = advanceHours(returning, returnShip.journeyTotalHours);
   const completedContract = completed.peopleContracts.find((item) => item.id === contract.id)!;
   const completedShip = completed.ships.find((item) => item.id === ship.id)!;
   assert.equal(completedContract.status, "completed");
@@ -1411,7 +1471,7 @@ test("physical player freight fulfils a colony buy order and releases payment fr
 
   const loaded = loadCargo(funded, ship.id, "food", order.quantityT);
   const departed = launchShip(loaded, ship.id, luna.id);
-  const arrived = advanceHours(departed, design.travelHours);
+  const arrived = advanceHours(departed, departed.ships.find((item) => item.id === ship.id)!.journeyTotalHours);
 
   const settled = arrived.colonyProcurementOrders.find((item) => item.id === order.id)!;
   const arrivedShip = arrived.ships.find((item) => item.id === ship.id)!;
@@ -1558,7 +1618,7 @@ test("rival carrier evaluates and physically fulfils a funded colony procurement
   assert.ok(companyAfterPurchase.credits < companyBefore, "the rival must fund its actual market purchase and departure fuel");
   assert.ok(dispatched.activities.some((activity) => activity.message.includes("dispatched") && activity.message.includes("Machine Parts")));
 
-  const delivered = advanceHours(dispatched, design.travelHours);
+  const delivered = advanceHours(dispatched, dispatched.ships.find((item) => item.id === ship.id)!.journeyTotalHours);
   const settledOrder = delivered.colonyProcurementOrders.find((item) => item.id === order.id)!;
   const deliveredShip = delivered.ships.find((item) => item.id === ship.id)!;
   const finalCompany = delivered.companies.find((item) => item.id === helio.id)!;

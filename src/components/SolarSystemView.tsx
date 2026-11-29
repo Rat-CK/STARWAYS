@@ -3,6 +3,8 @@ import { ArrowUpRight, LocateFixed, Minus, Plus, RotateCcw, Rocket } from "lucid
 import { COMMODITIES } from "../sim/seed";
 import { formatDuration, formatGameDate, getDesign } from "../sim/engine";
 import type { CelestialBody, GameState } from "../sim/types";
+import { getBodyPositionAU, getLocationPositionAU } from "../sim/orbits";
+import { getJourneyPosition as getCalculatedJourneyPosition } from "../sim/travel";
 import { centerMapOnPoint, zoomMapAtPoint } from "./mapNavigation";
 
 type Props = {
@@ -60,7 +62,6 @@ type SystemPositions = {
 type HitTarget = { kind: "body" | "ship"; id: string; x: number; y: number; radius: number };
 
 const GAME_EPOCH_DAYS_FROM_J2000 = 29219.5;
-const MOON_VISUAL_STRETCH = 8; // Small display-only exaggeration; lunar orbital period and position calculations remain unchanged.
 
 const PLANET_ELEMENTS: Record<"mercury" | "venus" | "earth" | "mars", PlanetOrbit> = {
   mercury: {
@@ -199,30 +200,43 @@ function orbitalPoint(orbit: OrbitSnapshot, meanAnomaly: number): Point {
   return { x, y };
 }
 
+const MOON_VISUAL_STRETCH = 8; // Strategic-map projection only; simulation coordinates remain physical.
+
+function projectMapPosition(position: { x: number; y: number; z: number }, simHours: number): Point {
+  const earth = getBodyPositionAU("earth", simHours);
+  const offsetX = position.x - earth.x;
+  const offsetY = position.y - earth.y;
+  const localDistance = Math.hypot(offsetX, offsetY, position.z - earth.z);
+  // The Earth–Luna system is too small to inspect at system-map scale.
+  // Stretch this local region consistently for bodies, locations and ships.
+  const stretch = localDistance > 1e-8 && localDistance < 0.01 ? MOON_VISUAL_STRETCH : 1;
+  return { x: earth.x + offsetX * stretch, y: earth.y + offsetY * stretch };
+}
+
 function getSystemPositions(simHours: number): SystemPositions {
-  const days = daysSinceJ2000(simHours);
-  const earth = orbitalPoint(planetSnapshot(PLANET_ELEMENTS.earth, days).orbit, planetSnapshot(PLANET_ELEMENTS.earth, days).meanAnomaly);
-  const moon = moonSnapshot(days);
-  const moonOffset = orbitalPoint(moon.orbit, moon.meanAnomaly);
+  const point = (id: string): Point => projectMapPosition(getBodyPositionAU(id, simHours), simHours);
   return {
-    mercury: orbitalPoint(planetSnapshot(PLANET_ELEMENTS.mercury, days).orbit, planetSnapshot(PLANET_ELEMENTS.mercury, days).meanAnomaly),
-    venus: orbitalPoint(planetSnapshot(PLANET_ELEMENTS.venus, days).orbit, planetSnapshot(PLANET_ELEMENTS.venus, days).meanAnomaly),
-    earth,
-    moon: { x: earth.x + moonOffset.x * MOON_VISUAL_STRETCH, y: earth.y + moonOffset.y * MOON_VISUAL_STRETCH },
-    mars: orbitalPoint(planetSnapshot(PLANET_ELEMENTS.mars, days).orbit, planetSnapshot(PLANET_ELEMENTS.mars, days).meanAnomaly),
-    asteroids: Object.fromEntries([
-      ["belt-prospect-01", 28], ["belt-prospect-02", 112],
-      ["belt-prospect-03", 208], ["belt-prospect-04", 296]
-    ].map(([id, phase]) => {
-      const angle = radians(Number(phase) + days / (365.25 * 3.2) * 360);
-      return [String(id), { x: 1.68 * Math.cos(angle), y: 1.68 * Math.sin(angle) }];
-    }))
+    mercury: point("mercury"),
+    venus: point("venus"),
+    earth: point("earth"),
+    moon: point("luna"),
+    mars: point("mars"),
+    asteroids: Object.fromEntries(["belt-prospect-01", "belt-prospect-02", "belt-prospect-03", "belt-prospect-04"]
+      .map((id) => [id, point(id)]))
   };
 }
 
-function locationPoint(locationId: string, positions: SystemPositions): Point {
-  if (locationId === "luna-surface") return positions.moon;
-  if (locationId === "earth-orbit") return { x: positions.earth.x + .035, y: positions.earth.y - .025 };
+function locationPoint(locationId: string, positions: SystemPositions, locations: GameState["locations"], simHours: number): Point {
+  if (locationId === "earth-orbit" || locationId === "earth-orbit-station") {
+    return { x: positions.earth.x + .035, y: positions.earth.y - .025 };
+  }
+  if (locationId === "luna-surface" || locationId === "luna") return positions.moon;
+  if (locationId === "mars-surface" || locationId === "mars") return positions.mars;
+  if (locationId === "earth-surface" || locationId === "earth") return positions.earth;
+  const location = locations.find((item) => item.id === locationId);
+  if (location) {
+    return projectMapPosition(getLocationPositionAU(location, simHours), simHours);
+  }
   if (locationId.startsWith("belt-prospect-")) return positions.asteroids[locationId] ?? positions.earth;
   return positions.earth;
 }
@@ -498,29 +512,43 @@ export default function SolarSystemView(props: Props) {
         const color = ship.status === "in_transit" ? "#ffe16a" : "#8de6a0";
         let point: Point;
         if (ship.status === "in_transit" && ship.destinationId) {
-          const start = locationPoint(ship.locationId, positions);
-          const end = locationPoint(ship.destinationId, positions);
-          const dx = end.x - start.x;
-          const dy = end.y - start.y;
-          const distance = Math.hypot(dx, dy) || .01;
-          const control = {
-            // Keep the visual bend proportional to the actual leg length. A fixed
-            // minimum made short Earth–Luna journeys draw huge loops around Luna.
-            x: (start.x + end.x) / 2 - dy * .12,
-            y: (start.y + end.y) / 2 + dx * .12
-          };
-          const progress = Math.max(0, Math.min(1, 1 - Math.max(0, ship.journeyRemainingHours - fraction) / Math.max(1, ship.journeyTotalHours)));
-          point = interpolateQuadratic(start, control, end, progress);
-          ctx.beginPath();
-          ctx.moveTo(start.x, start.y);
-          ctx.quadraticCurveTo(control.x, control.y, end.x, end.y);
+          const originLocation = current.locations.find((item) => item.id === ship.locationId);
+          const plan = ship.journeyPlan;
+          const start = plan
+            ? { x: plan.originPositionAU.x, y: plan.originPositionAU.y }
+            : locationPoint(ship.locationId, positions, current.locations, gameTime);
+          const end = plan
+            ? { x: plan.predictedDestinationPositionAU.x, y: plan.predictedDestinationPositionAU.y }
+            : locationPoint(ship.destinationId, positions, current.locations, gameTime);
+          const elapsed = (ship.journeyElapsedHours ?? Math.max(0, ship.journeyTotalHours - ship.journeyRemainingHours)) + fraction;
+          if (plan && originLocation) {
+            point = (() => {
+              return projectMapPosition(getCalculatedJourneyPosition(plan, elapsed, originLocation), plan.departureHours + elapsed);
+            })();
+            ctx.beginPath();
+            for (let sample = 0; sample <= 32; sample += 1) {
+              const sampleHours = plan.totalHours * sample / 32;
+              const samplePosition = projectMapPosition(getCalculatedJourneyPosition(plan, sampleHours, originLocation), plan.departureHours + sampleHours);
+              if (sample === 0) ctx.moveTo(samplePosition.x, samplePosition.y);
+              else ctx.lineTo(samplePosition.x, samplePosition.y);
+            }
+          } else {
+            const dx = end.x - start.x;
+            const dy = end.y - start.y;
+            const control = { x: (start.x + end.x) / 2 - dy * .12, y: (start.y + end.y) / 2 + dx * .12 };
+            const progress = Math.max(0, Math.min(1, elapsed / Math.max(1, ship.journeyTotalHours)));
+            point = interpolateQuadratic(start, control, end, progress);
+            ctx.beginPath();
+            ctx.moveTo(start.x, start.y);
+            ctx.quadraticCurveTo(control.x, control.y, end.x, end.y);
+          }
           ctx.setLineDash([.025, .035]);
           ctx.strokeStyle = "rgba(117,190,232,.65)";
           ctx.lineWidth = 1 / scale;
           ctx.stroke();
           ctx.setLineDash([]);
         } else {
-          const anchor = locationPoint(ship.locationId, positions);
+          const anchor = locationPoint(ship.locationId, positions, current.locations, gameTime);
           const index = dockedCounts.get(ship.locationId) ?? 0;
           dockedCounts.set(ship.locationId, index + 1);
           const angle = index * 2.399;

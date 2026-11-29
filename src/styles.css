@@ -1129,3 +1129,39 @@ select, input { min-height: 31px; padding: 5px 8px; border: 1px solid var(--line
   .system-route-manifest { grid-template-columns:1fr; }
   .system-route-manifest > div { grid-column:auto; }
 }
+
+
+/* 0.6.4 — live propulsion and journey telemetry */
+.journey-telemetry {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 5px;
+  min-width: 0;
+  padding-top: 4px;
+  border-top: 1px solid var(--line-soft);
+}
+.journey-telemetry small {
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.journey-status .journey-telemetry { margin-top: 3px; }
+
+.sail-orientation-control {
+  display: grid;
+  gap: 7px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.sail-orientation-control label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: .08em;
+}
+.sail-orientation-control label strong { color: var(--accent); }
+.sail-orientation-control input { width: 100%; accent-color: var(--accent); }
+.sail-orientation-control small { color: var(--dim); font-size: 9px; line-height: 1.4; }

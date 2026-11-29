@@ -9,6 +9,7 @@ import { transferCommodity } from "./transactions";
 import { refreshMarketNeedProfiles } from "./procurement";
 import { marketHistoryKey, recordMarketPricePoint } from "./marketHistory";
 import { findCrossCompanyMatches } from "./marketOrderMatching";
+import { calculateShipTravel, calculateTravel, getJourneyPhase, getJourneyPosition, getJourneyVelocity, journeyFuelBurnBetween } from "./travel";
 import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, getCompanyWarehouseTotalT, reserveCompanyWarehouseStock } from "./companyWarehouse";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
@@ -31,12 +32,39 @@ export function getLocation(state: GameState, locationId: string): Location {
 export function getCargoLoadLimit(location: Location, design: ShipDesign): number {
   return round3(Math.min(design.capacityT, location.logistics?.cargoHandlingLimitT ?? 8));
 }
-export function getDepartureFuelRequirement(location: Location, design: ShipDesign): number {
-  return round3(design.fuelPerTripT * (location.logistics?.departureFuelMultiplier ?? 1));
+/** Legacy distance-free estimate; all real dispatches use calculateShipTravel. */
+export function getDepartureFuelRequirement(location: Location, design: ShipDesign, distanceAU = 0, massT = design.referenceMassT): number {
+  if (design.propulsion === "Solar sail") return 0;
+  return round3((design.propellantBaseT + design.propellantPerAUT * Math.max(0, distanceAU))
+    * (Math.max(0, massT) / design.referenceMassT) * (location.logistics?.departureFuelMultiplier ?? 1));
 }
-export function getDepartureFuelCost(location: Location, design: ShipDesign): number {
-  return round3(getDepartureFuelRequirement(location, design) * (COMMODITIES.find((item) => item.id === "refined-fuels")?.basePrice ?? 0));
+export function getDepartureFuelCost(location: Location, design: ShipDesign, distanceAU = 0, massT = design.referenceMassT): number {
+  return round3(getDepartureFuelRequirement(location, design, distanceAU, massT)
+    * (COMMODITIES.find((item) => item.id === "refined-fuels")?.basePrice ?? 0));
 }
+
+/** Authoritative estimate used by fleet controls and route planning. */
+export function calculateShipJourney(
+  state: GameState, shipId: string, originId: string, destinationId: string,
+  cargo?: Partial<Record<CommodityId, number>>, departureHours = state.simHours
+) {
+  const ship = state.ships.find((item) => item.id === shipId);
+  if (!ship) throw new Error("Select a vessel first.");
+  const origin = getLocation(state, originId);
+  const destination = getLocation(state, destinationId);
+  const forecastShip = cargo ? { ...ship, cargo } : ship;
+  return calculateShipTravel(origin, destination, getDesign(ship.designId), forecastShip, departureHours);
+}
+export function setShipSailOrientation(state: GameState, shipId: string, orientationDeg: number): GameState {
+  const next = structuredClone(state);
+  const ship = next.ships.find((item) => item.id === shipId);
+  if (!ship) throw new Error("Select a vessel first.");
+  if (ship.status !== "docked") throw new Error("Sail orientation can only be set while the vessel is docked.");
+  if (getDesign(ship.designId).propulsion !== "Solar sail") throw new Error("Only solar-sail vessels have sail orientation.");
+  ship.sailOrientationDeg = Math.round(clamp(orientationDeg, -80, 80) * 10) / 10;
+  return next;
+}
+
 export function getShipFuelCapacity(design: ShipDesign): number {
   return round3(design.fuelCapacityT);
 }
@@ -832,7 +860,14 @@ function processPeopleContractEvents(state: GameState): void {
     const ship = contract.assignedShipId ? state.ships.find((item) => item.id === contract.assignedShipId) : undefined;
     const destination = state.locations.find((item) => item.id === contract.destinationId);
     if (!ship || !destination || ship.status !== "docked" || ship.locationId !== contract.destinationId) continue;
-    const fuelCost = getDepartureFuelCost(destination, getDesign(ship.designId));
+    const returnDesign = getDesign(ship.designId);
+    const returnPlan = calculateShipTravel(destination, getLocation(state, contract.originId), returnDesign,
+      { ...ship, passengersOnboard: contract.passengerCount }, state.simHours).plan;
+    const fuelCost = round3(returnPlan.plannedPropellantT * commodityDefinition("refined-fuels").basePrice);
+    if ((ship.fuelT ?? 0) + 0.0001 < returnPlan.plannedPropellantT) {
+      addActivity(state, ship.name + " cannot start the workforce return: insufficient propellant for the calculated journey.", "economy");
+      continue;
+    }
     if (getCompanyCredits(state, ship.ownerCompanyId) + 0.0001 < fuelCost) {
       addActivity(state, ship.name + " cannot fund the required workforce return departure; " + Math.round(fuelCost).toLocaleString("en-GB") + " cr. is needed.", "economy");
       continue;
@@ -936,16 +971,24 @@ function launchShipInPlace(state: GameState, ship: Ship, destinationId: string):
   const origin = getLocation(state, ship.locationId);
   const cargoT = Object.values(ship.cargo).reduce((sum, value) => sum + (value ?? 0), 0);
   if (cargoT > getCargoLoadLimit(origin, design) + 0.0001) throw new Error("The cargo load exceeds the local facility limit.");
-  const fuelRequired = getDepartureFuelRequirement(origin, design);
-  if ((ship.fuelT ?? 0) + 0.0001 < fuelRequired) {
-    throw new Error(`Insufficient propellant: ${(ship.fuelT ?? 0).toFixed(2)} t aboard; ${fuelRequired.toFixed(2)} t required. Refuel at ${origin.name} before departure.`);
+  const calculation = calculateShipTravel(origin, destination, design, ship, state.simHours);
+  if (!calculation.feasible) throw new Error(calculation.failureReason ?? "The selected vessel cannot complete this journey.");
+  const plan = calculation.plan;
+  if ((ship.fuelT ?? 0) + 0.0001 < plan.plannedPropellantT) {
+    throw new Error("Insufficient propellant: " + (ship.fuelT ?? 0).toFixed(2) + " t aboard; "
+      + plan.plannedPropellantT.toFixed(2) + " t required for the calculated journey. Refuel at " + origin.name + " before departure.");
   }
-  ship.fuelT = round3(Math.max(0, (ship.fuelT ?? 0) - fuelRequired));
   if (ship.routeOrder) ship.routeOrder.blockedReason = undefined;
   ship.status = "in_transit";
   ship.destinationId = destinationId;
-  ship.journeyRemainingHours = design.travelHours;
-  ship.journeyTotalHours = design.travelHours;
+  ship.journeyRemainingHours = plan.totalHours;
+  ship.journeyTotalHours = plan.totalHours;
+  ship.journeyElapsedHours = 0;
+  ship.journeyPhase = getJourneyPhase(plan, 0);
+  ship.journeyPlan = plan;
+  ship.journeyPropellantConsumedT = 0;
+  ship.journeyVelocityMps = 0;
+  ship.journeyPositionAU = plan.originPositionAU;
   addActivity(state, `${ship.name} departed ${origin.name} for ${destination.name}.`, "ship");
 }
 export function refuelShip(state: GameState, shipId: string, requestedT?: number): GameState {
@@ -955,6 +998,7 @@ export function refuelShip(state: GameState, shipId: string, requestedT?: number
   if (ship.status !== "docked") throw new Error("A vessel can only refuel while docked.");
   const design = getDesign(ship.designId);
   const capacity = getShipFuelCapacity(design);
+  if (capacity <= 0 || design.propulsion === "Solar sail") throw new Error("Solar-sail vessels do not use conventional propellant.");
   const room = round3(Math.max(0, capacity - (ship.fuelT ?? 0)));
   if (room <= 0.0001) throw new Error("The vessel's propellant tanks are already full.");
   const location = getLocation(next, ship.locationId);
@@ -1022,8 +1066,13 @@ function dispatchAutomatedOutbound(state: GameState, ship: Ship, manifest?: Part
     purchaseCost += purchaseQuote.totalCost;
   }
   if (total > getCargoLoadLimit(origin, design) + 0.0001) throw new Error("The route exceeds local cargo handling capacity.");
-  const fuelRequired = getDepartureFuelRequirement(origin, design);
-  if ((ship.fuelT ?? 0) + 0.0001 < fuelRequired) throw new Error(`Insufficient propellant for route departure: ${fuelRequired.toFixed(2)} t required, ${(ship.fuelT ?? 0).toFixed(2)} t aboard.`);
+  const forecastCargo = { ...ship.cargo };
+  for (const item of requested) forecastCargo[item.id] = round3((forecastCargo[item.id] ?? 0) + item.quantity);
+  const preview = calculateShipTravel(origin, getLocation(state, targetId), design, { ...ship, cargo: forecastCargo }, state.simHours);
+  if (!preview.feasible) throw new Error(preview.failureReason ?? "The route is not feasible.");
+  if ((ship.fuelT ?? 0) + 0.0001 < preview.plan.plannedPropellantT) {
+    throw new Error("Insufficient propellant for route departure: " + preview.plan.plannedPropellantT.toFixed(2) + " t required, " + (ship.fuelT ?? 0).toFixed(2) + " t aboard.");
+  }
   if (getCompanyCredits(state, ship.ownerCompanyId) + 0.0001 < purchaseCost) throw new Error("Insufficient credits for route cargo.");
   for (const item of requested) {
     transferCommodity(origin.inventory, ship.cargo, item.id, item.quantity);
@@ -1266,6 +1315,13 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
     ship.destinationId = undefined;
     ship.journeyRemainingHours = 0;
     ship.journeyTotalHours = 0;
+    ship.journeyElapsedHours = 0;
+    ship.journeyPhase = undefined;
+    ship.journeyPlan = undefined;
+    ship.journeyPropellantConsumedT = 0;
+    ship.journeyLegacyFuelSettled = false;
+    ship.journeyVelocityMps = 0;
+    ship.journeyPositionAU = undefined;
     ship.cargo = remaining;
 
     const peopleContract = ship.activePeopleContractId
@@ -1802,9 +1858,7 @@ function findBestAITrade(state: GameState, company: AICompany, ship: Ship): AITr
   if (ship.status !== "docked" || ship.routeOrder || Object.values(ship.cargo).some((amount) => (amount ?? 0) > 0)) return undefined;
   const origin = getLocation(state, ship.locationId);
   const design = getDesign(ship.designId);
-  if ((ship.fuelT ?? 0) + 0.0001 < getDepartureFuelRequirement(origin, design)) return undefined;
   const capacity = getCargoLoadLimit(origin, design);
-  const outboundFuel = getDepartureFuelCost(origin, design);
   let best: AITradePlan | undefined;
 
   for (const commodityId of company.preferredCommodities) {
@@ -1822,7 +1876,14 @@ function findBestAITrade(state: GameState, company: AICompany, ship: Ship): AITr
       if (destination.id === origin.id) continue;
       const delivery = quoteDeliveryWithColonyOrders(state, destination, commodityId, quantity);
       if (delivery.acceptedT + 0.0001 < quantity) continue;
-      const returnFuel = getDepartureFuelCost(destination, design);
+      const outbound = calculateTravel({ origin, destination, design, departureHours: state.simHours, cargoMassT: quantity });
+      if (!outbound.feasible || (ship.fuelT ?? 0) + 0.0001 < outbound.plan.plannedPropellantT) continue;
+      const returnPlan = calculateTravel({ origin: destination, destination: origin, design,
+        departureHours: state.simHours + outbound.plan.totalHours, cargoMassT: 0 });
+      if (!returnPlan.feasible) continue;
+      const fuelPrice = commodityDefinition("refined-fuels").basePrice;
+      const outboundFuel = round3(outbound.plan.plannedPropellantT * fuelPrice);
+      const returnFuel = round3(returnPlan.plan.plannedPropellantT * fuelPrice);
       const expectedProfit = round3(delivery.revenue - purchase.totalCost - outboundFuel - returnFuel);
       if (expectedProfit < company.minimumMarginCredits) continue;
       if (getCompanyCredits(state, company.id) - purchase.totalCost - outboundFuel - returnFuel < company.operatingReserveCredits) continue;
@@ -1857,12 +1918,13 @@ function dispatchAICompanyCargoContract(state: GameState, company: AICompany, sh
     .map((contract) => {
       const origin = getLocation(state, contract.originId);
       const destination = getLocation(state, contract.destinationId);
-      const fuelCost = getDepartureFuelCost(origin, design);
-      const fuelRequiredT = getDepartureFuelRequirement(origin, design);
-      const operatingCost = company.dailyOperatingCostCredits * design.travelHours / 24;
-      return { contract, origin, destination, fuelCost, fuelRequiredT, margin: contract.rewardCredits - fuelCost - operatingCost };
+      const travel = calculateTravel({ origin, destination, design, departureHours: state.simHours, cargoMassT: contract.quantityT });
+      const fuelRequiredT = travel.plan.plannedPropellantT;
+      const fuelCost = round3(fuelRequiredT * commodityDefinition("refined-fuels").basePrice);
+      const operatingCost = company.dailyOperatingCostCredits * travel.plan.totalHours / 24;
+      return { contract, origin, destination, fuelCost, fuelRequiredT, plannedDurationHours: travel.plan.totalHours, feasible: travel.feasible, margin: contract.rewardCredits - fuelCost - operatingCost };
     })
-    .filter(({ contract, origin, destination, fuelCost, fuelRequiredT, margin }) => {
+    .filter(({ contract, origin, destination, fuelCost, fuelRequiredT, plannedDurationHours, feasible, margin }) => {
       const capacity = destination.marketNeeds[contract.commodityId]?.storageCapacityT
         ?? destination.marketCapacity[contract.commodityId] ?? Infinity;
       const inbound = getContractReservedInboundT(state, destination.id, contract.commodityId);
@@ -1871,7 +1933,7 @@ function dispatchAICompanyCargoContract(state: GameState, company: AICompany, sh
         && Math.abs(contract.quantityT / design.slotSizeT - Math.round(contract.quantityT / design.slotSizeT)) <= 0.0001
         && getMarketAvailableStock(origin, contract.commodityId) + 0.0001 >= contract.quantityT
         && (destination.inventory[contract.commodityId] ?? 0) + inbound + contract.quantityT <= capacity + 0.0001
-        && state.simHours + design.travelHours <= contract.deliveryDeadlineHours + 0.0001
+        && feasible && state.simHours + plannedDurationHours <= contract.deliveryDeadlineHours + 0.0001
         && company.credits + 0.0001 >= fuelCost
         && (ship.fuelT ?? 0) + 0.0001 >= fuelRequiredT
         && margin >= company.minimumMarginCredits;
@@ -1899,7 +1961,12 @@ function refuelAICompanyShip(state: GameState, company: AICompany, ship: Ship): 
   if (ship.status !== "docked") return false;
   const design = getDesign(ship.designId);
   const location = getLocation(state, ship.locationId);
-  const required = getDepartureFuelRequirement(location, design);
+  const destinationId = ship.routeOrder?.phase === "returning" ? ship.routeOrder.originId : ship.routeOrder?.destinationId;
+  const cargo = ship.routeOrder && ship.routeOrder.phase !== "returning" ? { ...ship.routeOrder.manifest } : { ...ship.cargo };
+  const destination = destinationId ? state.locations.find((item) => item.id === destinationId) : undefined;
+  const required = destination
+    ? calculateShipTravel(location, destination, design, { ...ship, cargo }, state.simHours).plan.plannedPropellantT
+    : design.fuelCapacityT;
   const deficit = round3(Math.max(0, required - (ship.fuelT ?? 0)));
   if (deficit <= 0.0001) return false;
   const quantity = round3(Math.min(deficit, getMarketAvailableStock(location, "refined-fuels")));
@@ -2427,10 +2494,35 @@ function tickMinute(state: GameState): void {
   }
   const arrivingShips: Ship[] = [];
   for (const ship of state.ships) {
-    if (ship.status !== "in_transit") continue;
-    ship.journeyRemainingHours -= 1 / 60;
-    // Minute-sized floating-point decrements can leave a tiny positive
-    // remainder at the exact scheduled arrival boundary.
+    if (ship.status !== "in_transit" || !ship.destinationId) continue;
+    if (!ship.journeyPlan) {
+      // Backwards-compatible migration for legacy saves captured mid-flight.
+      const origin = state.locations.find((item) => item.id === ship.locationId);
+      const destination = state.locations.find((item) => item.id === ship.destinationId);
+      if (!origin || !destination) continue;
+      const legacyProgress = ship.journeyTotalHours > 0
+        ? clamp(1 - ship.journeyRemainingHours / ship.journeyTotalHours, 0, 1) : 0;
+      const migrated = calculateShipTravel(origin, destination, getDesign(ship.designId), ship, state.simHours);
+      ship.journeyPlan = migrated.plan;
+      ship.journeyTotalHours = migrated.plan.totalHours;
+      ship.journeyElapsedHours = migrated.plan.totalHours * legacyProgress;
+      ship.journeyRemainingHours = Math.max(0, migrated.plan.totalHours - (ship.journeyElapsedHours ?? 0));
+      ship.journeyPropellantConsumedT = migrated.plan.plannedPropellantT;
+      ship.journeyLegacyFuelSettled = true;
+    }
+    const plan = ship.journeyPlan;
+    if (!plan) continue;
+    const previousElapsed = ship.journeyElapsedHours ?? Math.max(0, plan.totalHours - ship.journeyRemainingHours);
+    const nextElapsed = Math.min(plan.totalHours, previousElapsed + 1 / 60);
+    const burn = ship.journeyLegacyFuelSettled ? 0 : journeyFuelBurnBetween(plan, previousElapsed, nextElapsed);
+    ship.fuelT = Math.max(0, (ship.fuelT ?? 0) - burn);
+    ship.journeyPropellantConsumedT = (ship.journeyPropellantConsumedT ?? 0) + burn;
+    ship.journeyElapsedHours = nextElapsed;
+    ship.journeyRemainingHours = Math.max(0, plan.totalHours - nextElapsed);
+    ship.journeyPhase = getJourneyPhase(plan, nextElapsed);
+    ship.journeyVelocityMps = getJourneyVelocity(plan, nextElapsed);
+    const journeyOrigin = state.locations.find((item) => item.id === ship.locationId);
+    if (journeyOrigin) ship.journeyPositionAU = getJourneyPosition(plan, nextElapsed, journeyOrigin);
     if (ship.journeyRemainingHours <= 1e-9) arrivingShips.push(ship);
   }
   if (arrivingShips.length > 0) completeArrivalBatch(state, arrivingShips);
