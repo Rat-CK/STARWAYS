@@ -1031,7 +1031,7 @@ function dispatchAutomatedOutbound(state: GameState, ship: Ship, manifest?: Part
   // Cargo is bought from real local stock before launch. Propellant is a
   // separate physical inventory aboard the ship and is consumed by launch.
   changeCompanyCredits(state, ship.ownerCompanyId, -purchaseCost);
-  addActivity(state, `${ship.name} bought ${total.toFixed(1)} t of route cargo at ${origin.name} for ${Math.round(purchaseCost).toLocaleString()} cr.`, "trade");
+  if (total > 0) addActivity(state, `${ship.name} bought ${total.toFixed(1)} t of route cargo at ${origin.name} for ${Math.round(purchaseCost).toLocaleString()} cr.`, "trade");
   launchShipInPlace(state, ship, targetId);
 }
 export function startAutomatedRoute(
