@@ -77,7 +77,7 @@ The current simulation suite contains 53 tests. The latest fully verified build 
 
 ## 0.6.2 verification
 
-The 0.6.2 branch adds two navigation regression tests. Final CI evidence will be recorded after the branch build and simulation suite complete.
+The 0.6.2 branch adds two navigation regression tests. Final CI evidence is pending the branch build and simulation suite.
 
 ## Requirements traceability
 
