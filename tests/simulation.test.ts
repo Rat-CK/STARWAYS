@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "../src/sim/markets";
 import { COMMODITIES, createInitialState } from "../src/sim/seed";
-import { acceptCargoContract, advanceHours, getDepartureFuelCost, getDesign, launchShip, pickupCargoContract, purchaseGoods, startAutomatedRoute, startResourceSurvey } from "../src/sim/engine";
+import { acceptCargoContract, advanceHours, cancelMarketOrder, getDepartureFuelCost, getDesign, launchShip, pickupCargoContract, placeMarketOrder, purchaseGoods, startAutomatedRoute, startResourceSurvey } from "../src/sim/engine";
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
 import { WORLD_PROFILES } from "../src/sim/worlds";
@@ -235,7 +235,7 @@ test("legacy save migration keeps saved stocks and time without inventing new-ga
   const earth = restored.locations.find((location) => location.id === "earth-surface")!;
   const luna = restored.locations.find((location) => location.id === "luna-surface")!;
 
-  assert.equal(restored.schemaVersion, 8);
+  assert.equal(restored.schemaVersion, 9);
   assert.equal(restored.simHours, 48);
   assert.equal(restored.credits, 12_345);
   assert.equal(earth.inventory.food, 125);
@@ -500,6 +500,111 @@ test("automated routes execute ordered physical purchases and deliveries across 
   assert.ok(atEarth.activities.some((activity) => activity.message.includes("arrived at Earth. Sold 1.0 t Food")), "the final waypoint must settle the second physical delivery at Earth");
   assert.throws(() => startAutomatedRoute(initial, vessel.id, "luna-surface", { food: 1 }, false, ["luna-surface"]), /same delivery stop twice/);
 });
+
+test("buy orders escrow funds, partially fill against physical stock and release the remainder on cancellation", () => {
+  const initial = createInitialState();
+  const earth = initial.locations.find((location) => location.id === "earth-surface")!;
+  earth.inventory.food = 0.5;
+  earth.consumptionPerDay.food = 0;
+  earth.productionPerDay.food = 0;
+  const limit = 100_000;
+  const beforeCredits = initial.credits;
+
+  const placed = placeMarketOrder(initial, earth.id, "food", "buy", 1, limit, 168);
+  const order = placed.marketOrders[0];
+  const placedEarth = placed.locations.find((location) => location.id === earth.id)!;
+  assert.equal(order.status, "partial");
+  assert.equal(order.remainingT, 0.5);
+  assert.equal(order.escrowedFundsCredits, 50_000);
+  assert.equal(placedEarth.inventory.food, 0);
+  assert.equal(placedEarth.companyInventory.food, 0.5);
+  assert.ok(placed.credits < beforeCredits, "the purchase cost and remaining escrow must be unavailable");
+
+  const cancelled = cancelMarketOrder(placed, order.id);
+  const cancelledOrder = cancelled.marketOrders[0];
+  const cancelledEarth = cancelled.locations.find((location) => location.id === earth.id)!;
+  assert.equal(cancelledOrder.status, "cancelled");
+  assert.equal(cancelledOrder.escrowedFundsCredits, 0);
+  assert.equal(cancelledOrder.remainingT, 0.5);
+  assert.equal(cancelledEarth.companyInventory.food, 0.5);
+  assert.ok(cancelled.credits > placed.credits, "cancellation must release the remaining buy-order escrow");
+  assert.throws(() => cancelMarketOrder(cancelled, order.id), /no longer active/);
+});
+
+test("sell orders reserve physical company stock and partially settle only eligible local demand", () => {
+  const initial = createInitialState();
+  const earth = initial.locations.find((location) => location.id === "earth-surface")!;
+  earth.companyInventory.food = 2;
+  earth.inventory.food = 0;
+  earth.consumptionPerDay.food = 0;
+  earth.productionPerDay.food = 0;
+  earth.marketNeeds.food = {
+    emergencyDemandT: 0.5,
+    expansionDemandT: 0,
+    operationalDemandT: 0,
+    reserveTargetT: 0,
+    storageCapacityT: 10
+  };
+  const beforeCredits = initial.credits;
+  const limit = Math.round(COMMODITIES.find((item) => item.id === "food")!.basePrice * 1.5);
+
+  const placed = placeMarketOrder(initial, earth.id, "food", "sell", 1, limit, 168);
+  const order = placed.marketOrders[0];
+  const placedEarth = placed.locations.find((location) => location.id === earth.id)!;
+  assert.equal(order.status, "partial");
+  assert.equal(order.remainingT, 0.5);
+  assert.equal(order.escrowedFundsCredits, 0);
+  assert.equal(placedEarth.companyInventory.food, 1, "the full sell quantity is reserved before matching");
+  assert.equal(placedEarth.inventory.food, 0.5, "only the emergency-demand tier should be accepted at this limit");
+  assert.ok(placed.credits > beforeCredits, "the accepted half-tonne is paid immediately");
+
+  const cancelled = cancelMarketOrder(placed, order.id);
+  const cancelledEarth = cancelled.locations.find((location) => location.id === earth.id)!;
+  assert.equal(cancelled.marketOrders[0].status, "cancelled");
+  assert.equal(cancelledEarth.companyInventory.food, 1.5, "cancelling restores only the unfilled physical reservation");
+  assert.equal(cancelledEarth.inventory.food, 0.5, "settled goods remain in the local market");
+  assert.throws(() => placeMarketOrder(initial, earth.id, "food", "sell", 3, limit), /uncommitted physical company stock/);
+});
+
+test("market orders use price priority, expire on time and refund reserved funds", () => {
+  const initial = createInitialState();
+  const earth = initial.locations.find((location) => location.id === "earth-surface")!;
+  earth.inventory.food = 0;
+  earth.consumptionPerDay.food = 0;
+  earth.productionPerDay.food = 0;
+  const basePrice = COMMODITIES.find((item) => item.id === "food")!.basePrice;
+
+  const first = placeMarketOrder(initial, earth.id, "food", "buy", 0.75, basePrice * 1.9, 168);
+  const second = placeMarketOrder(first, earth.id, "food", "buy", 0.75, basePrice * 2, 168);
+  assert.equal(second.marketOrders[0].status, "open");
+  assert.equal(second.marketOrders[1].status, "open");
+  assert.ok(second.credits < initial.credits, "both orders must reserve capital before any matching stock exists");
+
+  const withSupply = structuredClone(second);
+  withSupply.locations.find((location) => location.id === earth.id)!.inventory.food = 1;
+  const cleared = advanceHours(withSupply, 6);
+  assert.equal(cleared.marketOrders[1].status, "filled", "higher limit price must receive the first available stock");
+  assert.equal(cleared.marketOrders[1].remainingT, 0);
+  assert.equal(cleared.marketOrders[0].status, "partial");
+  assert.equal(cleared.marketOrders[0].remainingT, 0.5);
+  const clearedEarth = cleared.locations.find((location) => location.id === earth.id)!;
+  assert.equal(clearedEarth.companyInventory.food, 1);
+
+  const expiryStart = createInitialState();
+  const expiryEarth = expiryStart.locations.find((location) => location.id === "earth-surface")!;
+  expiryEarth.inventory.food = 0;
+  expiryEarth.consumptionPerDay.food = 0;
+  expiryEarth.productionPerDay.food = 0;
+  const beforeExpiry = expiryStart.credits;
+  const resting = placeMarketOrder(expiryStart, expiryEarth.id, "food", "buy", 1, 1, 1);
+  assert.equal(resting.marketOrders[0].status, "open");
+  assert.equal(resting.marketOrders[0].escrowedFundsCredits, 1);
+  const expired = advanceHours(resting, 1);
+  assert.equal(expired.marketOrders[0].status, "expired");
+  assert.equal(expired.marketOrders[0].escrowedFundsCredits, 0);
+  assert.equal(expired.credits, beforeExpiry);
+});
+
 test("one-year simulation preserves physical inventory, deposit, fleet and contract invariants", () => {
   const state = advanceHours(createInitialState(), 24 * 365);
   assertLongRunInvariants(state, 1);
