@@ -883,7 +883,7 @@ function App() {
         )}
       </main>
 
-      <footer className="status-footer"><span><i/> STARWAYS SIMULATION ENVIRONMENT</span><span>PHYSICAL INVENTORY · LOCAL MARKETS · CONTINUOUS CLOCK</span><span>PRE-ALPHA 0.5.5 DEVELOPMENT</span></footer>
+      <footer className="status-footer"><span><i/> STARWAYS SIMULATION ENVIRONMENT</span><span>PHYSICAL INVENTORY · LOCAL MARKETS · CONTINUOUS CLOCK</span><span>PRE-ALPHA 0.5.3 PACKAGE · 0.5.5 BUILD TRACK</span></footer>
     </div>
   );
 }
