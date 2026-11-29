@@ -20,7 +20,7 @@ export function recordMarketPricePoint(
   history: MarketPriceHistory,
   key: string,
   point: MarketPricePoint,
-  maxPoints = 180
+  maxPoints = 365
 ): void {
   if (!key || !Number.isFinite(point.simHours) || point.simHours < 0) return;
   if (![point.stockT, point.referencePrice, point.marginalBuyPrice, point.marginalSellPrice]
