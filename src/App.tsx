@@ -121,6 +121,37 @@ function App() {
   const selectedDesign = selectedShip ? getDesign(selectedShip.designId) : undefined;
   const fleetInTransit = playerShips.filter((ship) => ship.status === "in_transit").length;
   const cargoInTransit = playerShips.reduce((sum, ship) => sum + Object.values(ship.cargo).reduce((value, quantity) => value + (quantity ?? 0), 0), 0);
+  const playerShipIds = new Set(playerShips.map((ship) => ship.id));
+  const playerActiveCargoContracts = game.contracts.filter((contract) =>
+    !!contract.assignedShipId && playerShipIds.has(contract.assignedShipId)
+    && (contract.status === "accepted" || contract.status === "picked_up")
+  );
+  const playerActivePeopleContracts = game.peopleContracts.filter((contract) =>
+    !!contract.assignedShipId && playerShipIds.has(contract.assignedShipId)
+    && ["accepted", "aboard", "working", "return_due", "returning"].includes(contract.status)
+  );
+  const playerBuyOrderEscrow = game.marketOrders.filter((order) => order.ownerCompanyId === "player"
+    && order.side === "buy" && ["open", "partial"].includes(order.status))
+    .reduce((sum, order) => sum + order.escrowedFundsCredits, 0);
+  const playerReservedSellStock = game.marketOrders.filter((order) => order.ownerCompanyId === "player"
+    && order.side === "sell" && ["open", "partial"].includes(order.status))
+    .reduce((sum, order) => sum + order.remainingT, 0);
+  const playerContractEscrowReceivable =
+    playerActiveCargoContracts.reduce((sum, contract) => sum + contract.escrowedCredits, 0)
+    + playerActivePeopleContracts.reduce((sum, contract) => sum + contract.escrowedCredits, 0);
+  const playerCompletedContractReceipts =
+    game.contracts.filter((contract) => contract.status === "completed" && !!contract.assignedShipId && playerShipIds.has(contract.assignedShipId))
+      .reduce((sum, contract) => sum + contract.rewardCredits, 0)
+    + game.peopleContracts.filter((contract) => contract.status === "completed" && !!contract.assignedShipId && playerShipIds.has(contract.assignedShipId))
+      .reduce((sum, contract) => sum + contract.rewardCredits, 0);
+  const playerSellOrderReceipts = game.marketOrders.filter((order) => order.ownerCompanyId === "player" && order.side === "sell")
+    .reduce((sum, order) => sum + (order.quantityT - order.remainingT) * order.limitPriceCreditsPerT, 0);
+  const playerWarehouseTotals = COMMODITIES.reduce((totals, commodity) => {
+    totals[commodity.id] = game.locations.reduce((sum, location) => sum + (location.companyInventory[commodity.id] ?? 0), 0);
+    return totals;
+  }, {} as Partial<Record<CommodityId, number>>);
+  const playerWarehouseTonnes = Object.values(playerWarehouseTotals).reduce((sum, quantity) => sum + (quantity ?? 0), 0);
+  const playerPassengersOnboard = playerShips.reduce((sum, ship) => sum + (ship.passengersOnboard ?? 0), 0);
   const events = useMemo(() => game.activities.slice(0, 12), [game.activities]);
   const routeOrigin = selectedShip ? game.locations.find((location) => location.id === selectedShip.locationId) : undefined;
   const routeDestination = game.locations.find((location) => location.id === routeDestinationId);
@@ -336,6 +367,77 @@ function App() {
 
         {page === "companies" && (
           <div className="companies-layout">
+            <section className="panel player-company-panel">
+              <div className="panel-top">
+                <div><span className="eyebrow">OWNER-OPERATED COMMERCIAL CARRIER</span><h1>STARWAYS Logistics</h1><p>Your independent transport business: cash, physical stock, fleet, contracted work and outstanding commitments.</p></div>
+                <span className="company-status active">YOUR COMPANY</span>
+              </div>
+              <div className="player-account-grid">
+                <div><span>AVAILABLE CASH</span><strong>{currency(game.credits)}</strong></div>
+                <div><span>BUY-ORDER ESCROW</span><strong>{currency(playerBuyOrderEscrow)}</strong></div>
+                <div><span>SELL STOCK RESERVED</span><strong>{tonnes(playerReservedSellStock)}</strong></div>
+                <div><span>CONTRACT ESCROW RECEIVABLE</span><strong>{currency(playerContractEscrowReceivable)}</strong></div>
+                <div><span>COMPLETED CONTRACT PAYMENTS</span><strong>{currency(playerCompletedContractReceipts)}</strong></div>
+                <div><span>SELL-ORDER RECEIPTS</span><strong>{currency(playerSellOrderReceipts)}</strong></div>
+              </div>
+              <div className="player-company-pulse">
+                <div><strong>{playerShips.length}</strong><span>FLEET VESSELS</span></div>
+                <div><strong>{fleetInTransit}</strong><span>UNDERWAY</span></div>
+                <div><strong>{tonnes(playerWarehouseTonnes)}</strong><span>WAREHOUSE STOCK</span></div>
+                <div><strong>{tonnes(cargoInTransit)}</strong><span>CARGO ABOARD</span></div>
+                <div><strong>{playerPassengersOnboard}</strong><span>PASSENGERS ABOARD</span></div>
+                <div><strong>{playerActiveCargoContracts.length + playerActivePeopleContracts.length}</strong><span>ACTIVE CONTRACTS</span></div>
+              </div>
+              <div className="player-company-columns">
+                <section>
+                  <div className="section-line"><span>COMPANY WAREHOUSES</span><strong>{game.locations.filter((location) => Object.values(location.companyInventory).some((quantity) => (quantity ?? 0) > 0)).length} LOCATIONS</strong></div>
+                  {game.locations.map((location) => {
+                    const localStock = COMMODITIES.filter((item) => (location.companyInventory[item.id] ?? 0) > 0);
+                    if (localStock.length === 0) return null;
+                    const localTonnes = localStock.reduce((sum, item) => sum + (location.companyInventory[item.id] ?? 0), 0);
+                    return <div className="player-warehouse-row" key={location.id}>
+                      <div><strong>{location.name}</strong><small>{localStock.map((item) => item.shortName + " " + tonnes(location.companyInventory[item.id] ?? 0)).join(" · ")}</small></div>
+                      <b>{tonnes(localTonnes)}</b>
+                    </div>;
+                  })}
+                  {playerWarehouseTonnes <= 0 && <p className="empty-note">No company-owned goods are currently held in local warehouses.</p>}
+                  <div className="section-line"><span>SHIPYARD MATERIAL ASSETS</span></div>
+                  <div className="player-warehouse-row"><div><strong>Earth shipyard</strong><small>{tonnes(game.shipyardMaterials.metals)} refined metals · {tonnes(game.shipyardMaterials.machinery)} machine parts</small></div><b>{Object.values(game.shipyardStock).reduce((sum, stock) => sum + stock, 0)} completed ships</b></div>
+                </section>
+                <section>
+                  <div className="section-line"><span>FLEET & CURRENT ASSIGNMENTS</span><strong>{playerShips.length} SHIPS</strong></div>
+                  {playerShips.map((ship) => {
+                    const location = game.locations.find((item) => item.id === ship.locationId);
+                    const destination = ship.destinationId ? game.locations.find((item) => item.id === ship.destinationId) : undefined;
+                    const design = getDesign(ship.designId);
+                    const cargo = COMMODITIES.filter((item) => (ship.cargo[item.id] ?? 0) > 0);
+                    const assignment = ship.activeContractId ? "FREIGHT " + ship.activeContractId
+                      : ship.activePeopleContractId ? "PEOPLE " + ship.activePeopleContractId
+                        : ship.routeOrder ? "AUTOMATED ROUTE"
+                          : "AVAILABLE";
+                    return <div className="player-fleet-row" key={ship.id}>
+                      <div className="player-fleet-row-top"><strong>{ship.name}</strong><span>{assignment}</span></div>
+                      <small>{design.name} · {ship.status === "in_transit" ? (location?.name ?? ship.locationId) + " → " + (destination?.name ?? ship.destinationId) + " · " + formatDuration(ship.journeyRemainingHours) : (location?.name ?? ship.locationId)}</small>
+                      <small>{cargo.length ? cargo.map((item) => item.shortName + " " + tonnes(ship.cargo[item.id] ?? 0)).join(" · ") : "No cargo"} · {ship.passengersOnboard ?? 0} passengers</small>
+                    </div>;
+                  })}
+                  {playerShips.length === 0 && <p className="empty-note">No vessels are registered to the company.</p>}
+                </section>
+              </div>
+              <div className="player-company-columns player-company-lower">
+                <section>
+                  <div className="section-line"><span>ACTIVE COMMERCIAL OBLIGATIONS</span><strong>{playerActiveCargoContracts.length + playerActivePeopleContracts.length}</strong></div>
+                  {playerActiveCargoContracts.map((contract) => <div className="player-commitment-row" key={contract.id}><span>{contract.id} · {COMMODITIES.find((item) => item.id === contract.commodityId)?.shortName ?? contract.commodityId}</span><strong>{contract.status.replaceAll("_", " ").toUpperCase()}</strong><small>{contract.quantityT} t · {currency(contract.rewardCredits)} gross reward</small></div>)}
+                  {playerActivePeopleContracts.map((contract) => <div className="player-commitment-row" key={contract.id}><span>{contract.id} · {contract.purpose === "workforce" ? "WORKFORCE" : "PASSENGERS"}</span><strong>{contract.status.replaceAll("_", " ").toUpperCase()}</strong><small>{contract.passengerCount} people · {currency(contract.rewardCredits)} gross reward</small></div>)}
+                  {playerActiveCargoContracts.length + playerActivePeopleContracts.length === 0 && <p className="empty-note">No active transport contracts.</p>}
+                </section>
+                <section>
+                  <div className="section-line"><span>RECENT SYSTEM ACTIVITY</span><strong>LATEST 8 EVENTS</strong></div>
+                  {game.activities.slice(0, 8).map((activity) => <div className="player-activity-row" key={activity.id}><small>{formatGameDate(activity.simHours)} · {activity.kind.toUpperCase()}</small><span>{activity.message}</span></div>)}
+                </section>
+              </div>
+              <p className="player-account-footnote">Receipts are gross, not net profit. Completed transport-contract payments and filled sell-limit orders are summarised above; ordinary spot-market delivery revenue, fuel, maintenance and other route costs are not yet reconciled into a complete route-by-route profit statement.</p>
+            </section>
             <section className="panel">
               <div className="panel-top"><div><span className="eyebrow">INDEPENDENT COMMERCIAL OPERATORS</span><h1>Competing companies</h1><p>Rival firms own their ships, maintain finite accounts and trade against the same physical inventories and local market rules as your company.</p></div></div>
               <div className="company-register">
