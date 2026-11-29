@@ -32,7 +32,7 @@ See the [Implementation Status](docs/IMPLEMENTATION_STATUS.md) for requirement-b
 
 ## Local development
 
-Requires Node.js 22 (CI uses Node.js 22).
+Requires Node.js 20 or newer (CI uses Node.js 22).
 
 ```bash
 npm install
