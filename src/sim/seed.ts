@@ -165,6 +165,7 @@ export function createInitialState(): GameState {
     locations: [
       {
         id: "earth-surface",
+        worldProfileId: "earth",
         name: "Earth",
         subtitle: "Unified planetary market · orbital station network",
         kind: "planet",
@@ -187,6 +188,7 @@ export function createInitialState(): GameState {
       },
       {
         id: "luna-surface",
+        worldProfileId: "luna-surface",
         name: "Luna",
         subtitle: "Early enclosed research and extraction settlement",
         kind: "moon",
@@ -224,7 +226,8 @@ export function createInitialState(): GameState {
           naturalDeathsPerThousandAnnual: 6,
           immigrationPerThousandAnnual: 2,
           emigrationPerThousandAnnual: 1,
-          lastPopulationUpdateHours: 0
+          lastPopulationUpdateHours: 0,
+          consumptionPerPersonPerDay: { food: 0.0015, water: 0.002, medicine: 0.0000333333 }
         },
         deposits: [
           createDeposit("luna-standard-metals", "Mare-region standard metal deposits", "raw-metals", 2044, 29.2, 70, 100, "moderate"),
