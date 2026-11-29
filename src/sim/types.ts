@@ -204,6 +204,8 @@ export interface AICompany {
   active: boolean;
   /** Physical goods owned by this company, indexed by local warehouse. */
   warehouseInventory?: Record<string, Partial<Record<CommodityId, number>>>;
+  /** Aggregate physical storage available to this company across local warehouses. */
+  warehouseCapacityT?: number;
 }
 export interface ShipDesign {
   id: string;
