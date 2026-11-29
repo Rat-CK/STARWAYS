@@ -139,7 +139,7 @@ test("uncollected freight contracts expire, return reserved goods and refund the
   const contract = initial.contracts.find((item) => item.commodityId === "food")!;
   const ship = initial.ships.find((item) => item.id === "SW-001")!;
   const accepted = acceptCargoContract(initial, contract.id, ship.id);
-  const expired = advanceHours(accepted, contract.pickupDeadlineHours + 1 / 60);
+  const expired = advanceHours(accepted, contract.pickupDeadlineHours);
   const expiredContract = expired.contracts.find((item) => item.id === contract.id)!;
   const origin = expired.locations.find((item) => item.id === contract.originId)!;
   const expiredShip = expired.ships.find((item) => item.id === ship.id)!;
