@@ -30,4 +30,5 @@ jobs:
       - name: Simulation regression tests
         run: npm run test:sim
       - name: Type-check and build
+        if: always()
         run: npm run build
