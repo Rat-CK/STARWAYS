@@ -214,6 +214,7 @@ export interface ShipRouteOrder {
 }
 export interface Ship {
   id: string;
+  activeContractId?: string;
   name: string;
   designId: string;
   ownerCompanyId?: string;
@@ -256,9 +257,11 @@ export interface GameState {
   shipyardStock: Record<string, number>;
   shipyardMaterials: { metals: number; machinery: number };
   productionOrders: ProductionOrder[];
+  contracts: CargoTransportContract[];
   activities: Activity[];
   nextShipNumber: number;
   nextOrderNumber: number;
+  nextContractNumber: number;
   randomSeed: number;
 }
 export interface IndustryRecipe {
