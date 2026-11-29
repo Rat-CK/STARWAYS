@@ -1019,7 +1019,6 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
       }
 
       if (orderFilledT <= 0) continue;
-      destination.inventory[commodityId] = round3((destination.inventory[commodityId] ?? 0) + orderFilledT);
       reduceProcurementDemandTiers(destination, order, orderFilledT);
       order.remainingT = round3(Math.max(0, order.remainingT - orderFilledT));
       const spent = round3(Math.min(order.escrowedFundsCredits, orderFilledT * order.limitPriceCreditsPerT));
