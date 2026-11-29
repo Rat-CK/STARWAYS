@@ -89,6 +89,11 @@ test("cross-company order matching applies price-time priority and never self-tr
     orders.find((order) => order.id === match.buyOrderId)!.ownerCompanyId
       !== orders.find((order) => order.id === match.sellOrderId)!.ownerCompanyId
   ));
+  const tied = findCrossCompanyMatches([
+    { ...base, id: "MKT-0010", ownerCompanyId: "seller", side: "sell" as const, limitPriceCreditsPerT: 100 },
+    { ...base, id: "MKT-0011", ownerCompanyId: "buyer", side: "buy" as const, limitPriceCreditsPerT: 120 }
+  ]);
+  assert.equal(tied[0].executionPriceCreditsPerT, 100, "the earlier same-time order sets the resting price");
 });
 
 test("AI companies sell reserved warehouse stock to player buy orders", () => {
