@@ -348,7 +348,7 @@ function isMarketTrade(value: unknown): value is MarketTrade {
           marginalBuyPrice: point.marginalBuyPrice as number,
           marginalSellPrice: point.marginalSellPrice as number
         }));
-      history[key] = points.slice(-180);
+      history[key] = points.slice(-365);
     }
     fresh.marketPriceHistory = history;
   }
