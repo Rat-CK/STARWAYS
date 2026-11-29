@@ -50,7 +50,7 @@ export interface FacilityBatch {
 }
 export type FacilityBlockedReason =
   | "disabled" | "failed" | "condition" | "no-power" | "understaffed"
-  | "missing-input" | "storage-full";
+  | "missing-input" | "storage-full" | "repairing";
 
 export interface FacilityInstance {
   id: string;
@@ -66,6 +66,9 @@ export interface FacilityInstance {
   activeBatch?: FacilityBatch;
   lastServicedAtHours?: number;
   lastBlockedReason?: FacilityBlockedReason;
+  repairStartedAtHours?: number;
+  repairCompletesAtHours?: number;
+  repairPartsReservedT?: number;
 }
 export interface WorldAtmosphereComponent {
   species: string;

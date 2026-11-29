@@ -843,6 +843,59 @@ export function startResourceSurvey(state: GameState, locationId: string, shipId
   return next;
 }
 
+
+const FACILITY_REPAIR_HOURS_PER_PART = 24;
+const FACILITY_REPAIR_LABOUR_FEE_PER_PART = 2_500;
+
+export function startFacilityRepair(state: GameState, locationId: string, facilityId: string): GameState {
+  const next = structuredClone(state);
+  const location = getLocation(next, locationId);
+  const facility = location.facilities.find((item) => item.id === facilityId);
+  if (!facility) throw new Error("The selected facility is not installed at this location.");
+  if (facility.failureStartedAtHours === undefined) throw new Error("This facility has no active component failure to repair.");
+  if (facility.repairCompletesAtHours !== undefined) throw new Error("A repair is already in progress for this facility.");
+
+  const requiredParts = Math.max(0.1, facility.replacementPartsRequiredT ?? 1);
+  if ((location.inventory.machinery ?? 0) + 0.0001 < requiredParts) {
+    throw new Error("The repair requires " + requiredParts.toFixed(2) + " t of physical Machine Parts at this location.");
+  }
+  const labourFee = round3(requiredParts * FACILITY_REPAIR_LABOUR_FEE_PER_PART);
+  if (next.credits + 0.0001 < labourFee) throw new Error("Insufficient company funds for the repair crew and specialist work.");
+
+  // Parts and funds are committed at work start; they cannot be sold, shipped
+  // or spent elsewhere while the repair is underway.
+  location.inventory.machinery = round3(Math.max(0, (location.inventory.machinery ?? 0) - requiredParts));
+  next.credits = round3(next.credits - labourFee);
+  facility.repairStartedAtHours = next.simHours;
+  facility.repairCompletesAtHours = next.simHours + requiredParts * FACILITY_REPAIR_HOURS_PER_PART;
+  facility.repairPartsReservedT = requiredParts;
+  facility.lastBlockedReason = "repairing";
+  addActivity(next,
+    facility.name + " at " + location.name + " began a " + (requiredParts * FACILITY_REPAIR_HOURS_PER_PART) + "-hour repair using " + requiredParts.toFixed(2) + " t Machine Parts. Specialist labour cost " + labourFee.toLocaleString("en-GB") + " cr.",
+    "economy");
+  return next;
+}
+
+function processFacilityRepairs(state: GameState): void {
+  for (const location of state.locations) {
+    for (const facility of location.facilities) {
+      if (facility.repairCompletesAtHours === undefined || state.simHours + 1e-8 < facility.repairCompletesAtHours) continue;
+      const partsUsed = facility.repairPartsReservedT ?? facility.replacementPartsRequiredT ?? 1;
+      facility.condition = Math.max(facility.condition, 0.85);
+      facility.failureStartedAtHours = undefined;
+      facility.replacementPartsRequiredT = undefined;
+      facility.repairStartedAtHours = undefined;
+      facility.repairCompletesAtHours = undefined;
+      facility.repairPartsReservedT = undefined;
+      facility.lastServicedAtHours = state.simHours;
+      facility.lastBlockedReason = undefined;
+      addActivity(state,
+        facility.name + " at " + location.name + " completed repairs using " + partsUsed.toFixed(2) + " t Machine Parts. Condition restored to " + Math.round(facility.condition * 100) + "%.",
+        "economy");
+    }
+  }
+}
+
 function processResourceSurveys(state: GameState): void {
   for (const mission of state.surveyMissions) {
     if (mission.status !== "active" || state.simHours + 1e-8 < mission.completesAtHours) continue;

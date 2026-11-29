@@ -21,6 +21,7 @@ The current simulation suite contains 24 tests; the latest verified CI pass is o
 - A funded raw-feedstock offer originates at a finite asteroid and physically delivers four tonnes to Luna; an integration test carries this into the refinery input threshold.
 - The 20 t lunar refinery batch consumes reserved feedstock and yields exactly 16 t refined metal at the baseline 80% recovery.
 - Recipe facilities expose missing-input and storage-full stoppage reasons; a completed batch waits at zero progress when output storage is full.
+- Failed facilities can be repaired only with physically local Machine Parts and a funded specialist crew; parts and funds are reserved at repair start, the 24-hour job persists across saves, and exact-time completion restores operating condition.
 - Dedicated extraction cannot fall back to seeded daily production when its extractor is stopped, and deposits are debited only for output that fits local storage.
 - A seven-day asteroid survey costs company funds and can reveal a pre-existing hidden reserve or fail; undiscovered deposits do not contribute to extraction and survey missions survive save/load.
 - New-game freight offers are funded from Luna's available capital and escrow the advertised payment.
@@ -52,8 +53,8 @@ The current simulation suite contains 24 tests; the latest verified CI pass is o
 | POP-02 | Partial | Housing, life-support and service capacities are represented; shortage and hard-cap tests remain. |
 | POP-03 | Partial | Aggregate demographic rates and updates exist; multi-year birth, death and migration tests remain. |
 | POP-04 | Not implemented | Timed worker contracts, physical arrival and return transport are not implemented. |
-| FAC-01 | Implemented slice | Recipe facilities reserve physical inputs, account for output storage, complete batches and report stoppage reasons; full lifecycle and repair/maintenance remain. |
-| FAC-02 | Implemented slice | Recipe operation is constrained by staffing, condition, power, inputs and storage with visible stop reasons; broader facility and curtailment scenarios remain. |
+| FAC-01 | Implemented slice | Recipe facilities reserve inputs, respect output storage and report stoppages; failed facilities can consume physical Machine Parts and timed labour for repair; preventive maintenance and broader lifecycle remain. |
+| FAC-02 | Implemented slice | Recipe operation is constrained by staffing, condition, power, inputs and storage; failed facilities pause and require funded, timed physical repair; broader curtailment and maintenance cycles remain. |
 | FAC-03 | Partial | Condition and commissioning data exist; full degradation, failure, repair and service-cycle validation remains. |
 | IND-01 | Implemented slice | Dedicated extraction requires a real deposit and is bounded by extraction rate, reserve and physical storage; multi-deposit scenarios remain. |
 | IND-02 | Implemented slice | Integrated 20 t → 16 t lunar refinery batch is tested through a physical asteroid freight delivery; advanced yields and broader batch-boundary tests remain. |

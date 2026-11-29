@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "../src/sim/markets";
 import { COMMODITIES, createInitialState } from "../src/sim/seed";
-import { acceptCargoContract, advanceHours, cancelMarketOrder, getDepartureFuelCost, getDesign, launchShip, pickupCargoContract, placeMarketOrder, purchaseGoods, startAutomatedRoute, startResourceSurvey } from "../src/sim/engine";
+import { acceptCargoContract, advanceHours, cancelMarketOrder, getDepartureFuelCost, getDesign, launchShip, pickupCargoContract, placeMarketOrder, purchaseGoods, startAutomatedRoute, startFacilityRepair, startResourceSurvey } from "../src/sim/engine";
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
 import { WORLD_PROFILES } from "../src/sim/worlds";
@@ -603,6 +603,53 @@ test("market orders use price priority, expire on time and refund reserved funds
   assert.equal(expired.marketOrders[0].status, "expired");
   assert.equal(expired.marketOrders[0].escrowedFundsCredits, 0);
   assert.equal(expired.credits, beforeExpiry);
+});
+
+
+test("facility repair reserves real Machine Parts and completes at its scheduled simulation time", () => {
+  const initial = createInitialState();
+  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
+  const facility = luna.facilities.find((item) => item.definitionId === "metal-refinery-small")!;
+  facility.failureStartedAtHours = initial.simHours;
+  facility.replacementPartsRequiredT = 1;
+  facility.condition = 0.25;
+  luna.inventory.machinery = 1;
+  const beforeCredits = initial.credits;
+
+  const started = startFacilityRepair(initial, luna.id, facility.id);
+  const repair = started.locations.find((location) => location.id === luna.id)!.facilities.find((item) => item.id === facility.id)!;
+  assert.equal(started.locations.find((location) => location.id === luna.id)!.inventory.machinery, 0);
+  assert.equal(repair.repairCompletesAtHours, 24);
+  assert.equal(repair.repairPartsReservedT, 1);
+  assert.equal(started.credits, beforeCredits - 2_500);
+  assert.equal(repair.failureStartedAtHours, initial.simHours);
+
+  const restored = deserializeGameState(serializeGameState(started));
+  const halfway = advanceHours(restored, 23);
+  const halfwayFacility = halfway.locations.find((location) => location.id === luna.id)!.facilities.find((item) => item.id === facility.id)!;
+  assert.equal(halfwayFacility.failureStartedAtHours, 0);
+  assert.equal(halfwayFacility.repairCompletesAtHours, 24);
+
+  const completed = advanceHours(halfway, 1);
+  const repaired = completed.locations.find((location) => location.id === luna.id)!.facilities.find((item) => item.id === facility.id)!;
+  assert.equal(repaired.failureStartedAtHours, undefined);
+  assert.equal(repaired.repairCompletesAtHours, undefined);
+  assert.equal(repaired.repairPartsReservedT, undefined);
+  assert.equal(repaired.replacementPartsRequiredT, undefined);
+  assert.equal(repaired.lastServicedAtHours, 24);
+  assert.equal(repaired.condition, 0.85);
+  assert.ok(completed.activities.some((activity) => activity.message.includes("completed repairs")));
+});
+
+test("facility repairs refuse to start without local physical Machine Parts", () => {
+  const initial = createInitialState();
+  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
+  const facility = luna.facilities.find((item) => item.definitionId === "metal-refinery-small")!;
+  facility.failureStartedAtHours = initial.simHours;
+  facility.replacementPartsRequiredT = 1;
+  luna.inventory.machinery = 0;
+  assert.throws(() => startFacilityRepair(initial, luna.id, facility.id), /physical Machine Parts/);
+  assert.equal(facility.failureStartedAtHours, initial.simHours);
 });
 
 test("one-year simulation preserves physical inventory, deposit, fleet and contract invariants", () => {
