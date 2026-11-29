@@ -9,6 +9,7 @@ import { WORLD_PROFILES } from "../src/sim/worlds";
 import { deserializeGameState, serializeGameState } from "../src/sim/persistence";
 import { consumeLocalDemandStock, consumeDevelopmentStock, getMarketAvailableStock, getStockBuckets, releaseDevelopmentStock, reserveDevelopmentStock } from "../src/sim/inventory";
 import { transferCommodity } from "../src/sim/transactions";
+import { refreshMarketNeedProfiles } from "../src/sim/procurement";
 import type { GameState } from "../src/sim/types";
 
 test("shared stock transfer is atomic, conserves mass and rejects overdrafts", () => {
@@ -21,6 +22,22 @@ test("shared stock transfer is atomic, conserves mass and rejects overdrafts", (
   assert.throws(() => transferCommodity(market, warehouse, "food", 8), /Insufficient physical/);
   assert.equal(market.food, 7.5, "a rejected transfer must not debit its source");
   assert.equal(warehouse.food, 4.5, "a rejected transfer must not credit its destination");
+});
+
+test("market demand policy partitions shortage and respects storage and expansion eligibility", () => {
+  const state = createInitialState();
+  const location = state.locations.find((item) => item.id === "earth-surface")!;
+  location.inventory.food = 2;
+  location.targetStock.food = 100;
+  location.consumptionPerDay.food = 10;
+  location.marketCapacity.food = 120;
+  refreshMarketNeedProfiles(location, state.simHours);
+  const profile = location.marketNeeds.food;
+  assert.equal(profile.emergencyDemandT, 28);
+  assert.equal(profile.operationalDemandT, 42);
+  assert.equal(profile.expansionDemandT, 0);
+  assert.ok(profile.emergencyDemandT + profile.operationalDemandT <= 98);
+  assert.equal(profile.storageCapacityT, 120);
 });
 
 test("world catalogue obeys body-type environmental class limits", () => {
