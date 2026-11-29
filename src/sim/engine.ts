@@ -1070,7 +1070,6 @@ export function startAutomatedRoute(
       total += quantity;
     }
   }
-  if (total <= 0) throw new Error("Add at least one commodity to the route manifest.");
   if (total > getCargoLoadLimit(getLocation(next, ship.locationId), design) + 0.0001) throw new Error("The planned route exceeds local load capacity.");
 
   const normalizedReturn: Partial<Record<CommodityId, number>> = {};
@@ -1088,12 +1087,13 @@ export function startAutomatedRoute(
   if (returnTotal > getCargoLoadLimit(getLocation(next, itinerary[itinerary.length - 1]), design) + 0.0001) {
     throw new Error("The return cargo exceeds destination loading capacity.");
   }
+  if (total <= 0 && returnTotal <= 0) throw new Error("Add cargo for at least one direction of the route.");
 
   ship.routeOrder = {
     originId: ship.locationId, destinationId: itinerary[0], manifest: normalized,
     returnManifest: normalizedReturn, repeat, phase: "outbound", waypoints: itinerary, waypointIndex: 0
   };
-  dispatchAutomatedOutbound(next, ship);
+  dispatchAutomatedOutbound(next, ship, undefined, undefined, returnTotal > 0);
   addActivity(next, `${ship.name} ordered route: ${ship.routeOrder.originId} → ${itinerary.join(" → ")} → return to base.`, "system");
   return next;
 }
