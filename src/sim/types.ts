@@ -184,6 +184,7 @@ export interface AICompany {
   shipIds: string[];
   preferredCommodities: CommodityId[];
   minimumMarginCredits: number;
+  dailyOperatingCostCredits: number;
   lastMarketReviewHours: number;
   active: boolean;
 }
