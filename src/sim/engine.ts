@@ -1861,6 +1861,13 @@ function refreshAICompanyMarketOrders(state: GameState): void {
       "trade");
     matchMarketOrdersAtLocation(state, location.id, commodityId);
   }
+  if (state.marketOrders.length > 300) {
+    const active = state.marketOrders.filter(isActiveMarketOrder);
+    const terminal = state.marketOrders.filter((order) => !isActiveMarketOrder(order));
+    const terminalCapacity = Math.max(0, 300 - active.length);
+    state.marketOrders = [...terminal.slice(-terminalCapacity), ...active]
+      .sort((a, b) => a.createdAtHours - b.createdAtHours);
+  }
 }
 
 function processAICompanyReview(state: GameState): void {
