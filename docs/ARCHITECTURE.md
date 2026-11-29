@@ -1,4 +1,4 @@
-# STARWAYS 0.5.5 architecture
+# STARWAYS 0.6.3 architecture
 
 ## Guiding rule
 
