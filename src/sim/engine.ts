@@ -230,8 +230,8 @@ function matchMarketOrdersAtLocation(state: GameState, locationId: string, commo
 }
 
 function processMarketOrderExpiries(state: GameState): void {
-  const scheduledExpiry = state.nextMarketOrderExpiryHours ?? 0;
-  if (scheduledExpiry > 0 && state.simHours + 1e-8 < scheduledExpiry) return;
+  const scheduledExpiry = state.nextMarketOrderExpiryHours ?? -1;
+  if (scheduledExpiry < 0 || state.simHours + 1e-8 < scheduledExpiry) return;
 
   let nextExpiry = Infinity;
   for (const order of state.marketOrders) {
@@ -252,7 +252,7 @@ function processMarketOrderExpiries(state: GameState): void {
     order.status = "expired";
     addActivity(state, "Market order " + order.id + " expired at " + (location?.name ?? order.locationId) + "; its unfilled reservation was released.", "trade");
   }
-  state.nextMarketOrderExpiryHours = Number.isFinite(nextExpiry) ? nextExpiry : 0;
+  state.nextMarketOrderExpiryHours = Number.isFinite(nextExpiry) ? nextExpiry : -1;
 }
 
 function processMarketOrders(state: GameState): void {
@@ -314,7 +314,7 @@ export function placeMarketOrder(
   };
   next.marketOrders.push(order);
   next.nextMarketOrderNumber = number + 1;
-  next.nextMarketOrderExpiryHours = next.nextMarketOrderExpiryHours && next.nextMarketOrderExpiryHours > 0
+  next.nextMarketOrderExpiryHours = next.nextMarketOrderExpiryHours !== undefined && next.nextMarketOrderExpiryHours >= 0
     ? Math.min(next.nextMarketOrderExpiryHours, order.expiresAtHours)
     : order.expiresAtHours;
   addActivity(next, side.toUpperCase() + " order " + order.id + " placed at " + location.name + ": " + quantity.toFixed(3) + " t " + commodityDefinition(commodityId).shortName + " at limit " + limitPrice.toLocaleString("en-GB") + " cr/t.", "trade");
@@ -1851,7 +1851,7 @@ function refreshAICompanyMarketOrders(state: GameState): void {
     company.credits = round3(company.credits - escrowedFundsCredits);
     state.marketOrders.push(order);
     state.nextMarketOrderNumber = number + 1;
-    state.nextMarketOrderExpiryHours = state.nextMarketOrderExpiryHours && state.nextMarketOrderExpiryHours > 0
+    state.nextMarketOrderExpiryHours = state.nextMarketOrderExpiryHours !== undefined && state.nextMarketOrderExpiryHours >= 0
       ? Math.min(state.nextMarketOrderExpiryHours, order.expiresAtHours)
       : order.expiresAtHours;
     addActivity(state,
