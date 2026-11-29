@@ -136,6 +136,10 @@ test("AI companies sell reserved warehouse stock to player buy orders", () => {
   const seller = crossed.companies.find((company) => company.id === helios.id)!;
   assert.equal(filledAsk.status, "partial");
   assert.equal(filledAsk.remainingT, 0.5);
+  assert.equal(crossed.marketTrades.length, 1);
+  assert.equal(crossed.marketTrades[0].sellerCompanyId, helios.id);
+  assert.equal(crossed.marketTrades[0].buyerCompanyId, "player");
+  assert.equal(crossed.marketTrades[0].quantityT, 0.5);
   assert.equal(bid.status, "filled");
   assert.equal(crossed.locations.find((location) => location.id === "earth-surface")!.companyInventory.food, 0.5);
   assert.ok(seller.credits > reviewed.companies.find((company) => company.id === helios.id)!.credits);
@@ -143,6 +147,7 @@ test("AI companies sell reserved warehouse stock to player buy orders", () => {
   const restored = deserializeGameState(serializeGameState(crossed));
   assert.equal(restored.companies.find((company) => company.id === helios.id)?.warehouseInventory?.["earth-surface"]?.food, 0.5);
   assert.equal(restored.marketOrders.find((order) => order.id === ask!.id)?.remainingT, 0.5);
+  assert.deepEqual(restored.marketTrades, crossed.marketTrades);
 });
 
 test("AI buy orders cross player sell orders and transfer goods into rival warehouses", () => {
