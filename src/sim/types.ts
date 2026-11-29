@@ -62,6 +62,60 @@ export interface FacilityInstance {
   activeBatch?: FacilityBatch;
   lastServicedAtHours?: number;
 }
+export interface WorldAtmosphereComponent {
+  species: string;
+  fraction: number;
+}
+export interface WorldProfile {
+  id: string;
+  name: string;
+  bodyType: "terrestrial" | "rocky-moon" | "metallic-asteroid" | "carbonaceous-asteroid" | "icy-body" | "gas-giant";
+  intrinsicEnvironmentalClass: 0 | 1 | 2 | 3 | 4 | 5;
+  radiusKm: number;
+  gravityG: number;
+  surfacePressureKPa: number;
+  atmosphere: WorldAtmosphereComponent[];
+  meanSurfaceTemperatureK: number;
+  temperatureRangeK: [number, number];
+  radiationBand: "low" | "moderate" | "high" | "extreme";
+  accessibleLiquidWater: "none" | "trace" | "local" | "abundant";
+  subsurfaceWater: "none" | "trace" | "local" | "abundant";
+  solarFluxRelativeEarth: number;
+  geologicalActivity: "inactive" | "low" | "moderate" | "high";
+  volatileAvailability: "none" | "trace" | "local" | "abundant";
+  terraformingPotential: "none" | "limited" | "stage-i" | "stage-i-ii" | "stage-i-iii";
+  terraformingProgress: { stageI: number; stageII: number; stageIII: number };
+  environmentalConstraints: string[];
+  terrainAndSites: string[];
+}
+
+export interface PopulationGroups {
+  residents: number;
+  contractWorkers: number;
+  rotationalWorkers: number;
+  dependants: number;
+  visitors: number;
+  birthRemainder?: number;
+  deathRemainder?: number;
+  immigrationRemainder?: number;
+  emigrationRemainder?: number;
+}
+export interface ColonyCapacities {
+  housingPersons: number;
+  lifeSupportPersons: number;
+  servicesPersons: number;
+  employmentSlots: number;
+}
+export interface ColonyIndicators {
+  populationAndCivic: number;
+  productionReliability: number;
+  economicSurplus: number;
+  financialHealth: number;
+  resilienceAndLogistics: number;
+  administrationAndResearch: number;
+  updatedAtHours: number;
+}
+
 export interface ColonyFinances {
   operatingFunds: number;
   committedFunds: number;
@@ -80,6 +134,14 @@ export interface ColonyProfile {
   originLocationId: string;
   lastStrategicReviewHours: number;
   expansionCooldownUntilHours: number;
+  populationGroups?: PopulationGroups;
+  capacities?: ColonyCapacities;
+  indicators?: ColonyIndicators;
+  naturalBirthsPerThousandAnnual?: number;
+  naturalDeathsPerThousandAnnual?: number;
+  immigrationPerThousandAnnual?: number;
+  emigrationPerThousandAnnual?: number;
+  lastPopulationUpdateHours?: number;
 }
 export interface EnergyProfile {
   generationMwhPerWeek: number;
@@ -168,10 +230,11 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 3;
+  schemaVersion: 4;
   simHours: number;
   credits: number;
   locations: Location[];
+  worlds: WorldProfile[];
   ships: Ship[];
   shipyardStock: Record<string, number>;
   shipyardMaterials: { metals: number; machinery: number };
