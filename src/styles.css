@@ -1083,3 +1083,11 @@ select, input { min-height: 31px; padding: 5px 8px; border: 1px solid var(--line
 .market-commodity-pickup { display: grid; gap: 3px; padding-top: 6px; border-top: 1px solid var(--line-soft); }
 .market-commodity-pickup span { color: var(--accent); font-size: 7px; letter-spacing: .08em; }
 .market-commodity-pickup small { color: var(--muted); font-size: 8px; line-height: 1.4; }
+
+
+.ship-market-sales { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.ship-market-sale-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
+.ship-market-sale-row > span { display: grid; gap: 3px; }
+.ship-market-sale-row strong { font-size: 10px; }
+.ship-market-sale-row small { color: var(--muted); font-size: 8px; }
+.ship-market-sale-row button { padding: 6px 9px; border: 1px solid var(--line); background: var(--panel-2); color: var(--accent); font-size: 9px; cursor: pointer; }
