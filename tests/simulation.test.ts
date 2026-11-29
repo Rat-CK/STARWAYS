@@ -88,9 +88,14 @@ test("new game publishes only escrow-funded freight backed by physical stock and
   assert.ok(state.contracts.every((contract) => contract.status === "available"));
   assert.ok(state.contracts.every((contract) => contract.escrowedCredits === contract.rewardCredits));
   assert.ok(state.contracts.every((contract) => contract.quantityT > 0));
-  assert.ok(state.contracts.every((contract) => contract.originId === "earth-surface" && contract.destinationId === "luna-surface"));
-  assert.equal(luna.colony!.finances.availableCapital, 15_000);
-  assert.equal(luna.colony!.finances.committedFunds, 95_000);
+  assert.ok(state.contracts.every((contract) => contract.destinationId === "luna-surface"));
+  const feedstockOffer = state.contracts.find((contract) => contract.commodityId === "raw-metals");
+  assert.ok(feedstockOffer, "the starting board should offer physical asteroid feedstock to the lunar refinery");
+  assert.equal(feedstockOffer!.originId, "belt-prospect-01");
+  assert.equal(feedstockOffer!.quantityT, 4);
+  assert.ok(state.contracts.filter((contract) => contract.commodityId !== "raw-metals").every((contract) => contract.originId === "earth-surface"));
+  assert.equal(luna.colony!.finances.availableCapital, 8_500);
+  assert.equal(luna.colony!.finances.committedFunds, 101_500);
 });
 
 test("freight contract acceptance, pickup, travel and escrow settlement move physical cargo exactly once", () => {
@@ -316,6 +321,96 @@ function assertLongRunInvariants(state: GameState, year: number): void {
 
   for (const company of state.companies) assert.ok(Number.isFinite(company.credits));
 }
+
+
+test("asteroid feedstock contract physically feeds the lunar refinery batch", () => {
+  const initial = createInitialState();
+  initial.companies.forEach((company) => { company.active = false; });
+  const offer = initial.contracts.find((contract) => contract.commodityId === "raw-metals")!;
+  const shipId = "SW-001";
+  const design = getDesign(initial.ships.find((item) => item.id === shipId)!.designId);
+  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
+  luna.inventory["raw-metals"] = 16;
+  for (const facility of luna.facilities) {
+    facility.productionEnabled = facility.definitionId === "solar-farm-small"
+      || facility.definitionId === "metal-refinery-small";
+  }
+
+  const toAsteroid = launchShip(initial, shipId, offer.originId);
+  const atAsteroid = advanceHours(toAsteroid, design.travelHours);
+  assert.equal(atAsteroid.ships.find((item) => item.id === shipId)!.locationId, offer.originId);
+  const accepted = acceptCargoContract(atAsteroid, offer.id, shipId);
+  const pickedUp = pickupCargoContract(accepted, offer.id);
+  assert.equal(pickedUp.ships.find((item) => item.id === shipId)!.cargo["raw-metals"], 4);
+
+  const dispatched = launchShip(pickedUp, shipId, offer.destinationId);
+  const delivered = advanceHours(dispatched, design.travelHours);
+  const completedOffer = delivered.contracts.find((contract) => contract.id === offer.id)!;
+  const deliveredLuna = delivered.locations.find((location) => location.id === "luna-surface")!;
+  const refinery = deliveredLuna.facilities.find((facility) => facility.definitionId === "metal-refinery-small")!;
+  assert.equal(completedOffer.status, "completed");
+  assert.equal(deliveredLuna.inventory["raw-metals"], 0, "the refinery reserves the complete 20 t physical batch");
+  assert.ok(refinery.activeBatch, "delivery should start a refinery batch");
+  assert.equal(refinery.activeBatch!.totalHours, 168);
+
+  const finished = advanceHours(delivered, 8 * 24);
+  const finishedLuna = finished.locations.find((location) => location.id === "luna-surface")!;
+  const finishedRefinery = finishedLuna.facilities.find((facility) => facility.definitionId === "metal-refinery-small")!;
+  assert.equal(finishedRefinery.activeBatch, undefined);
+  assert.equal(finishedLuna.inventory.metals, 38, "20 t feedstock should yield exactly 16 t refined metal at 80% recovery");
+});
+
+test("industrial recipes report missing inputs and refuse to overfill output storage", () => {
+  const initial = createInitialState();
+  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
+  for (const facility of luna.facilities) {
+    facility.productionEnabled = facility.definitionId === "solar-farm-small"
+      || facility.definitionId === "metal-refinery-small";
+  }
+  const refineryId = luna.facilities.find((facility) => facility.definitionId === "metal-refinery-small")!.id;
+  const missing = advanceHours(initial, 6);
+  assert.equal(missing.locations.find((location) => location.id === "luna-surface")!
+    .facilities.find((facility) => facility.id === refineryId)!.lastBlockedReason, "missing-input");
+
+  const full = structuredClone(initial);
+  const fullLuna = full.locations.find((location) => location.id === "luna-surface")!;
+  fullLuna.inventory["raw-metals"] = 20;
+  fullLuna.inventory.metals = fullLuna.marketNeeds.metals.storageCapacityT;
+  const blocked = advanceHours(full, 6);
+  const blockedLuna = blocked.locations.find((location) => location.id === "luna-surface")!;
+  const blockedRefinery = blockedLuna.facilities.find((facility) => facility.id === refineryId)!;
+  assert.equal(blockedRefinery.lastBlockedReason, "storage-full");
+  assert.equal(blockedLuna.inventory["raw-metals"], 20, "inputs remain unconsumed when output cannot be stored");
+});
+
+test("completed industrial batches wait for output storage instead of overfilling inventory", () => {
+  const initial = createInitialState();
+  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
+  for (const facility of luna.facilities) {
+    facility.productionEnabled = facility.definitionId === "solar-farm-small"
+      || facility.definitionId === "metal-refinery-small";
+  }
+  const capacity = luna.marketNeeds.metals.storageCapacityT;
+  luna.inventory["raw-metals"] = 20;
+  luna.inventory.metals = capacity - 16;
+
+  const started = advanceHours(initial, 6);
+  const full = structuredClone(started);
+  full.locations.find((location) => location.id === "luna-surface")!.inventory.metals = capacity;
+  const waiting = advanceHours(full, 8 * 24);
+  const waitingLuna = waiting.locations.find((location) => location.id === "luna-surface")!;
+  const waitingRefinery = waitingLuna.facilities.find((facility) => facility.definitionId === "metal-refinery-small")!;
+  assert.equal(waitingRefinery.activeBatch?.remainingHours, 0);
+  assert.equal(waitingRefinery.lastBlockedReason, "storage-full");
+  assert.equal(waitingLuna.inventory.metals, capacity);
+
+  waitingLuna.inventory.metals = capacity - 16;
+  const released = advanceHours(waiting, 6);
+  const releasedLuna = released.locations.find((location) => location.id === "luna-surface")!;
+  const releasedRefinery = releasedLuna.facilities.find((facility) => facility.definitionId === "metal-refinery-small")!;
+  assert.equal(releasedRefinery.activeBatch, undefined);
+  assert.equal(releasedLuna.inventory.metals, capacity);
+});
 
 test("one-year simulation preserves physical inventory, deposit, fleet and contract invariants", () => {
   const state = advanceHours(createInitialState(), 24 * 365);

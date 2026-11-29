@@ -48,6 +48,10 @@ export interface FacilityBatch {
   totalHours: number;
   reservedInputs: Partial<Record<CommodityId, number>>;
 }
+export type FacilityBlockedReason =
+  | "disabled" | "failed" | "condition" | "no-power" | "understaffed"
+  | "missing-input" | "storage-full";
+
 export interface FacilityInstance {
   id: string;
   definitionId: string;
@@ -61,6 +65,7 @@ export interface FacilityInstance {
   productionEnabled: boolean;
   activeBatch?: FacilityBatch;
   lastServicedAtHours?: number;
+  lastBlockedReason?: FacilityBlockedReason;
 }
 export interface WorldAtmosphereComponent {
   species: string;

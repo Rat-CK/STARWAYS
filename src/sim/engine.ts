@@ -656,6 +656,26 @@ function calculateFacilityPowerFactors(location: Location): Map<string, number> 
   return factors;
 }
 
+function canStoreRecipeOutputs(
+  location: Location,
+  recipe: (typeof INDUSTRY_RECIPES)[number],
+  excludingFacilityId?: string
+): boolean {
+  for (const [id, amount] of Object.entries(recipe.outputs)) {
+    const commodityId = id as CommodityId;
+    const reservedByOtherBatches = location.facilities.reduce((total, candidate) => {
+      if (candidate.id === excludingFacilityId || !candidate.activeBatch) return total;
+      const activeRecipe = INDUSTRY_RECIPES.find((item) => item.id === candidate.activeBatch!.recipeId);
+      return total + (activeRecipe?.outputs[commodityId] ?? 0);
+    }, 0);
+    const capacity = location.marketNeeds?.[commodityId]?.storageCapacityT
+      ?? location.marketCapacity?.[commodityId]
+      ?? Infinity;
+    if ((location.inventory[commodityId] ?? 0) + reservedByOtherBatches + (amount ?? 0) > capacity + 0.0001) return false;
+  }
+  return true;
+}
+
 function processFacilityBatches(
   state: GameState,
   location: Location,
@@ -666,50 +686,96 @@ function processFacilityBatches(
     const recipe = definition?.recipeId
       ? INDUSTRY_RECIPES.find((item) => item.id === definition.recipeId)
       : undefined;
-    if (!definition || !recipe || !facility.productionEnabled) continue;
+    if (!definition || !recipe) continue;
 
-    const operatingFactor = getFacilityOperatingFactor(facility, definition)
-      * (powerFactors.get(facility.id) ?? 1);
-    let startedThisInterval = false;
+    const powerFactor = powerFactors.get(facility.id) ?? 1;
+    const operatingFactor = getFacilityOperatingFactor(facility, definition) * powerFactor;
+    if (!facility.productionEnabled) {
+      facility.lastBlockedReason = "disabled";
+      continue;
+    }
+    if (facility.failureStartedAtHours !== undefined) {
+      facility.lastBlockedReason = "failed";
+      continue;
+    }
+    if (facility.condition <= 0) {
+      facility.lastBlockedReason = "condition";
+      continue;
+    }
 
-    if (!facility.activeBatch && operatingFactor > 0) {
+    if (!facility.activeBatch) {
+      if (operatingFactor <= 0) {
+        facility.lastBlockedReason = powerFactor <= 0
+          ? "no-power"
+          : facility.operatingMode === "staffed" && facility.staffedWorkers < recipe.workforce
+            ? "understaffed"
+            : "condition";
+        continue;
+      }
       const hasInputs = Object.entries(recipe.inputs).every(([id, amount]) =>
         (location.inventory[id as CommodityId] ?? 0) + 0.0001 >= (amount ?? 0)
       );
-      if (hasInputs) {
-        const reservedInputs: Partial<Record<CommodityId, number>> = {};
-        for (const [id, amount] of Object.entries(recipe.inputs)) {
-          const commodityId = id as CommodityId;
-          const quantity = amount ?? 0;
-          location.inventory[commodityId] = round3(Math.max(0, (location.inventory[commodityId] ?? 0) - quantity));
-          reservedInputs[commodityId] = quantity;
-        }
-        facility.activeBatch = {
-          recipeId: recipe.id,
-          remainingHours: recipe.batchHours,
-          totalHours: recipe.batchHours,
-          reservedInputs
-        };
-        startedThisInterval = true;
-        addActivity(state, `${facility.name} at ${location.name} started a ${recipe.batchHours / 24}-day ${recipe.id.replaceAll("-", " ")} batch.`, "economy");
+      if (!hasInputs) {
+        facility.lastBlockedReason = "missing-input";
+        continue;
+      }
+      if (!canStoreRecipeOutputs(location, recipe)) {
+        facility.lastBlockedReason = "storage-full";
+        continue;
+      }
+
+      const reservedInputs: Partial<Record<CommodityId, number>> = {};
+      for (const [id, amount] of Object.entries(recipe.inputs)) {
+        const commodityId = id as CommodityId;
+        const quantity = amount ?? 0;
+        location.inventory[commodityId] = round3(Math.max(0, (location.inventory[commodityId] ?? 0) - quantity));
+        reservedInputs[commodityId] = quantity;
+      }
+      facility.activeBatch = {
+        recipeId: recipe.id,
+        remainingHours: recipe.batchHours,
+        totalHours: recipe.batchHours,
+        reservedInputs
+      };
+      facility.lastBlockedReason = undefined;
+      addActivity(state, `${facility.name} at ${location.name} started a ${recipe.batchHours / 24}-day ${recipe.id.replaceAll("-", " ")} batch.`, "economy");
+      continue;
+    }
+
+    // Inputs are reserved at batch start. A batch only accumulates operating
+    // time while the facility has power, working equipment and required labour.
+    if (facility.activeBatch.remainingHours > 0) {
+      if (operatingFactor <= 0) {
+        facility.lastBlockedReason = powerFactor <= 0
+          ? "no-power"
+          : facility.operatingMode === "staffed" && facility.staffedWorkers < recipe.workforce
+            ? "understaffed"
+            : "condition";
+        continue;
+      }
+      facility.activeBatch.remainingHours = round3(
+        Math.max(0, facility.activeBatch.remainingHours - 6 * operatingFactor)
+      );
+      if (facility.activeBatch.remainingHours > 0) {
+        facility.lastBlockedReason = undefined;
+        continue;
       }
     }
 
-    // A batch reserves its real inputs at start and pauses when power, workers
-    // or condition prevent progress. A new batch begins progressing next cycle.
-    if (!facility.activeBatch || startedThisInterval || operatingFactor <= 0) continue;
-    facility.activeBatch.remainingHours = round3(facility.activeBatch.remainingHours - 6 * operatingFactor);
-    if (facility.activeBatch.remainingHours > 0) continue;
-
+    // A finished batch waits at zero progress if output storage has filled.
+    if (!canStoreRecipeOutputs(location, recipe, facility.id)) {
+      facility.lastBlockedReason = "storage-full";
+      continue;
+    }
     for (const [id, amount] of Object.entries(recipe.outputs)) {
       const commodityId = id as CommodityId;
       location.inventory[commodityId] = round3((location.inventory[commodityId] ?? 0) + (amount ?? 0));
     }
     facility.activeBatch = undefined;
+    facility.lastBlockedReason = undefined;
     addActivity(state, `${facility.name} at ${location.name} completed its ${recipe.id.replaceAll("-", " ")} batch.`, "economy");
   }
 }
-
 function processSixHourEconomy(state: GameState): void {
   const intervalWeeks = 6 / 168;
   const intervalDays = 6 / 24;
@@ -743,17 +809,41 @@ function processSixHourEconomy(state: GameState): void {
     for (const commodity of COMMODITIES) {
       const id = commodity.id;
       let production = facilityProduction[id] ?? 0;
-      // Seeded external production remains for Earth-scale supply. Where an
-      // operational facility produces the same commodity, it is authoritative.
-      if (!facilityProducedIds.has(id)) production += (location.productionPerDay[id] ?? 0) * intervalDays;
-      const consumption = (location.consumptionPerDay[id] ?? 0) * intervalDays;
-      const matchingDeposits = location.deposits.filter((deposit) => deposit.commodityId === id && deposit.remainingReserveT > 0);
+      const hasDedicatedExtractor = location.facilities.some((facility) => {
+        const definition = FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId);
+        return definition?.category === "extraction" && (definition.outputPerWeek?.[id] ?? 0) > 0;
+      });
 
-      if (matchingDeposits.length) {
+      // Seeded production only represents external supply at locations without
+      // a dedicated extractor. A stopped or unpowered mine creates no stock.
+      if (!facilityProducedIds.has(id) && !hasDedicatedExtractor) {
+        production += (location.productionPerDay[id] ?? 0) * intervalDays;
+      }
+
+      const consumption = (location.consumptionPerDay[id] ?? 0) * intervalDays;
+      const matchingDeposits = location.deposits.filter((deposit) =>
+        deposit.commodityId === id && deposit.remainingReserveT > 0
+      );
+
+      if (hasDedicatedExtractor && !facilityProducedIds.has(id)) {
+        production = 0;
+      } else if (matchingDeposits.length) {
         const annualRateLimit = matchingDeposits.reduce((sum, deposit) => sum + deposit.baseAnnualExtractionT, 0);
         const extractionAllowance = annualRateLimit / 365 * intervalDays;
         const availableReserve = matchingDeposits.reduce((sum, deposit) => sum + deposit.remainingReserveT, 0);
         production = Math.min(production, extractionAllowance, availableReserve);
+      } else if (hasDedicatedExtractor) {
+        production = 0;
+      }
+
+      const capacity = location.marketNeeds?.[id]?.storageCapacityT
+        ?? location.marketCapacity?.[id]
+        ?? Infinity;
+      const stockAfterConsumption = Math.max(0, (location.inventory[id] ?? 0) - consumption);
+      production = Math.min(production, Math.max(0, capacity - stockAfterConsumption));
+
+      // Only accepted output is extracted from the geological reserve.
+      if (matchingDeposits.length && production > 0) {
         let remainingExtraction = production;
         for (const deposit of matchingDeposits) {
           const extracted = Math.min(remainingExtraction, deposit.remainingReserveT);
@@ -761,14 +851,7 @@ function processSixHourEconomy(state: GameState): void {
           remainingExtraction = round3(Math.max(0, remainingExtraction - extracted));
           if (remainingExtraction <= 0) break;
         }
-      } else if (facilityProducedIds.has(id) && location.facilities.some((facility) => {
-        const definition = FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId);
-        return definition?.category === "extraction" && (definition.outputPerWeek?.[id] ?? 0) > 0;
-      })) {
-        // Extraction cannot create a resource where no matching deposit exists.
-        production = 0;
       }
-
       location.inventory[id] = round3(Math.max(0, (location.inventory[id] ?? 0) + production - consumption));
     }
 

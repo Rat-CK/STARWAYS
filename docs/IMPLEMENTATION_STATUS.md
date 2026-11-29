@@ -17,6 +17,10 @@ The current simulation suite has **14 passing tests**. The GitHub Actions workfl
 - Player market purchases debit credits and move the corresponding physical inventory.
 - Colony capability indicators are represented as six separate minimum-gate measures.
 - A one-week simulation advances the lunar mine, population review and rival operating costs without negative deposit reserves.
+- A funded raw-feedstock offer originates at a finite asteroid and physically delivers four tonnes to Luna; an integration test carries this into the refinery input threshold.
+- The 20 t lunar refinery batch consumes reserved feedstock and yields exactly 16 t refined metal at the baseline 80% recovery.
+- Recipe facilities expose missing-input and storage-full stoppage reasons; a completed batch waits at zero progress when output storage is full.
+- Dedicated extraction cannot fall back to seeded daily production when its extractor is stopped, and deposits are debited only for output that fits local storage.
 - New-game freight offers are funded from Luna's available capital and escrow the advertised payment.
 - One-off cargo contracts have a tested accept → reserve → pickup → travel → deliver → payment path.
 - Uncollected contracts expire, return reserved goods to the origin market and release escrow back to the issuer.
@@ -45,12 +49,12 @@ The current simulation suite has **14 passing tests**. The GitHub Actions workfl
 | POP-02 | Partial | Housing, life-support and service capacities are represented; shortage and hard-cap tests remain. |
 | POP-03 | Partial | Aggregate demographic rates and updates exist; multi-year birth, death and migration tests remain. |
 | POP-04 | Not implemented | Timed worker contracts, physical arrival and return transport are not implemented. |
-| FAC-01 | Partial | Commissioned facilities participate in weekly simulation; full entity lifecycle and recipe integration tests remain. |
-| FAC-02 | Partial | Staffing, inputs, condition and power data are represented; verified bottleneck/curtailment tests remain. |
+| FAC-01 | Implemented slice | Recipe facilities reserve physical inputs, account for output storage, complete batches and report stoppage reasons; full lifecycle and repair/maintenance remain. |
+| FAC-02 | Implemented slice | Recipe operation is constrained by staffing, condition, power, inputs and storage with visible stop reasons; broader facility and curtailment scenarios remain. |
 | FAC-03 | Partial | Condition and commissioning data exist; full degradation, failure, repair and service-cycle validation remains. |
-| IND-01 | Partial | Lunar extraction produces feedstock and deposits are finite; complete reserve-to-inventory accounting tests remain. |
-| IND-02 | Partial | Refining recipe/batch scaffolding exists; verify the 20 t batch, 7-day progress and yield behaviour end-to-end. |
-| IND-03 | Partial | Specialist recipes and facilities exist; mass-balance and demand-driven allocation tests remain. |
+| IND-01 | Implemented slice | Dedicated extraction requires a real deposit and is bounded by extraction rate, reserve and physical storage; multi-deposit scenarios remain. |
+| IND-02 | Implemented slice | Integrated 20 t → 16 t lunar refinery batch is tested through a physical asteroid freight delivery; advanced yields and broader batch-boundary tests remain. |
+| IND-03 | Partial | Machine Parts, Habitation Parts and Ship Parts use separate executable mass-accounted recipes; demand allocation, technology and chain tests remain. |
 | IND-04 | Partial | Hydroponic and water facilities are represented; essential production/consumption integration tests remain. |
 | IND-05 | Partial | Facility energy profiles exist; local generation/load priority and curtailment tests remain. |
 | MKT-01 | Partial | Physical market quotes and delivery clearing exist; executable local order books, cancellation and price-time matching remain. |
@@ -71,7 +75,7 @@ The current simulation suite has **14 passing tests**. The GitHub Actions workfl
 | YRD-01 | Partial | Ship purchase and material/time-based commissioning exist; construction progression and completion tests remain. |
 | UI-01 | Partial | System, Worlds, Colonies, Markets, Economy, Companies, Contracts, Fleet, Shipyard and Industry views are reachable; authoritative-state and usability audit remains. |
 | SAV-01 | Partial | Full-state JSON round-trip, legacy migration and corrupt-save fallback are automated; browser restart/manual validation and broader no-duplication tests remain. |
-| TEST-01 | Partial | Deterministic 1-, 5- and 10-year invariant checkpoints now run; richer metric reports, balance analysis and multi-seed scenarios remain. |
+| TEST-01 | Partial | Deterministic 1-, 5- and 10-year invariant checkpoints and the asteroid-to-refinery integration scenario run; metric reports, balance analysis and multi-seed scenarios remain. |
 | TEST-02 | Not met | The integrated §48 Alpha quality gate has not been demonstrated. |
 
 ## Next implementation sequence
@@ -80,7 +84,7 @@ The current simulation suite has **14 passing tests**. The GitHub Actions workfl
 2. Complete the physical logistics layer: multi-waypoint route execution, blocked-step reasons, and contract edge cases.
 3. Implement passenger contracts as aggregate people who occupy capacity and move physically.
 4. Complete autonomous colony procurement and executable local market orders, using the same physical inventory and finance constraints as the player.
-5. Complete facility bottlenecks, power allocation, degradation/failures, and the end-to-end industrial recipes.
+5. Complete facility repair/replacement logistics, the full power allocation/failure cycle, demand-driven specialist production and industrial chain balancing.
 6. Add survey/replacement-supply planning and stronger colony/company responses, then run reproducible 1/5/10-year scenarios.
 
 Do not promote this branch to Alpha based on build success or interface completeness. The acceptance gate is the behaviour and playtest evidence defined in §48 of the Master Design Document.

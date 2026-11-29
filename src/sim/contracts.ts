@@ -9,7 +9,7 @@ interface ContractCommoditySeed {
 const CONTRACT_COMMODITIES: ContractCommoditySeed[] = [
   { commodityId: "food", quantityT: 4, rewardCredits: 12_500 },
   { commodityId: "water", quantityT: 4, rewardCredits: 12_000 },
-  { commodityId: "medicine", quantityT: 1, rewardCredits: 9_500 },
+  { commodityId: "raw-metals", quantityT: 4, rewardCredits: 16_000 },
   { commodityId: "machinery", quantityT: 1, rewardCredits: 16_000 },
   { commodityId: "metals", quantityT: 2, rewardCredits: 13_500 }
 ];
@@ -50,11 +50,19 @@ export function refreshCargoContractBoard(state: GameState): void {
   for (const destination of state.locations) {
     const colony = destination.colony;
     if (!colony) continue;
-    const origin = state.locations.find((location) => location.id === colony.originLocationId);
-    if (!origin || origin.id === destination.id) continue;
+    const defaultOrigin = state.locations.find((location) => location.id === colony.originLocationId);
+    if (!defaultOrigin || defaultOrigin.id === destination.id) continue;
 
     for (const offerSeed of CONTRACT_COMMODITIES) {
       if (openCount >= MAX_OPEN_CONTRACTS) return;
+      const origin = offerSeed.commodityId === "raw-metals"
+        ? state.locations.find((location) =>
+          location.kind === "asteroid"
+          && location.deposits.some((deposit) => deposit.commodityId === "raw-metals")
+          && (location.inventory["raw-metals"] ?? 0) >= 1
+        ) ?? defaultOrigin
+        : defaultOrigin;
+      if (origin.id === destination.id) continue;
       const alreadyOffered = state.contracts.some((contract) =>
         isOpenCargoContract(contract.status)
         && contract.destinationId === destination.id
