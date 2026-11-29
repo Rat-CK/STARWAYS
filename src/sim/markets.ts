@@ -123,7 +123,7 @@ export function quoteMarketPurchase(
  * quantity each supplier has still offered. The final participant receives
  * the rounding remainder, so no commodity is created or lost to rounding.
  */
-function allocateProportionally(
+export function allocateProportionally(
   requestedT: number,
   participants: Array<{ offerId: string; remainingT: number }>
 ): Map<string, number> {
