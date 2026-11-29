@@ -143,6 +143,10 @@ test("default market price history retains a full year of daily observations", (
   assert.equal(history[key].length, 365);
   assert.equal(history[key][0].simHours, 6 * 24);
   assert.equal(history[key][364].simHours, 370 * 24);
+  const state = createInitialState();
+  state.marketPriceHistory[key] = history[key];
+  const restored = deserializeGameState(serializeGameState(state));
+  assert.equal(restored.marketPriceHistory[key].length, 365, "save/load must preserve the one-year chart window");
 });
 
 test("daily market review records location-specific prices and save/load preserves them", () => {
