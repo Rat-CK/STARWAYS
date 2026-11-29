@@ -887,9 +887,23 @@ export function loadCargo(state: GameState, shipId: string, commodityId: Commodi
   if (Math.abs(quantity / design.slotSizeT - Math.round(quantity / design.slotSizeT)) > 0.0001) throw new Error(`Cargo must be loaded in increments of ${design.slotSizeT} t.`);
   const total = Object.values(ship.cargo).reduce((sum, value) => sum + (value ?? 0), 0);
   if (total + quantity > getCargoLoadLimit(location, design) + 0.0001) throw new Error(`${location.name}'s facilities can handle up to ${getCargoLoadLimit(location, design)} t per departure.`);
-  if (location.companyInventory[commodityId] + 0.0001 < quantity) throw new Error("Your company does not own enough stock here. Purchase it from the local market first.");
-  transferCommodity(location.companyInventory, ship.cargo, commodityId, quantity);
-  addActivity(next, `${quantity.toFixed(1)} t of ${commodityDefinition(commodityId).shortName} loaded aboard ${ship.name}.`, "trade");
+  const warehouseStockT = Math.max(0, location.companyInventory[commodityId] ?? 0);
+  const fromWarehouseT = Math.min(warehouseStockT, quantity);
+  const marketPurchaseT = round3(quantity - fromWarehouseT);
+  if (marketPurchaseT > 0) {
+    const availableStockT = getMarketAvailableStock(location, commodityId);
+    if (availableStockT + 0.0001 < marketPurchaseT) throw new Error("The local market does not have enough available stock for this pickup.");
+    const quote = quoteMarketPurchase(commodityDefinition(commodityId).basePrice, availableStockT, getMarketSurplusTargetT(location, commodityId), marketPurchaseT);
+    if (quote.purchasedT + 0.0001 < marketPurchaseT) throw new Error("The market cannot fulfil this vessel pickup.");
+    if (next.credits + 0.0001 < quote.totalCost) throw new Error("Your company does not have enough credits to purchase this cargo.");
+    location.inventory[commodityId] = round3(Math.max(0, (location.inventory[commodityId] ?? 0) - marketPurchaseT));
+    ship.cargo[commodityId] = round3((ship.cargo[commodityId] ?? 0) + marketPurchaseT);
+    next.credits = round3(next.credits - quote.totalCost);
+    recordMarketTrade(next, location.id, commodityId, "player", "local-market", marketPurchaseT, quote.totalCost);
+    addActivity(next, `Purchased ${marketPurchaseT.toFixed(1)} t of ${commodityDefinition(commodityId).shortName} from ${location.name} and loaded it directly aboard ${ship.name} for ${Math.round(quote.totalCost).toLocaleString("en-GB")} cr.`, "trade");
+  }
+  if (fromWarehouseT > 0) transferCommodity(location.companyInventory, ship.cargo, commodityId, fromWarehouseT);
+  addActivity(next, `${quantity.toFixed(1)} t of ${commodityDefinition(commodityId).shortName} loaded aboard ${ship.name} at ${location.name}.`, "trade");
   return next;
 }
 function launchShipInPlace(state: GameState, ship: Ship, destinationId: string): void {
