@@ -980,6 +980,9 @@ test("rival carrier evaluates and physically fulfils a funded colony procurement
   beltline.active = false;
   helio.active = true;
   helio.preferredCommodities = ["machinery"];
+  // Isolate carrier purchasing from Earth's background industrial consumption.
+  earth.productionPerDay.machinery = 0;
+  earth.consumptionPerDay.machinery = 0;
   luna.inventory.machinery = 0;
   luna.colony!.finances.operatingFunds += 600_000;
   const quantityT = 18;
