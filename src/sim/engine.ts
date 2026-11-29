@@ -1279,6 +1279,64 @@ function findBestAITrade(state: GameState, company: AICompany, ship: Ship): AITr
  * fuel charges and arrival settlement as the player. Their route planner is
  * deliberately rule-based and financially limited rather than omniscient.
  */
+
+/** AI carriers fulfil the same funded colony freight offers through the same
+ * physical stock, port, vessel, receiving-capacity and fuel constraints. */
+function dispatchAICompanyCargoContract(state: GameState, company: AICompany, ship: Ship): boolean {
+  if (ship.ownerCompanyId !== company.id || ship.status !== "docked" || ship.activeContractId || ship.routeOrder) return false;
+  if (Object.values(ship.cargo).some((value) => (value ?? 0) > 0)) return false;
+  const design = getDesign(ship.designId);
+  const candidates = state.contracts
+    .filter((contract) =>
+      contract.status === "available"
+      && contract.originId === ship.locationId
+      && state.simHours <= contract.pickupDeadlineHours
+      && company.preferredCommodities.includes(contract.commodityId)
+      && design.compatible.includes(contract.commodityId)
+    )
+    .map((contract) => {
+      const origin = getLocation(state, contract.originId);
+      const destination = getLocation(state, contract.destinationId);
+      const fuelCost = getDepartureFuelCost(origin, design);
+      const operatingCost = company.dailyOperatingCostCredits * design.travelHours / 24;
+      return { contract, origin, destination, fuelCost, margin: contract.rewardCredits - fuelCost - operatingCost };
+    })
+    .filter(({ contract, origin, destination, fuelCost, margin }) => {
+      const capacity = destination.marketNeeds[contract.commodityId]?.storageCapacityT
+        ?? destination.marketCapacity[contract.commodityId] ?? Infinity;
+      const inbound = getContractReservedInboundT(state, destination.id, contract.commodityId);
+      return contract.quantityT <= design.capacityT + 0.0001
+        && contract.quantityT <= getCargoLoadLimit(origin, design) + 0.0001
+        && Math.abs(contract.quantityT / design.slotSizeT - Math.round(contract.quantityT / design.slotSizeT)) <= 0.0001
+        && (origin.inventory[contract.commodityId] ?? 0) + 0.0001 >= contract.quantityT
+        && (destination.inventory[contract.commodityId] ?? 0) + inbound + contract.quantityT <= capacity + 0.0001
+        && state.simHours + design.travelHours <= contract.deliveryDeadlineHours + 0.0001
+        && company.credits + 0.0001 >= fuelCost
+        && margin >= company.minimumMarginCredits;
+    })
+    .sort((a, b) => b.margin - a.margin || a.contract.createdAtHours - b.contract.createdAtHours || a.contract.id.localeCompare(b.contract.id));
+
+  const selected = candidates[0];
+  if (!selected) return false;
+  const { contract, origin, destination } = selected;
+
+  // This is one atomic pickup: market stock is removed directly into the
+  // AI carrier's physical manifest (not the player's warehouse).
+  origin.inventory[contract.commodityId] = round3(
+    Math.max(0, (origin.inventory[contract.commodityId] ?? 0) - contract.quantityT)
+  );
+  ship.cargo[contract.commodityId] = round3((ship.cargo[contract.commodityId] ?? 0) + contract.quantityT);
+  contract.status = "picked_up";
+  contract.assignedShipId = ship.id;
+  contract.pickedUpAtHours = state.simHours;
+  ship.activeContractId = contract.id;
+  launchShipInPlace(state, ship, destination.id);
+  addActivity(state,
+    company.name + " accepted and dispatched " + contract.id + ": " + contract.quantityT.toFixed(1) + " t " + commodityDefinition(contract.commodityId).shortName + " to " + destination.name + " under colony escrow.",
+    "trade");
+  return true;
+}
+
 function processAICompanyReview(state: GameState): void {
   for (const company of state.companies) {
     if (!company.active) continue;
@@ -1297,6 +1355,7 @@ function processAICompanyReview(state: GameState): void {
     for (const shipId of company.shipIds) {
       const ship = state.ships.find((item) => item.id === shipId);
       if (!ship) continue;
+      if (dispatchAICompanyCargoContract(state, company, ship)) continue;
       const plan = findBestAITrade(state, company, ship);
       if (!plan) continue;
       ship.routeOrder = {
