@@ -9,12 +9,13 @@ This is the implementation checklist required by §50 of the Master Design Docum
 
 ## Verified evidence in the current branch
 
-The current simulation suite has **14 passing tests**. The GitHub Actions workflow has also passed the TypeScript check and Vite production build on the snapshot commit.
+The current simulation suite contains 24 tests; the latest verified CI pass is on the pre-order-book route revision. The current market-order revision is awaiting its regression, TypeScript and Vite build checks.
 
 - World catalogue validation rejects environmental classes above the asteroid and moon limits.
 - Marginal market purchases are limited by physical stock and price progressively as stock coverage falls.
 - Simultaneous delivery allocations share a scarce demand tier proportionally.
 - Player market purchases debit credits and move the corresponding physical inventory.
+- Local buy orders escrow the full limit value; sell orders reserve uncommitted physical company stock. Price-priority partial matching, cancellation and exact-time expiry return unused funds or goods. Regression tests cover stock, escrow and order-state transitions.
 - Colony capability indicators are represented as six separate minimum-gate measures.
 - A one-week simulation advances the lunar mine, population review and rival operating costs without negative deposit reserves.
 - A funded raw-feedstock offer originates at a finite asteroid and physically delivers four tonnes to Luna; an integration test carries this into the refinery input threshold.
@@ -25,7 +26,7 @@ The current simulation suite has **14 passing tests**. The GitHub Actions workfl
 - New-game freight offers are funded from Luna's available capital and escrow the advertised payment.
 - One-off cargo contracts have a tested accept → reserve → pickup → travel → deliver → payment path.
 - Uncollected contracts expire, return reserved goods to the origin market and release escrow back to the issuer.
-- Simulation JSON round-trip preserves dynamic location, colony, facility, deposit, ship, company, shipyard, production-order and contract state; legacy and corrupt save handling are tested.
+- Simulation JSON round-trip preserves dynamic location, colony, facility, deposit, ship, company, shipyard, production-order, survey, contract and market-order state; legacy and corrupt save handling are tested.
 - The same deterministic seeded scenario advances through 1-, 5- and 10-year checkpoints while checking inventory, deposit, facility, population, fleet-capacity, contract/escrow and company-state invariants.
 - Ship arrival is triggered at the nominal minute boundary despite tiny floating-point remainders.
 - Automated player routes execute ordered sequences of up to eight unique delivery stops, purchasing physical cargo at each departure location before returning to base.
@@ -59,8 +60,8 @@ The current simulation suite has **14 passing tests**. The GitHub Actions workfl
 | IND-03 | Partial | Machine Parts, Habitation Parts and Ship Parts use separate executable mass-accounted recipes; demand allocation, technology and chain tests remain. |
 | IND-04 | Partial | Hydroponic and water facilities are represented; essential production/consumption integration tests remain. |
 | IND-05 | Partial | Facility energy profiles exist; local generation/load priority and curtailment tests remain. |
-| MKT-01 | Partial | Physical market quotes and delivery clearing exist; executable local order books, cancellation and price-time matching remain. |
-| MKT-02 | Partial | Marginal stock-coverage purchases and demand-tier delivery allocation exist; full multi-tier quote/delivery tests remain. |
+| MKT-01 | Implemented slice | Player buy/sell limit orders reserve funds or physical stock, partially match against the local market, support price priority, cancellation and expiry; AI resting orders and inter-company order crossing remain. |
+| MKT-02 | Partial | Buy/sell limit prices filter marginal price tiers and deliveries consume emergency/expansion/operational/reserve/surplus tiers; broader tier-boundary and price-history tests remain. |
 | MKT-03 | Implemented slice | Same-minute scarce delivery is allocated proportionally and covered by a regression test. |
 | MKT-04 | Partial | Local markets remain physically separate; persistent price history and comparative history UI remain. |
 | BUY-01 | Partial | Colony-funded freight offers are generated against needs and funds; autonomous purchase forecasting and order placement remain. |
@@ -76,7 +77,7 @@ The current simulation suite has **14 passing tests**. The GitHub Actions workfl
 | CON-02 | Not implemented | Passenger contracts, passenger capacity and physical passenger movement are not implemented. |
 | YRD-01 | Partial | Ship purchase and material/time-based commissioning exist; construction progression and completion tests remain. |
 | UI-01 | Partial | System, Worlds, Colonies, Markets, Economy, Companies, Contracts, Fleet, Shipyard and Industry views are reachable; authoritative-state and usability audit remains. |
-| SAV-01 | Partial | Full-state JSON round-trip, legacy migration and corrupt-save fallback are automated; browser restart/manual validation and broader no-duplication tests remain. |
+| SAV-01 | Partial | Full-state JSON round-trip includes contracts, surveys and market orders; legacy migration and corrupt-save fallback are automated; browser restart/manual validation and broader no-duplication tests remain. |
 | TEST-01 | Partial | Deterministic 1-, 5- and 10-year invariant checkpoints and the asteroid-to-refinery integration scenario run; metric reports, balance analysis and multi-seed scenarios remain. |
 | TEST-02 | Not met | The integrated §48 Alpha quality gate has not been demonstrated. |
 
