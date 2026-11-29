@@ -116,8 +116,13 @@ function matchBuyMarketOrder(state: GameState, order: MarketOrder, location: Loc
     ? undefined
     : state.companies.find((company) => company.id === order.ownerCompanyId);
   if (order.ownerCompanyId !== "player" && !buyer) return;
+  const reservedByOtherOrdersT = buyer
+    ? state.marketOrders.filter((item) => item.id !== order.id
+      && item.ownerCompanyId === buyer.id && item.side === "buy" && isActiveMarketOrder(item))
+      .reduce((sum, item) => sum + item.remainingT, 0)
+    : 0;
   const freeWarehouseT = buyer
-    ? Math.max(0, (buyer.warehouseCapacityT ?? 20) - getAIWarehouseTotalT(buyer))
+    ? Math.max(0, (buyer.warehouseCapacityT ?? 20) - getAIWarehouseTotalT(buyer) - reservedByOtherOrdersT)
     : Infinity;
   const quantityToQuote = Math.min(order.remainingT, freeWarehouseT);
   if (quantityToQuote <= 0) return;
