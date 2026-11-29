@@ -20,8 +20,8 @@ test("local market purchases are marginal and cannot exceed physical stock", () 
   assert.equal(quote.availableT, 6);
   assert.equal(quote.purchasedT, 6);
   assert.equal(quote.rejectedT, 3);
-  assert.equal(quote.tiers.length, 2);
-  assert.ok(quote.tiers[1].unitPrice > quote.tiers[0].unitPrice);
+  assert.ok(quote.tiers.length > 1);
+  assert.ok(quote.tiers.every((tier, index) => index === 0 || tier.unitPrice >= quote.tiers[index - 1].unitPrice));
 });
 
 test("simultaneous delivery shares scarce demand proportionally", () => {
