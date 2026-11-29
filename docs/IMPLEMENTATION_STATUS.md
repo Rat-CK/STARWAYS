@@ -31,6 +31,9 @@ The current simulation suite contains 24 tests; the latest verified CI pass is o
 - The same deterministic seeded scenario advances through 1-, 5- and 10-year checkpoints while checking inventory, deposit, facility, population, fleet-capacity, contract/escrow and company-state invariants.
 - Ship arrival is triggered at the nominal minute boundary despite tiny floating-point remainders.
 - Automated player routes execute ordered sequences of up to eight unique delivery stops, purchasing physical cargo at each departure location before returning to base.
+- Funded passenger transfers remove aggregate people from the origin, occupy explicit vessel berths, and add visitors to the destination only on physical arrival; the player receives escrow only after on-time arrival.
+- Funded workforce contracts move workers into a colony's contract workforce, hold the assigned vessel for the colony's 18-month baseline term, then physically return the workers before settling payment. Passenger/workforce obligations and occupied berths survive save/load.
+- People-contract offers use colony finance and housing/employment capacity, have a 30-day repeat-posting cooldown, and maintain a bounded 300-record history.
 
 ## Requirements traceability
 
@@ -52,7 +55,7 @@ The current simulation suite contains 24 tests; the latest verified CI pass is o
 | POP-01 | Partial | Aggregate population groups and daily updates exist; population conservation tests remain. |
 | POP-02 | Partial | Housing, life-support and service capacities are represented; shortage and hard-cap tests remain. |
 | POP-03 | Partial | Aggregate demographic rates and updates exist; multi-year birth, death and migration tests remain. |
-| POP-04 | Not implemented | Timed worker contracts, physical arrival and return transport are not implemented. |
+| POP-04 | Implemented slice | Aggregate workers are removed from origin, counted in the colony contract workforce for its 18-month baseline term, and physically returned by the assigned ship before escrow payment; late/failed return and alternate origin cases remain. |
 | FAC-01 | Implemented slice | Recipe facilities reserve inputs, respect output storage and report stoppages; failed facilities can consume physical Machine Parts and timed labour for repair; preventive maintenance and broader lifecycle remain. |
 | FAC-02 | Implemented slice | Recipe operation is constrained by staffing, condition, power, inputs and storage; failed facilities pause and require funded, timed physical repair; broader curtailment and maintenance cycles remain. |
 | FAC-03 | Partial | Condition and commissioning data exist; full degradation, failure, repair and service-cycle validation remains. |
@@ -75,10 +78,10 @@ The current simulation suite contains 24 tests; the latest verified CI pass is o
 | SHP-02 | Partial | Manual load, dispatch and freight-contract control exist; full manual playtest and exception handling remain. |
 | SHP-03 | Implemented slice | Ordered multi-waypoint legs purchase at each origin, deliver through the local market and can explicitly include the base as the final stop; waits, refuelling actions and structured blocked-step queues remain. |
 | CON-01 | Implemented slice | One-off colony-funded physical cargo contracts, escrow, pickup, delivery, deadline and expiry are tested; recurring, bilateral and AI-carried contracts remain. |
-| CON-02 | Not implemented | Passenger contracts, passenger capacity and physical passenger movement are not implemented. |
+| CON-02 | Implemented slice | Passenger transfers reserve funded colony rewards, occupy explicit passenger berths, remove people from origin and add destination visitors on physical arrival; service classes and multi-leg passenger itineraries remain. |
 | YRD-01 | Partial | Ship purchase and material/time-based commissioning exist; construction progression and completion tests remain. |
 | UI-01 | Partial | System, Worlds, Colonies, Markets, Economy, Companies, Contracts, Fleet, Shipyard and Industry views are reachable; authoritative-state and usability audit remains. |
-| SAV-01 | Partial | Full-state JSON round-trip includes contracts, surveys and market orders; legacy migration and corrupt-save fallback are automated; browser restart/manual validation and broader no-duplication tests remain. |
+| SAV-01 | Partial | Full-state JSON round-trip includes freight/people contracts, passenger berth occupancy, surveys and market orders; legacy migration and corrupt-save fallback are automated; browser restart/manual validation and broader no-duplication tests remain. |
 | TEST-01 | Partial | Deterministic 1-, 5- and 10-year invariant checkpoints and the asteroid-to-refinery integration scenario run; metric reports, balance analysis and multi-seed scenarios remain. |
 | TEST-02 | Not met | The integrated §48 Alpha quality gate has not been demonstrated. |
 
@@ -86,7 +89,7 @@ The current simulation suite contains 24 tests; the latest verified CI pass is o
 
 1. Add explicit deterministic scheduler, inventory conservation and save/load round-trip tests before extending long-running simulation behaviour.
 2. Complete the physical logistics layer: multi-waypoint route execution, blocked-step reasons, and contract edge cases.
-3. Implement passenger contracts as aggregate people who occupy capacity and move physically.
+3. Expand passenger/workforce edge cases: alternate origins, late arrivals, unavailable return ships/fuel and interrupted assignments.
 4. Complete autonomous colony procurement and executable local market orders, using the same physical inventory and finance constraints as the player.
 5. Complete facility repair/replacement logistics, the full power allocation/failure cycle, demand-driven specialist production and industrial chain balancing.
 6. Add survey/replacement-supply planning and stronger colony/company responses, then run reproducible 1/5/10-year scenarios.
