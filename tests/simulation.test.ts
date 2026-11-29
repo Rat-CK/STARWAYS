@@ -785,7 +785,9 @@ test("asteroid feedstock contract physically feeds the lunar refinery batch", ()
   const refuelled = refuelShip(pickedUp, shipId);
 
   const dispatched = launchShip(refuelled, shipId, offer.destinationId);
-  const delivered = advanceHours(dispatched, dispatched.ships.find((item) => item.id === shipId)!.journeyTotalHours);
+  const inOrbit = advanceHours(dispatched, dispatched.ships.find((item) => item.id === shipId)!.journeyTotalHours);
+  const nextSixHourBoundary = Math.ceil((inOrbit.simHours + 1e-8) / 6) * 6;
+  const delivered = advanceHours(inOrbit, nextSixHourBoundary - inOrbit.simHours);
   const completedOffer = delivered.contracts.find((contract) => contract.id === offer.id)!;
   const deliveredLuna = delivered.locations.find((location) => location.id === "luna-surface")!;
   const refinery = deliveredLuna.facilities.find((facility) => facility.definitionId === "metal-refinery-small")!;
@@ -1323,7 +1325,7 @@ test("rival carriers physically fulfil colony-funded freight contracts through l
   const finalCompany = delivered.companies.find((company) => company.id === carrier.id)!;
   assert.equal(completed.status, "completed");
   assert.equal(completed.completedAtHours, 24 + outboundHours);
-  assert.ok(arrivedShip.fuelT < ship.fuelT, "the carrier burns physical propellant during the planned journey");
+  assert.ok(arrivedShip.fuelT < assignedShip.fuelT, "the carrier burns physical propellant after departure; any dockside top-up is separate from the voyage burn");
   assert.equal(arrivedShip.activeContractId, undefined);
   assert.equal(arrivedShip.cargo.food ?? 0, 0);
   assert.ok(finalCompany.credits > balanceAfterFuel, "the carrier receives the colony's escrow only after physical delivery");
