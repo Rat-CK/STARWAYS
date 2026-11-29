@@ -997,3 +997,303 @@ Required content:
 - Local market demands that create at least one obvious but not guaranteed profitable early freight opportunity.
 - A functioning industrial chain at Luna that consumes imported raw feedstock and produces industrial goods.
 - A working essential supply chain so the player can observe what happens when shipments are late or insufficient.
+The player should be able to make money from freight or market arbitrage, improve their fleet, and observe the consequences of economic changes without needing to manage the colonies directly.
+
+## 44. Required demonstration scenarios
+
+The 0.5.5 build must be able to demonstrate these scenarios through actual simulation state changes:
+
+1. **Normal trade loop:** purchase or source cargo, load a ship, travel, deliver and receive payment.
+2. **Marginal demand:** one delivery crosses two or more price tiers, with accepted and rejected quantities shown correctly.
+3. **Competing suppliers:** player and AI deliveries share scarce demand without processing-order bias.
+4. **Local purchasing:** a colony places or fulfils a buy order based on stock coverage and budget.
+5. **Production bottleneck:** a facility stops or slows due to missing input, power, labour, storage or condition; the reason is reported.
+6. **Refining batch:** feedstock accumulates, a batch progresses, completes and adds refined output with the correct yield.
+7. **Population support:** a colony's people consume essentials whether or not industrial production is active; shortage affects settlement/industry.
+8. **Workforce contract:** workers arrive, work for a defined term and return to origin after expiry, with physical transport and cost.
+9. **Resource decline:** extraction depletes a finite deposit; reserve longevity changes; colony AI begins replacement planning.
+10. **Colony development:** a colony evaluates and undertakes a viable project only when inputs, funds, labour and capacity allow.
+11. **Colony decline/crisis:** a shortage, failure or financial shock causes a visible response; the colony may recover, stagnate or contract.
+12. **Survey:** a survey takes time/resources and reveals or fails to reveal a plausible nearby deposit.
+13. **Passenger job:** passengers occupy ship capacity, travel and disembark at the correct destination.
+14. **Time processing:** fast-forward several years with events at correct six-hour, daily, weekly and immediate boundaries.
+15. **Save/load:** save, close/reload and confirm no duplication, loss or skipped event in physical inventory, finance, ships, markets and contracts.
+
+---
+
+# PART XII — ENGINEERING GUIDELINES AND ACCEPTANCE
+
+## 45. Architecture principles
+
+1. The simulation engine owns truth; UI components display state and submit commands.
+2. Use typed domain entities for bodies, deposits, locations, colonies, populations, facilities, recipes, commodities, inventories, markets, orders, contracts, companies, ships, routes and events.
+3. Store balance data (recipes, facility ratings, demand parameters, price curves and failure rates) in declarative data files or structured seed data, not buried in view components.
+4. Use a consistent inventory ledger and transaction service for every physical transfer and market settlement.
+5. Use one time/event scheduler. Do not scatter unrelated `setInterval`-style economics across UI components.
+6. Keep player and AI actions on the same validation and transaction path.
+7. Ensure all important states have reason codes for UI explanation and debugging.
+8. Use deterministic seeds and reproducible test fixtures for economy simulation.
+9. Keep performance bounded. Aggregate people and industry where individual simulation would not create value.
+10. Keep modules focused and test domain logic independently of React/UI.
+
+### 45.1 Suggested domain module boundaries
+
+- `worlds`: celestial body properties, environmental class, terraforming potential and survey data.
+- `resources`: deposits, extraction rates, remaining reserves, survey confidence and longevity.
+- `commodities`: commodity catalogue, unit definitions and conversion rules.
+- `inventory`: physical stock, reservations, transfers and mass-accounting invariants.
+- `facilities`: facility definitions, commissioned facility state, degradation, maintenance and failures.
+- `recipes`: production inputs/outputs, yield, throughput, batch state and technology modifiers.
+- `power`: generation, demand, allocation, curtailment and energy storage.
+- `population`: population groups, housing, life support, consumption, natural growth and movement.
+- `workforce`: labour categories, staffing, contracts, wages and return transport.
+- `colonies`: CDL, indicators, finance buckets, autonomous priorities and projects.
+- `markets`: local order books, matching, marginal demand, stock, capacity and price history.
+- `companies`: player and AI company assets, cash, strategy and trading decisions.
+- `contracts`: freight, purchase/sale delivery conditions, passengers, deadlines and settlement.
+- `fleet`: ship designs, condition, manifests, travel and shipyard operations.
+- `routes`: reusable waypoints, route actions and blocked-step reasons.
+- `simulation`: clock, six-hour processing, daily/weekly phases, event queue and save/load.
+- `ui`: read-only presentation and command entry points.
+
+These are logical boundaries, not a demand for an excessive number of packages. Combine files where it improves clarity, but do not collapse the domain model into a single UI component or one opaque engine function.
+
+## 46. Non-negotiable invariants
+
+These invariants should be implemented as tests and, where practical, runtime assertions.
+
+- No commodity quantity becomes negative.
+- No physical commodity exists simultaneously in two locations after a transfer.
+- Loading removes goods from the source inventory and adds the same quantity to one ship manifest.
+- Delivery removes accepted quantity from the ship and adds exactly that quantity to destination stock.
+- Rejected cargo remains on the ship.
+- Market settlement changes buyer and seller funds by equal and opposite amounts, apart from explicitly modelled fees/taxes.
+- A sell order cannot exceed the seller's available unreserved stock.
+- A buy order cannot exceed its funds or available receiving capacity.
+- A production batch cannot consume more inputs than are present and reserved for that batch.
+- A recipe's inputs and outputs are mass-accounted, including explicit process losses.
+- Deposit reserve declines only through successful extraction.
+- A facility cannot produce above capacity or without required power/inputs/labour/condition.
+- A person or passenger cannot be in two locations at once.
+- Contract completion cannot occur before its actual pickup/delivery or passenger movement conditions are met.
+- Time events execute once, in timestamp order, and are not skipped or duplicated by playback-speed changes or manual stepping.
+- Save/load preserves all state required to continue without duplication or reset.
+- AI actors use the same inventory, market, contract, capacity and time constraints as the player.
+
+## 47. Testing strategy
+
+### 47.1 Unit tests
+
+- Environmental class eligibility and body caps.
+- CDL indicator thresholds and reversibility.
+- Population balance and essential consumption.
+- Workforce availability and contract expiry.
+- Facility capacity, energy, condition and failure hazard.
+- Recipe yields, batch completion and input reservation.
+- Deposit depletion and longevity calculation.
+- Marginal price tiers and storage refusal.
+- Order matching and fair allocation.
+- Contract state transitions.
+- Ship capacity, route steps, travel and arrival.
+- Save/load serialisation.
+
+### 47.2 Integration tests
+
+Run the demonstration scenarios in Section 44. Include edge cases such as simultaneous delivery, full storage, insufficient funds, partial market fills, delayed ships, exhausted deposits, failed facilities and contract deadlines.
+
+### 47.3 Multi-year simulation tests
+
+Run controlled worlds for at least 1, 5 and 10 simulated years. Monitor:
+
+- Inventory mass balance.
+- Colony solvency and essential coverage.
+- Facility utilisation and downtime.
+- Deposit longevity and extraction.
+- Market prices and transaction volumes.
+- AI company cash and asset state.
+- Player freight revenue, costs and route profitability.
+- Population stability and workforce composition.
+
+A simulation run is not successful merely because it does not crash. Check whether the world creates visible opportunities, constraints and responses rather than converging to static values or exploding economically.
+
+## 48. Alpha quality gate
+
+0.5.5 may be labelled **Alpha** only when:
+
+- Every required system in Section 42 exists as a functioning game system.
+- The start scenario has a meaningful player objective/opportunity without requiring tutorial-only scripted outcomes.
+- The player can complete multiple profitable or strategic business cycles.
+- Local prices, deliveries and industry respond causally to one another.
+- Colonies and AI companies act without player micromanagement.
+- The simulation can advance multiple years with no known duplication, inventory corruption or event-scheduler failures.
+- Save/load works across active ships, cargo, contracts and market state.
+- Core screens accurately report engine state.
+- Type checks, build and automated tests pass.
+- Manual playtesting confirms the game is understandable and has meaningful decisions.
+
+Until then, the project should honestly remain Pre-Alpha, regardless of how polished the interface looks.
+
+---
+
+# PART XIII — IMPLEMENTATION ORDER
+
+## 49. Build order for 0.5.5
+
+This order minimises rework by creating foundational truth before layering screens and AI on top.
+
+### Phase A — Domain foundation and deterministic time
+
+- Finalise domain types and seeded scenario data.
+- Implement event queue, fluid minute clock, six-hour boundaries, daily and weekly processing.
+- Implement physical inventories, reservations, transaction ledger and save/load.
+- Add invariant tests before expanding the simulation.
+
+**Exit condition:** deterministic time and inventory operations work, and the existing 0.5 UI can still be used as a shell without being treated as the simulation itself.
+
+### Phase B — Worlds, deposits, facilities and production
+
+- Implement complete world and environment profiles.
+- Implement finite deposits, extraction, survey state and longevity.
+- Implement commissioned facility entities with staffing, power, condition and failures.
+- Implement recipes, batch processing, refining and specialist manufacturing.
+- Implement population consumption and baseline workforce constraints.
+
+**Exit condition:** Luna and asteroid sites produce/consume real physical goods through facilities and finite resources.
+
+### Phase C — Markets, demand and purchasing
+
+- Implement local stock/reserve/commitment/surplus buckets.
+- Implement local order books, buy/sell orders and partial matching.
+- Implement demand forecasts, marginal demand tiers and price history.
+- Implement autonomous purchases and AI company trading with real funds and stock.
+
+**Exit condition:** market prices and fills change as a result of real production, consumption, stock, demand and competition.
+
+### Phase D — Colonies, population and AI
+
+- Implement CDL indicators and contextual thresholds.
+- Implement colony finance, needs and the three-priority controller.
+- Implement worker contracts, population movement and aggregate demographic changes.
+- Implement surveys, investment and constrained development decisions.
+- Implement a small set of AI companies with distinct economic roles.
+
+**Exit condition:** colonies can grow, stabilise, respond to shortages and decline without direct player control.
+
+### Phase E — Player transport, routes, contracts and passengers
+
+- Complete ship model, manifest and fuel.
+- Implement market freight opportunities and transport contracts.
+- Implement manual control and reusable route execution.
+- Implement passenger contracts and movement.
+- Implement functioning ship acquisition/shipyard progression.
+
+**Exit condition:** the player can identify, accept, load, transport, deliver and settle commercial work in the living economy.
+
+### Phase F — Interface, balance and Alpha validation
+
+- Connect all core screens to the engine.
+- Implement clear state/reason reporting and transaction history.
+- Run demonstration scenarios and multi-year simulations.
+- Balance starting capital, prices, ship operating costs, colony funding, facility output and demand.
+- Resolve bugs and confirm save/load.
+
+**Exit condition:** the Alpha quality gate in Section 48 is met.
+
+## 50. Version discipline and preserved 0.5
+
+- The tested 0.5 branch remains preserved as a reference and fallback.
+- 0.5.5 development takes place on its own branch, starting from the preserved 0.5 state unless a specific bug-fix commit is intentionally carried forward.
+- The master design document is stored in the repository and updated only when a genuinely new design decision is made or a provisional value is resolved by testing.
+- Implementation status should be maintained separately in a requirements checklist with links to code and tests.
+- Do not mark an item complete because a screen, type or static definition exists. It is complete only when the relevant behaviour is implemented and verified.
+- Avoid announcing “complete” or “Alpha” based on compilation alone. A successful build verifies code compilation and bundling, not game-system completeness.
+
+---
+
+# APPENDIX A — REQUIREMENTS TRACEABILITY CHECKLIST
+
+The following checklist is the implementation tracking baseline for 0.5.5. Status starts as **Not implemented / unverified** unless the item is explicitly confirmed in code and tests. The tested 0.5 prototype contains some scaffolding, but scaffolding is not completion.
+
+| ID | Requirement | Acceptance evidence | Initial status |
+|---|---|---|---|
+| TIME-01 | Fluid minute-resolved clock and 1×–4× controls | Deterministic clock tests and manual verification | Partial in 0.5; revalidate |
+| TIME-02 | Six-hour economic processing | Event-boundary tests | Partial in 0.5; incomplete |
+| TIME-03 | Midnight daily review | Scheduler tests | Not implemented / unverified |
+| TIME-04 | Seven-day strategic review | Scheduler tests | Not implemented / unverified |
+| TIME-05 | Immediate event queue | Arrival/build/contract timestamp tests | Not implemented / unverified |
+| INV-01 | Physical inventory ledger and atomic transfers | Invariant tests | Partial in 0.5; incomplete |
+| INV-02 | Reserve, commitment and surplus buckets | Reservation tests | Not implemented / unverified |
+| WRL-01 | Physical body properties and environmental constraints | World data validation | Partial metadata only |
+| WRL-02 | Class 0–V eligibility rules | Class tests for body types | Not implemented / unverified |
+| WRL-03 | Deposit quality, reserve, extraction and survey confidence | Deposit tests | Partial seed data only |
+| WRL-04 | Staged terraforming | Progress/milestone tests | Not implemented |
+| CDL-01 | Six indicator CDL evaluation | Threshold and reversal tests | Not implemented |
+| CDL-02 | Environmental contextual benchmarks | Asteroid/moon/planet comparison tests | Not implemented |
+| POP-01 | Grouped population model | Population conservation tests | Not implemented |
+| POP-02 | Housing/life-support/essential constraints | Capacity and shortage tests | Not implemented |
+| POP-03 | Births, deaths, immigration and emigration | Multi-year tests | Not implemented |
+| POP-04 | Contract worker arrival and return | Timed movement tests | Not implemented |
+| FAC-01 | Operational facility entities | Production integration tests | Metadata/scaffolding only |
+| FAC-02 | Labour, energy, inputs and condition limits | Bottleneck tests | Incomplete |
+| FAC-03 | Maintenance, degradation and failure | Hazard and repair tests | Partial design only |
+| IND-01 | Extraction chain | Reserve-to-inventory mass-balance test | Partial seed production only |
+| IND-02 | Refinery batches and yields | 20 t batch tests | Not implemented |
+| IND-03 | Specialist manufacturing recipes | Recipe and mass-balance tests | Not implemented |
+| IND-04 | Hydroponics, food and water operation | Facility tests | Not implemented |
+| IND-05 | Power generation and allocation | Load-curtailment tests | Not implemented |
+| MKT-01 | Local order books and order matching | Partial fill/price priority tests | Incomplete |
+| MKT-02 | Marginal local demand pricing | Multi-tier quote and delivery tests | Partial prototype only |
+| MKT-03 | Simultaneous competing suppliers | Fair allocation test | Not implemented |
+| MKT-04 | Price history and local separation | Market history tests | Incomplete |
+| BUY-01 | Colony purchasing forecasts and budgets | Procurement integration tests | Not implemented |
+| BUY-02 | Incoming shipments affect forecasts only | In-transit accounting tests | Not implemented |
+| AI-01 | Three-priority colony controller | Scenario tests | Not implemented |
+| AI-02 | Colony finance and project viability | Solvency/payback tests | Partial data model only |
+| AI-03 | Surveys and replacement supply | Survey/planning tests | Not implemented |
+| AI-04 | Competing AI companies | Same-rule market/transport tests | Not implemented |
+| SHP-01 | Complete ship state and manifests | Capacity/fuel/state tests | Partial prototype |
+| SHP-02 | Manual ship control | Playtest verification | Partial UI; engine incomplete |
+| SHP-03 | Reusable route actions | Route execution and blocked-step tests | Not implemented |
+| CON-01 | Cargo transport contracts | Contract state tests | Not implemented |
+| CON-02 | Passenger contracts and movement | Capacity/arrival tests | Not implemented |
+| YRD-01 | Time/material-based ship acquisition | Build progression test | UI scaffolding only |
+| UI-01 | Core screens connected to authoritative state | Manual cross-screen audit | Partial interface |
+| SAV-01 | Full simulation save/load | Round-trip persistence test | Not implemented / unverified |
+| TEST-01 | 1/5/10-year simulation suite | Reproducible report | Not implemented |
+| TEST-02 | Alpha acceptance gate | Checklist evidence and manual playtest | Not met |
+
+---
+
+# APPENDIX B — RESEARCH REFERENCES
+
+The following public sources informed the Prosperous Universe comparison. Accessed 29 November 2026. These are references for design research, not endorsements, code dependencies or permission to reproduce game assets.
+
+1. **Prosperous Universe — About.** Official description of the APEX interface, company-management lens, supply chains, market selling and shipping contracts.  
+   https://prosperousuniverse.com/about
+2. **Prosperous Universe — Locality release.** Official description of Local Markets, bulletin-board offers, contract creation and trust ratings.  
+   https://prosperousuniverse.com/releases/locality
+3. **Prosperous Universe APEX Handbook — Efficiency factors.** Building condition, worker availability, worker satisfaction, workforce consumption and environmental productivity modifiers.  
+   https://handbook.apex.prosperousuniverse.com/wiki/efficiency-factors/
+4. **Prosperous Universe APEX Handbook — FAQ.** Production halt reasons and examples of workforce/production dependencies.  
+   https://handbook.apex.prosperousuniverse.com/wiki/faq/
+5. **Prosperous Universe APEX Handbook — Custom Contracts.** Contract drafts, conditions, templates, deadlines and contract state.  
+   https://handbook.apex.prosperousuniverse.com/wiki/custom-contracts/
+6. **Prosperous Universe APEX Handbook — Routes.** Reusable routes, waypoint steps, waits, refuelling, loading and unloading shipments.  
+   https://handbook.apex.prosperousuniverse.com/wiki/routes/
+7. **Prosperous Universe APEX Handbook — Community Resources.** Lists FIO, community planning/map/logistics tools and FIO API resources.  
+   https://handbook.apex.prosperousuniverse.com/wiki/community-resources/
+8. **FIO REST API documentation.** Public API reference listing endpoints for commodity orders and bids, recipes, planetary resources, detailed planets, systems, production and buildings. FIO is a community project, not the official PU API.  
+   https://doc.fnar.net/
+9. **FIO Projects & Tools.** Project description and notes on public and user-oriented data retrieval.  
+   https://fnar.net/page/projects/
+
+## Research caveats
+
+- Prosperous Universe is an evolving live product. Its public website, handbook and APIs may change after this document's access date.
+- FIO data is community-provided and should be checked against its own documentation, data freshness and usage terms before being used in any further research.
+- STARWAYS should remain self-contained and should not rely on Prosperous Universe being online.
+- The STARWAYS rules in Parts I–XIII are the project's design requirements. The Prosperous Universe section provides comparison and inspiration only; it does not override those requirements.
+
+---
+
+**End of Master Design Document v1.0**
