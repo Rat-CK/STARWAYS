@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "../src/sim/markets";
 import { createInitialState } from "../src/sim/seed";
-import { advanceHours, purchaseGoods } from "../src/sim/engine";
+import { acceptCargoContract, advanceHours, getDepartureFuelCost, getDesign, launchShip, pickupCargoContract, purchaseGoods } from "../src/sim/engine";
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
 import { WORLD_PROFILES } from "../src/sim/worlds";
@@ -76,4 +76,75 @@ test("one simulated week processes facilities, populations and rival accounts wi
   assert.equal(luna.colony?.lastPopulationUpdateHours, 168);
   assert.ok(next.companies[0].credits < rivalBefore, "rival overhead should be paid from its own account");
   assert.ok(next.locations.every((location) => location.deposits.every((deposit) => deposit.remainingReserveT >= 0)));
+});
+
+
+test("new game publishes only escrow-funded freight backed by physical stock and receiving capacity", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  assert.equal(state.contracts.length, 4);
+  assert.ok(state.contracts.every((contract) => contract.status === "available"));
+  assert.ok(state.contracts.every((contract) => contract.escrowedCredits === contract.rewardCredits));
+  assert.ok(state.contracts.every((contract) => contract.quantityT > 0));
+  assert.ok(state.contracts.every((contract) => contract.originId === "earth-surface" && contract.destinationId === "luna-surface"));
+  assert.equal(luna.colony!.finances.availableCapital, 15_000);
+  assert.equal(luna.colony!.finances.committedFunds, 95_000);
+});
+
+test("freight contract acceptance, pickup, travel and escrow settlement move physical cargo exactly once", () => {
+  const initial = createInitialState();
+  initial.companies.forEach((company) => { company.active = false; });
+  const contract = initial.contracts.find((item) => item.commodityId === "food")!;
+  const ship = initial.ships.find((item) => item.id === "SW-001")!;
+  const design = getDesign(ship.designId);
+  const departureCost = getDepartureFuelCost(initial.locations.find((item) => item.id === contract.originId)!, design);
+  const initialCredits = initial.credits;
+
+  const accepted = acceptCargoContract(initial, contract.id, ship.id);
+  const acceptedContract = accepted.contracts.find((item) => item.id === contract.id)!;
+  const acceptedOrigin = accepted.locations.find((item) => item.id === contract.originId)!;
+  assert.equal(acceptedContract.status, "accepted");
+  assert.equal(acceptedOrigin.inventory[contract.commodityId], initial.locations.find((item) => item.id === contract.originId)!.inventory[contract.commodityId] - contract.quantityT);
+  assert.equal(acceptedOrigin.companyInventory[contract.commodityId], contract.quantityT);
+  assert.throws(() => launchShip(accepted, ship.id, contract.destinationId), /Pick up/);
+
+  const pickedUp = pickupCargoContract(accepted, contract.id);
+  const pickedContract = pickedUp.contracts.find((item) => item.id === contract.id)!;
+  const pickedShip = pickedUp.ships.find((item) => item.id === ship.id)!;
+  assert.equal(pickedContract.status, "picked_up");
+  assert.equal(pickedShip.cargo[contract.commodityId], contract.quantityT);
+  assert.equal(pickedUp.locations.find((item) => item.id === contract.originId)!.companyInventory[contract.commodityId], 0);
+
+  const idleBaseline = advanceHours(pickedUp, design.travelHours);
+  const dispatched = launchShip(pickedUp, ship.id, contract.destinationId);
+  const delivered = advanceHours(dispatched, design.travelHours);
+  const completedContract = delivered.contracts.find((item) => item.id === contract.id)!;
+  const deliveredShip = delivered.ships.find((item) => item.id === ship.id)!;
+  const deliveredLuna = delivered.locations.find((item) => item.id === contract.destinationId)!;
+  const baselineLuna = idleBaseline.locations.find((item) => item.id === contract.destinationId)!;
+
+  assert.equal(completedContract.status, "completed");
+  assert.equal(completedContract.escrowedCredits, 0);
+  assert.equal(deliveredShip.activeContractId, undefined);
+  assert.equal(deliveredShip.cargo[contract.commodityId] ?? 0, 0);
+  assert.equal(deliveredLuna.inventory[contract.commodityId] - baselineLuna.inventory[contract.commodityId], contract.quantityT);
+  assert.equal(delivered.credits, initialCredits - departureCost + contract.rewardCredits);
+  assert.equal(initial.credits, initialCredits, "simulation commands must not mutate their input state");
+});
+
+test("uncollected freight contracts expire, return reserved goods and refund the issuer escrow", () => {
+  const initial = createInitialState();
+  initial.companies.forEach((company) => { company.active = false; });
+  const contract = initial.contracts.find((item) => item.commodityId === "food")!;
+  const ship = initial.ships.find((item) => item.id === "SW-001")!;
+  const accepted = acceptCargoContract(initial, contract.id, ship.id);
+  const expired = advanceHours(accepted, contract.pickupDeadlineHours + 1 / 60);
+  const expiredContract = expired.contracts.find((item) => item.id === contract.id)!;
+  const origin = expired.locations.find((item) => item.id === contract.originId)!;
+  const expiredShip = expired.ships.find((item) => item.id === ship.id)!;
+  assert.equal(expiredContract.status, "expired");
+  assert.equal(expiredContract.escrowedCredits, 0);
+  assert.equal(origin.companyInventory[contract.commodityId], 0);
+  assert.equal(expiredShip.activeContractId, undefined);
+  assert.equal(expiredShip.cargo[contract.commodityId] ?? 0, 0);
 });
