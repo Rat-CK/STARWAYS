@@ -67,6 +67,36 @@ test("daily market review records location-specific prices and save/load preserv
   assert.deepEqual(restored.marketPriceHistory, next.marketPriceHistory);
 });
 
+test("rival companies post funded bids and buy player stock through local order crossing", () => {
+  const initial = createInitialState();
+  const helios = initial.companies.find((company) => company.id === "helios-freight")!;
+  helios.shipIds = [];
+  initial.companies.filter((company) => company.id !== helios.id).forEach((company) => { company.active = false; });
+
+  const reviewed = advanceHours(initial, 24);
+  const bid = reviewed.marketOrders.find((order) => order.ownerCompanyId === helios.id && order.side === "buy");
+  assert.ok(bid, "an active rival should publish a local funded buy order");
+  assert.equal(bid!.status, "open");
+  assert.ok(bid!.escrowedFundsCredits > 0);
+  assert.ok(helios.credits < initial.companies.find((company) => company.id === helios.id)!.credits);
+
+  const purchased = purchaseGoods(reviewed, "earth-surface", bid!.commodityId, 1);
+  const playerCashBeforeSale = purchased.credits;
+  const crossed = placeMarketOrder(purchased, "earth-surface", bid!.commodityId, "sell", 1, 1);
+  const filledBid = crossed.marketOrders.find((order) => order.id === bid!.id)!;
+  const filledAsk = crossed.marketOrders.find((order) => order.side === "sell" && order.ownerCompanyId === "player")!;
+  const rival = crossed.companies.find((company) => company.id === helios.id)!;
+  assert.equal(filledBid.status, "filled");
+  assert.equal(filledAsk.status, "filled");
+  assert.equal(rival.warehouseInventory?.["earth-surface"]?.[bid!.commodityId], 1);
+  assert.ok(crossed.credits > playerCashBeforeSale, "the player receives the matched bid payment");
+  assert.ok(rival.credits < reviewed.companies.find((company) => company.id === helios.id)!.credits);
+
+  const restored = deserializeGameState(serializeGameState(crossed));
+  assert.equal(restored.marketOrders.find((order) => order.id === bid!.id)?.ownerCompanyId, helios.id);
+  assert.equal(restored.companies.find((company) => company.id === helios.id)?.warehouseInventory?.["earth-surface"]?.[bid!.commodityId], 1);
+});
+
 test("shared stock transfer is atomic, conserves mass and rejects overdrafts", () => {
   const market = { food: 12 };
   const warehouse = { food: 0 };
