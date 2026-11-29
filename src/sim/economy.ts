@@ -1,4 +1,4 @@
-import type { FacilityDefinition, ResourceDeposit } from "./types";
+import type { FacilityDefinition, IndustryRecipe, ResourceDeposit } from "./types";
 import type { CommodityId } from "./types";
 
 export const RESOURCE_LIFESPAN_PROFILES = {
@@ -94,12 +94,18 @@ export const FACILITY_DEFINITIONS: FacilityDefinition[] = [
     id: "metal-refinery-small",
     name: "Small Metal Refinery",
     category: "processing",
-    description: "Crushing, separation and thermal or chemical refining of standardised metal feedstock.",
+    description: "Batch processor for standardised metal feedstock.",
     constructionVacuum: {},
     commissioning: {},
-    energyMwhPerWeek: 0,
-    workforce: 0,
-    notes: ["Throughput: 20 tonnes of Standard Metal Feedstock per seven-day cycle.", "Early recovery is provisionally 80–90%; advanced processes can approach 95%.", "A completed batch produces whole-tonne Refined Metals. Refinery construction and power requirements remain to be balanced."]
+    energyMwhPerWeek: 12,
+    recipeId: "refine-standard-metals",
+    workforce: 2,
+    notes: [
+      "One complete 20 t feedstock batch is required before a run begins.",
+      "Initial Alpha recovery: 80% (16 t Refined Metals from 20 t feedstock).",
+      "The seven-day batch pauses when power, workers or equipment condition prevent operation.",
+      "Energy and workforce values are initial balance assumptions."
+    ]
   },
   {
     id: "machine-parts-factory-small",
@@ -108,9 +114,10 @@ export const FACILITY_DEFINITIONS: FacilityDefinition[] = [
     description: "Dedicated engineering and precision-machining production line.",
     constructionVacuum: {},
     commissioning: {},
-    energyMwhPerWeek: 0,
-    workforce: 0,
-    notes: ["Specialised facility; cannot manufacture habitation or ship parts.", "Production recipe, construction cost and power requirement remain provisional."]
+    energyMwhPerWeek: 8,
+    recipeId: "fabricate-machine-parts",
+    workforce: 2,
+    notes: ["Specialist line only manufactures Machine Parts.", "Initial Alpha recipe and operating costs are provisional."]
   },
   {
     id: "habitation-parts-factory-small",
@@ -119,9 +126,10 @@ export const FACILITY_DEFINITIONS: FacilityDefinition[] = [
     description: "Dedicated fabrication line for structural and environmental habitat components.",
     constructionVacuum: {},
     commissioning: {},
-    energyMwhPerWeek: 0,
-    workforce: 0,
-    notes: ["Separate from Machine Parts and Ship Parts manufacturing.", "Production recipe, construction cost and power requirement remain provisional."]
+    energyMwhPerWeek: 6,
+    recipeId: "fabricate-habitation-parts",
+    workforce: 2,
+    notes: ["Separate specialist line for Habitation Parts.", "Initial Alpha recipe and operating costs are provisional."]
   },
   {
     id: "ship-parts-factory-small",
@@ -130,9 +138,10 @@ export const FACILITY_DEFINITIONS: FacilityDefinition[] = [
     description: "Dedicated aerospace component and spacecraft structural fabrication line.",
     constructionVacuum: {},
     commissioning: {},
-    energyMwhPerWeek: 0,
-    workforce: 0,
-    notes: ["Separate specialised production line for ship components.", "Production recipe, construction cost and power requirement remain provisional."]
+    energyMwhPerWeek: 10,
+    recipeId: "fabricate-ship-parts",
+    workforce: 3,
+    notes: ["Separate specialist line for Ship Parts.", "Initial Alpha recipe and operating costs are provisional."]
   },
   {
     id: "pharmaceutical-works-small",
@@ -144,5 +153,48 @@ export const FACILITY_DEFINITIONS: FacilityDefinition[] = [
     energyMwhPerWeek: 0,
     workforce: 0,
     notes: ["Large-scale production remains concentrated in the inner system.", "Outer-system manufacture is possible but expensive and limited."]
+  }
+];
+
+
+// These are intentionally transparent Alpha baselines. The industrial roles and
+// mass-accounting rules are established; exact yields, energy and labour rates
+// remain tunable balance values and must be validated in multi-year simulation.
+export const INDUSTRY_RECIPES: IndustryRecipe[] = [
+  {
+    id: "refine-standard-metals",
+    facilityDefinitionId: "metal-refinery-small",
+    batchHours: 168,
+    inputs: { "raw-metals": 20 },
+    outputs: { metals: 16 },
+    energyMwhPerWeek: 12,
+    workforce: 2
+  },
+  {
+    id: "fabricate-machine-parts",
+    facilityDefinitionId: "machine-parts-factory-small",
+    batchHours: 168,
+    inputs: { metals: 14 },
+    outputs: { machinery: 12.6 },
+    energyMwhPerWeek: 8,
+    workforce: 2
+  },
+  {
+    id: "fabricate-habitation-parts",
+    facilityDefinitionId: "habitation-parts-factory-small",
+    batchHours: 168,
+    inputs: { metals: 4 },
+    outputs: { "habitation-parts": 3.6 },
+    energyMwhPerWeek: 6,
+    workforce: 2
+  },
+  {
+    id: "fabricate-ship-parts",
+    facilityDefinitionId: "ship-parts-factory-small",
+    batchHours: 168,
+    inputs: { metals: 10, machinery: 2 },
+    outputs: { "ship-parts": 8 },
+    energyMwhPerWeek: 10,
+    workforce: 3
   }
 ];
