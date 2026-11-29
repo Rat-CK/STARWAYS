@@ -1224,7 +1224,9 @@ test("market orders use price priority, expire on time and refund reserved funds
   assert.equal(cleared.marketOrders[0].status, "partial");
   assert.equal(cleared.marketOrders[0].remainingT, 0.5);
   const clearedEarth = cleared.locations.find((location) => location.id === earth.id)!;
-  assert.equal(clearedEarth.companyInventory.food, 1);
+  assert.equal(clearedEarth.inventory.food, 0, "the available physical stock has been collected");
+  assert.equal(cleared.ships.find((ship) => ship.id === "SW-001")!.cargo.food, 1,
+    "price-priority fills are physically collected by the docked player vessel");
 
   const expiryStart = createInitialState();
   const expiryEarth = expiryStart.locations.find((location) => location.id === "earth-surface")!;
