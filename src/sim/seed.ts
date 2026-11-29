@@ -296,6 +296,8 @@ export function createInitialState(): GameState {
     surveyMissions: [],
     marketOrders: [],
     marketPriceHistory: {},
+    marketTrades: [],
+    nextMarketTradeNumber: 1,
     nextMarketOrderExpiryHours: -1,
     contracts: [],
     peopleContracts: [],
