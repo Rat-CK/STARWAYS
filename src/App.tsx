@@ -267,12 +267,16 @@ function App() {
       const alternative = game.locations.find((location) => location.id !== selectedShip.locationId);
       if (alternative) setRouteDestinationId(alternative.id);
     }
+    if (selectedShip && selectedShip.locationId === destinationId) {
+      const alternative = game.locations.find((location) => location.id !== selectedShip.locationId);
+      if (alternative) setDestinationId(alternative.id);
+    }
     if (selectedShip && selectedDesign && !selectedDesign.compatible.includes(cargoId)) setCargoId(selectedDesign.compatible[0]);
     if (selectedDesign) {
       setRouteManifest((current) => Object.fromEntries(COMMODITIES.map((item) => [item.id, selectedDesign.compatible.includes(item.id) ? current[item.id] ?? 0 : 0])) as Record<CommodityId, number>);
       setRouteReturnManifest((current) => Object.fromEntries(COMMODITIES.map((item) => [item.id, selectedDesign.compatible.includes(item.id) ? current[item.id] ?? 0 : 0])) as Record<CommodityId, number>);
     }
-  }, [selectedShip?.id, selectedShip?.locationId, routeDestinationId, selectedDesign?.id, cargoId, game.locations]);
+  }, [selectedShip?.id, selectedShip?.locationId, routeDestinationId, destinationId, selectedDesign?.id, cargoId, game.locations]);
 
   function perform(action: () => GameState) {
     try { setGame(action()); setNotice(""); }
@@ -373,15 +377,15 @@ function App() {
             <aside className="side-column">
               <section className="panel location-panel intel-panel">
                 <div className="panel-top compact intel-panel-heading">
-                  <div><span className="eyebrow">CELESTIAL BODY RECORD</span><h2>{selectedBody.name}</h2>
-                    <p className="body-flavour">{WORLD_FLAVOUR[selectedBody.id] ?? "An uncharted presence in the Solar System, with more to discover."}</p>
-                    <p>{selectedBody.kind.toUpperCase().replace("-", " ")}{selectedBodyParent ? ` · Orbits ${selectedBodyParent.name}` : " · Primary system body"}</p>
+                  <div><span className="eyebrow">{informationTab === "fleet" ? "SYSTEM OPERATIONS" : "CELESTIAL BODY RECORD"}</span><h2>{informationTab === "fleet" ? "Company Fleet" : selectedBody.name}</h2>
+                    <p className="body-flavour">{informationTab === "fleet" ? "Vessel status, cargo, refuelling and automated trade routes." : WORLD_FLAVOUR[selectedBody.id] ?? "An uncharted presence in the Solar System, with more to discover."}</p>
+                    <p>{informationTab === "fleet" ? "SYSTEM-WIDE VESSEL REGISTER" : `${selectedBody.kind.toUpperCase().replace("-", " ")}${selectedBodyParent ? ` · Orbits ${selectedBodyParent.name}` : " · Primary system body"}`}</p>
                   </div>
-                  <span className="location-type">{selectedBody.kind.toUpperCase().replace("-", " ")}</span>
+                  <span className="location-type">{informationTab === "fleet" ? "FLEET" : selectedBody.kind.toUpperCase().replace("-", " ")}</span>
                 </div>
                 <div className="intel-context-line">
-                  <span>{selectedBodyProfile ? `CLASS ${selectedBodyProfile.intrinsicEnvironmentalClass} WORLD` : "NO WORLD PROFILE"}</span>
-                  <span>{selectedBodyLocations.length} ECONOMIC LOCATION{selectedBodyLocations.length === 1 ? "" : "S"}</span>
+                  <span>{informationTab === "fleet" ? `${fleetInTransit} VESSELS UNDERWAY` : selectedBodyProfile ? `CLASS ${selectedBodyProfile.intrinsicEnvironmentalClass} WORLD` : "NO WORLD PROFILE"}</span>
+                  <span>{informationTab === "fleet" ? `${playerShips.length} COMPANY VESSELS` : `${selectedBodyLocations.length} ECONOMIC LOCATION${selectedBodyLocations.length === 1 ? "" : "S"}`}</span>
                 </div>
                 <div className="intel-tabs" role="tablist" aria-label="Celestial body information">
                   <button role="tab" aria-selected={informationTab === "world"} className={informationTab === "world" ? "active" : ""} onClick={() => setInformationTab("world")}>World</button>
