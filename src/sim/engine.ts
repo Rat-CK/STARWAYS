@@ -2,8 +2,8 @@ import { COMMODITIES, SHIP_DESIGNS } from "./seed";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "./markets";
 import { FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy";
 import { calculateColonyIndicators, evaluateColonyCdl, updateColonyPopulation } from "./colonies";
-import type { AICompany, CargoTransportContract, CommodityId, FacilityDefinition, FacilityInstance, GameState, Location, MarketBidQuote, MarketOrder, Ship, ShipDesign } from "./types";
-import { getContractReservedInboundT, refreshCargoContractBoard, releaseCargoContractEscrow } from "./contracts";
+import type { AICompany, CargoTransportContract, CommodityId, FacilityDefinition, FacilityInstance, GameState, Location, MarketBidQuote, MarketOrder, PeoplePopulationSource, PeopleTransportContract, Ship, ShipDesign } from "./types";
+import { getContractReservedInboundT, refreshCargoContractBoard, refreshPeopleContractBoard, releaseCargoContractEscrow, releasePeopleContractEscrow } from "./contracts";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -319,7 +319,7 @@ export function buyShip(state: GameState, designId: string): GameState {
     id: `SW-${String(next.nextShipNumber).padStart(3, "0")}`,
     name: design.id === "small-solar" ? `Wayfarer ${next.nextShipNumber}` : `Freighter ${next.nextShipNumber}`,
     designId, ownerCompanyId: "player", locationId: "earth-surface", status: "docked", cargo: {},
-    journeyRemainingHours: 0, journeyTotalHours: 0
+    journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0
   };
   next.nextShipNumber += 1;
   next.ships.push(ship);
@@ -348,7 +348,7 @@ export function acceptCargoContract(state: GameState, contractId: string, shipId
   if (!ship) throw new Error("Select a company vessel first.");
   if (ship.ownerCompanyId && ship.ownerCompanyId !== "player") throw new Error("Only a player-owned vessel can accept this offer.");
   if (ship.status !== "docked" || ship.locationId !== contract.originId) throw new Error("The selected vessel must be docked at the contract pickup location.");
-  if (ship.activeContractId || ship.routeOrder) throw new Error("The selected vessel is already assigned to an operation.");
+  if (ship.activeContractId || ship.activePeopleContractId || ship.routeOrder) throw new Error("The selected vessel is already assigned to an operation.");
   if (Object.values(ship.cargo).some((value) => (value ?? 0) > 0)) throw new Error("The selected vessel must have an empty cargo hold.");
   const design = getDesign(ship.designId);
   if (!design.compatible.includes(contract.commodityId)) throw new Error(`${design.name} cannot carry this contract commodity.`);
@@ -470,12 +470,279 @@ function processCargoContractDeadlines(state: GameState): void {
   }
 }
 
+
+type PopulationGroupKey = Exclude<PeoplePopulationSource, "general">;
+
+function ensurePopulationGroups(location: Location) {
+  if (!location.colony) return undefined;
+  const colony = location.colony;
+  colony.populationGroups ??= {
+    residents: Math.max(0, location.population - colony.contractWorkers),
+    contractWorkers: colony.contractWorkers,
+    rotationalWorkers: 0,
+    dependants: 0,
+    visitors: 0
+  };
+  return colony.populationGroups;
+}
+
+function removePeopleFromLocation(
+  location: Location,
+  count: number,
+  purpose: PeopleTransportContract["purpose"]
+): Partial<Record<PeoplePopulationSource, number>> {
+  if (!location.colony) {
+    if (location.population + 0.0001 < count) throw new Error("The origin does not have enough people available to travel.");
+    location.population = Math.max(0, location.population - count);
+    return { general: count };
+  }
+  const groups = ensurePopulationGroups(location)!;
+  let remaining = count;
+  const source: Partial<Record<PeoplePopulationSource, number>> = {};
+  const priority: PopulationGroupKey[] = purpose === "workforce"
+    ? ["residents", "contractWorkers", "rotationalWorkers", "visitors", "dependants"]
+    : ["visitors", "residents", "rotationalWorkers", "dependants", "contractWorkers"];
+  for (const key of priority) {
+    const moved = Math.min(Math.max(0, groups[key]), remaining);
+    if (moved <= 0) continue;
+    groups[key] -= moved;
+    source[key] = moved;
+    remaining -= moved;
+    if (remaining <= 0) break;
+  }
+  if (remaining > 0.0001) throw new Error("The origin does not have enough recorded population in its transportable groups.");
+  location.population = Math.max(0, location.population - count);
+  location.colony.contractWorkers = groups.contractWorkers;
+  return source;
+}
+
+function restorePeopleToLocation(
+  location: Location,
+  count: number,
+  source: Partial<Record<PeoplePopulationSource, number>> | undefined
+): void {
+  if (!location.colony) {
+    location.population += count;
+    return;
+  }
+  const groups = ensurePopulationGroups(location)!;
+  if (source?.general) {
+    groups.residents += count;
+  } else {
+    for (const key of ["residents", "contractWorkers", "rotationalWorkers", "dependants", "visitors"] as const) {
+      groups[key] += source?.[key] ?? 0;
+    }
+  }
+  location.population += count;
+  location.colony.contractWorkers = groups.contractWorkers;
+}
+
+function addPeopleToColony(location: Location, count: number, purpose: PeopleTransportContract["purpose"]): void {
+  location.population += count;
+  if (!location.colony) return;
+  const groups = ensurePopulationGroups(location)!;
+  if (purpose === "workforce") {
+    groups.contractWorkers += count;
+    location.colony.contractWorkers = groups.contractWorkers;
+  } else {
+    groups.visitors += count;
+  }
+}
+
+function removeContractWorkers(location: Location, count: number): void {
+  if (!location.colony) throw new Error("The workforce destination no longer has a colony administration.");
+  const groups = ensurePopulationGroups(location)!;
+  if (groups.contractWorkers + 0.0001 < count) throw new Error("The contracted workforce is no longer present at the destination.");
+  groups.contractWorkers = Math.max(0, groups.contractWorkers - count);
+  location.colony.contractWorkers = groups.contractWorkers;
+  location.population = Math.max(0, location.population - count);
+}
+
+export function acceptPeopleContract(state: GameState, contractId: string, shipId: string): GameState {
+  const next = structuredClone(state);
+  const contract = next.peopleContracts.find((item) => item.id === contractId);
+  if (!contract || contract.status !== "available") throw new Error("This passenger/workforce offer is no longer available.");
+  if (next.simHours > contract.departureDeadlineHours) throw new Error("The departure deadline for this offer has passed.");
+  const ship = next.ships.find((item) => item.id === shipId);
+  if (!ship || (ship.ownerCompanyId && ship.ownerCompanyId !== "player")) throw new Error("A player-owned vessel is required.");
+  if (ship.status !== "docked" || ship.locationId !== contract.originId) throw new Error("The selected vessel must be docked at the passenger origin.");
+  if (ship.activeContractId || ship.activePeopleContractId || ship.routeOrder) throw new Error("The vessel is already assigned to an operation.");
+  if (Object.values(ship.cargo).some((value) => (value ?? 0) > 0) || (ship.passengersOnboard ?? 0) > 0) {
+    throw new Error("Passenger contracts require an empty cargo hold and passenger cabin.");
+  }
+  const design = getDesign(ship.designId);
+  if (design.passengerCapacity < contract.passengerCount) throw new Error("The selected vessel does not have enough passenger berths.");
+  const origin = getLocation(next, contract.originId);
+  const destination = getLocation(next, contract.destinationId);
+  if (origin.population < contract.passengerCount) throw new Error("The origin no longer has enough people available to fulfil this offer.");
+  if (contract.purpose === "workforce") {
+    if (!destination.colony) throw new Error("A workforce contract requires an administered colony at its destination.");
+    const groups = ensurePopulationGroups(destination)!;
+    const employmentSlots = destination.colony.capacities?.employmentSlots ?? 0;
+    if (employmentSlots - groups.contractWorkers - groups.rotationalWorkers < contract.passengerCount) {
+      throw new Error("The destination no longer has enough approved employment capacity.");
+    }
+  } else if (destination.colony) {
+    const capacities = destination.colony.capacities;
+    const freeCapacity = Math.min(
+      (capacities?.housingPersons ?? Infinity) - destination.population,
+      (capacities?.lifeSupportPersons ?? Infinity) - destination.population,
+      (capacities?.servicesPersons ?? Infinity) - destination.population
+    );
+    if (freeCapacity + 0.0001 < contract.passengerCount) throw new Error("The destination has insufficient visitor accommodation and life-support capacity.");
+  }
+  contract.status = "accepted";
+  contract.assignedShipId = ship.id;
+  ship.activePeopleContractId = contract.id;
+  addActivity(next, ship.name + " accepted " + contract.id + " for " + contract.passengerCount + " " + (contract.purpose === "workforce" ? "contract workers" : "passengers") + ".", "trade");
+  return next;
+}
+
+export function boardPeopleContract(state: GameState, contractId: string): GameState {
+  const next = structuredClone(state);
+  const contract = next.peopleContracts.find((item) => item.id === contractId);
+  if (!contract || contract.status !== "accepted") throw new Error("This people transport contract is not awaiting embarkation.");
+  if (next.simHours > contract.departureDeadlineHours) throw new Error("The departure deadline for this contract has passed.");
+  const ship = next.ships.find((item) => item.id === contract.assignedShipId);
+  if (!ship || ship.activePeopleContractId !== contract.id) throw new Error("The assigned vessel is no longer available.");
+  if (ship.status !== "docked" || ship.locationId !== contract.originId) throw new Error("The assigned vessel must be docked at the origin to embark passengers.");
+  const design = getDesign(ship.designId);
+  if (contract.passengerCount > design.passengerCapacity) throw new Error("Passenger count exceeds the ship's available berths.");
+  if ((ship.passengersOnboard ?? 0) > 0 || Object.values(ship.cargo).some((value) => (value ?? 0) > 0)) {
+    throw new Error("Passengers cannot board while the cargo hold or passenger cabin is occupied.");
+  }
+  const origin = getLocation(next, contract.originId);
+  contract.sourcePopulation = removePeopleFromLocation(origin, contract.passengerCount, contract.purpose);
+  ship.passengersOnboard = contract.passengerCount;
+  contract.status = "aboard";
+  contract.boardedAtHours = next.simHours;
+  addActivity(next, ship.name + " embarked " + contract.passengerCount + " people at " + origin.name + " under " + contract.id + ".", "ship");
+  return next;
+}
+
+function settlePeopleContractArrival(
+  state: GameState,
+  ship: Ship,
+  contract: PeopleTransportContract,
+  destination: Location
+): void {
+  if (contract.status === "aboard" && destination.id === contract.destinationId) {
+    if ((ship.passengersOnboard ?? 0) < contract.passengerCount) {
+      contract.breachedAtHours ??= state.simHours;
+      releasePeopleContractEscrow(state, contract, true);
+      contract.status = "breached";
+      ship.activePeopleContractId = undefined;
+      return;
+    }
+    if (contract.purpose === "passenger") {
+      addPeopleToColony(destination, contract.passengerCount, "passenger");
+      ship.passengersOnboard = Math.max(0, ship.passengersOnboard - contract.passengerCount);
+      const breached = contract.breachedAtHours !== undefined || state.simHours > contract.arrivalDeadlineHours;
+      if (breached) {
+        releasePeopleContractEscrow(state, contract, true);
+        contract.status = "breached";
+        addActivity(state, ship.name + " delivered " + contract.passengerCount + " passengers to " + destination.name + " after the contract deadline; no fare was paid.", "arrival");
+      } else {
+        const payment = releasePeopleContractEscrow(state, contract, false);
+        changeCompanyCredits(state, ship.ownerCompanyId, payment);
+        contract.status = "completed";
+        addActivity(state, ship.name + " delivered " + contract.passengerCount + " passengers to " + destination.name + "; " + Math.round(payment).toLocaleString("en-GB") + " cr. released from escrow.", "arrival");
+      }
+      contract.arrivedAtHours = state.simHours;
+      contract.completedAtHours = state.simHours;
+      ship.activePeopleContractId = undefined;
+      return;
+    }
+
+    addPeopleToColony(destination, contract.passengerCount, "workforce");
+    ship.passengersOnboard = 0;
+    contract.status = "working";
+    contract.arrivedAtHours = state.simHours;
+    contract.workEndsAtHours = state.simHours + (contract.employmentTermHours ?? 60 * 24);
+    if (state.simHours > contract.arrivalDeadlineHours && contract.breachedAtHours === undefined) {
+      contract.breachedAtHours = state.simHours;
+      releasePeopleContractEscrow(state, contract, true);
+    }
+    addActivity(state, contract.passengerCount + " contract workers arrived at " + destination.name + " and entered a " + Math.round((contract.employmentTermHours ?? 60 * 24) / 24) + "-day assignment.", "arrival");
+    return;
+  }
+
+  if (contract.status === "returning" && destination.id === contract.originId) {
+    restorePeopleToLocation(destination, contract.passengerCount, contract.sourcePopulation);
+    ship.passengersOnboard = Math.max(0, ship.passengersOnboard - contract.passengerCount);
+    if (contract.breachedAtHours !== undefined) {
+      contract.status = "breached";
+      releasePeopleContractEscrow(state, contract, true);
+      addActivity(state, contract.passengerCount + " workers returned to " + destination.name + " after a breached assignment; no payment was released.", "arrival");
+    } else {
+      const payment = releasePeopleContractEscrow(state, contract, false);
+      changeCompanyCredits(state, ship.ownerCompanyId, payment);
+      contract.status = "completed";
+      addActivity(state, contract.passengerCount + " workers completed their term and returned to " + destination.name + "; " + Math.round(payment).toLocaleString("en-GB") + " cr. released from escrow.", "arrival");
+    }
+    contract.completedAtHours = state.simHours;
+    ship.activePeopleContractId = undefined;
+  }
+}
+
+function processPeopleContractEvents(state: GameState): void {
+  for (const contract of state.peopleContracts) {
+    if ((contract.status === "available" || contract.status === "accepted")
+      && state.simHours + 1e-8 >= contract.departureDeadlineHours) {
+      const assigned = contract.assignedShipId ? state.ships.find((item) => item.id === contract.assignedShipId) : undefined;
+      if (assigned?.activePeopleContractId === contract.id) assigned.activePeopleContractId = undefined;
+      releasePeopleContractEscrow(state, contract, true);
+      contract.status = "expired";
+      addActivity(state, contract.id + " expired before passenger departure; its escrow was returned to the issuer.", "economy");
+      continue;
+    }
+
+    if (contract.status === "aboard" && contract.breachedAtHours === undefined
+      && state.simHours > contract.arrivalDeadlineHours) {
+      contract.breachedAtHours = state.simHours;
+      releasePeopleContractEscrow(state, contract, true);
+      addActivity(state, contract.id + " missed its passenger arrival deadline; passengers remain aboard until safely delivered.", "economy");
+    }
+
+    if (contract.status === "working" && state.simHours + 1e-8 >= (contract.workEndsAtHours ?? Infinity)) {
+      contract.status = "return_due";
+      addActivity(state, contract.passengerCount + " contract workers at " + contract.destinationId + " have completed their term and are awaiting return transport.", "economy");
+    }
+
+    if (contract.status !== "return_due") continue;
+    if (contract.lastReturnAttemptHours !== undefined && state.simHours - contract.lastReturnAttemptHours < 24) continue;
+    contract.lastReturnAttemptHours = state.simHours;
+    const ship = contract.assignedShipId ? state.ships.find((item) => item.id === contract.assignedShipId) : undefined;
+    const destination = state.locations.find((item) => item.id === contract.destinationId);
+    if (!ship || !destination || ship.status !== "docked" || ship.locationId !== contract.destinationId) continue;
+    const fuelCost = getDepartureFuelCost(destination, getDesign(ship.designId));
+    if (getCompanyCredits(state, ship.ownerCompanyId) + 0.0001 < fuelCost) {
+      addActivity(state, ship.name + " cannot fund the required workforce return departure; " + Math.round(fuelCost).toLocaleString("en-GB") + " cr. is needed.", "economy");
+      continue;
+    }
+    let removed = false;
+    try {
+      removeContractWorkers(destination, contract.passengerCount);
+      removed = true;
+      ship.passengersOnboard = contract.passengerCount;
+      contract.status = "returning";
+      launchShipInPlace(state, ship, contract.originId);
+      addActivity(state, ship.name + " departed " + destination.name + " with " + contract.passengerCount + " returning workers.", "ship");
+    } catch (error) {
+      if (removed) addPeopleToColony(destination, contract.passengerCount, "workforce");
+      ship.passengersOnboard = 0;
+      contract.status = "return_due";
+      addActivity(state, ship.name + " could not start the workforce return: " + (error instanceof Error ? error.message : "departure unavailable") + ".", "economy");
+    }
+  }
+}
+
 export function loadCargo(state: GameState, shipId: string, commodityId: CommodityId, quantityT: number): GameState {
   const next = structuredClone(state);
   const ship = next.ships.find((item) => item.id === shipId);
   if (!ship) throw new Error("Select a vessel first.");
   if (ship.status !== "docked") throw new Error("Cargo can only be loaded while a vessel is docked.");
-  if (ship.activeContractId) throw new Error("This vessel is assigned to a freight contract. Use its contract pickup operation.");
+  if (ship.activeContractId || ship.activePeopleContractId || (ship.passengersOnboard ?? 0) > 0) throw new Error("This vessel is assigned to a passenger or freight contract.");
   const design = getDesign(ship.designId);
   if (!design.compatible.includes(commodityId)) throw new Error(`${design.name} cannot transport this commodity.`);
   const location = getLocation(next, ship.locationId);
@@ -496,6 +763,16 @@ function launchShipInPlace(state: GameState, ship: Ship, destinationId: string):
     const contract = state.contracts.find((item) => item.id === ship.activeContractId);
     if (contract?.status !== "picked_up") throw new Error("Pick up the accepted contract cargo before departing.");
     if (contract.destinationId !== destinationId) throw new Error("This vessel must travel to its freight contract destination.");
+  }
+  if (ship.activePeopleContractId) {
+    const peopleContract = state.peopleContracts.find((item) => item.id === ship.activePeopleContractId);
+    if (!peopleContract) throw new Error("The vessel's passenger assignment cannot be found.");
+    const permittedDestination = peopleContract.status === "returning"
+      ? peopleContract.originId
+      : peopleContract.status === "aboard" ? peopleContract.destinationId : undefined;
+    if (!permittedDestination || permittedDestination !== destinationId) {
+      throw new Error("This vessel is committed to its current passenger/workforce contract.");
+    }
   }
   if (ship.locationId === destinationId) throw new Error("Choose a different destination.");
   const destination = state.locations.find((item) => item.id === destinationId);
@@ -571,7 +848,7 @@ export function startAutomatedRoute(
   const ship = next.ships.find((item) => item.id === shipId);
   if (!ship) throw new Error("Select a vessel first.");
   if (ship.status !== "docked") throw new Error("A route can only be programmed while the vessel is docked.");
-  if (ship.activeContractId) throw new Error("A vessel assigned to a freight contract cannot start an automated trade route.");
+  if (ship.activeContractId || ship.activePeopleContractId || (ship.passengersOnboard ?? 0) > 0) throw new Error("A vessel assigned to a passenger or freight contract cannot start an automated trade route.");
 
   const itinerary = [destinationId, ...additionalWaypoints];
   if (!itinerary.length || itinerary.length > 8) throw new Error("A route must contain between one and eight delivery stops.");
@@ -636,7 +913,7 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
     revenueByShip.set(ship.id, 0);
     deliveredByShip.set(ship.id, []);
 
-    if (ship.activeContractId) continue;
+    if (ship.activeContractId || ship.activePeopleContractId) continue;
 
     for (const commodity of COMMODITIES) {
       const quantity = ship.cargo[commodity.id] ?? 0;
@@ -716,6 +993,14 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
     ship.journeyRemainingHours = 0;
     ship.journeyTotalHours = 0;
     ship.cargo = remaining;
+
+    const peopleContract = ship.activePeopleContractId
+      ? state.peopleContracts.find((item) => item.id === ship.activePeopleContractId)
+      : undefined;
+    if (peopleContract) {
+      settlePeopleContractArrival(state, ship, peopleContract, destination);
+      continue;
+    }
 
     const transportContract = ship.activeContractId
       ? state.contracts.find((item) => item.id === ship.activeContractId)
@@ -1455,6 +1740,7 @@ function processDailyReview(state: GameState): void {
   }
   processAICompanyReview(state);
   refreshCargoContractBoard(state);
+  refreshPeopleContractBoard(state);
 }
 
 function processWeeklyReview(state: GameState): void {
@@ -1481,6 +1767,7 @@ function tickMinute(state: GameState): void {
   state.simHours = (previousMinute + 1) / 60;
   processMarketOrderExpiries(state);
   processResourceSurveys(state);
+  processPeopleContractEvents(state);
   processFacilityRepairs(state);
   for (const order of [...state.productionOrders]) {
     order.remainingHours -= 1 / 60;
@@ -1490,7 +1777,7 @@ function tickMinute(state: GameState): void {
         id: `SW-${String(state.nextShipNumber).padStart(3, "0")}`,
         name: design.id === "small-solar" ? `Wayfarer ${state.nextShipNumber}` : `Freighter ${state.nextShipNumber}`,
         designId: order.designId, ownerCompanyId: "player", locationId: "earth-surface", status: "docked", cargo: {},
-        journeyRemainingHours: 0, journeyTotalHours: 0
+        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0
       });
       state.nextShipNumber += 1;
       state.productionOrders = state.productionOrders.filter((item) => item.id !== order.id);
