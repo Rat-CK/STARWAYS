@@ -16,7 +16,7 @@ import { getEnvironmentalClassName } from "./sim/worlds";
 import type { CommodityId, GameState, Location } from "./sim/types";
 import SolarSystemView from "./components/SolarSystemView";
 
-type Page = "system" | "worlds" | "colonies" | "markets" | "economy" | "fleet" | "shipyard" | "industry";
+type Page = "system" | "worlds" | "colonies" | "markets" | "economy" | "companies" | "fleet" | "shipyard" | "industry";
 const currency = (value: number) => `₡ ${Math.round(value).toLocaleString("en-GB")}`;
 const tonnes = (value: number) => `${value.toLocaleString("en-GB", { maximumFractionDigits: 1 })} t`;
 const minutesPerDay = 1440;
@@ -133,10 +133,11 @@ function App() {
   const selectedWorld = game.worlds.find((world) => world.id === selectedWorldId) ?? game.worlds[0];
   const colonyLocations = game.locations.filter((location) => !!location.colony);
   const marketLocation = game.locations.find((location) => location.id === marketLocationId) ?? game.locations[0];
-  const selectedShip = game.ships.find((ship) => ship.id === selectedShipId) ?? game.ships[0];
+  const playerShips = game.ships.filter((ship) => !ship.ownerCompanyId || ship.ownerCompanyId === "player");
+  const selectedShip = playerShips.find((ship) => ship.id === selectedShipId) ?? playerShips[0];
   const selectedDesign = selectedShip ? getDesign(selectedShip.designId) : undefined;
-  const fleetInTransit = game.ships.filter((ship) => ship.status === "in_transit").length;
-  const cargoInTransit = game.ships.reduce((sum, ship) => sum + Object.values(ship.cargo).reduce((value, quantity) => value + (quantity ?? 0), 0), 0);
+  const fleetInTransit = playerShips.filter((ship) => ship.status === "in_transit").length;
+  const cargoInTransit = playerShips.reduce((sum, ship) => sum + Object.values(ship.cargo).reduce((value, quantity) => value + (quantity ?? 0), 0), 0);
   const events = useMemo(() => game.activities.slice(0, 12), [game.activities]);
   const routeOrigin = selectedShip ? game.locations.find((location) => location.id === selectedShip.locationId) : undefined;
   const routeDestination = game.locations.find((location) => location.id === routeDestinationId);
@@ -207,7 +208,7 @@ function App() {
             <section className="map-panel">
               <div className="panel-top"><div><span className="eyebrow">SOL SYSTEM · STRATEGIC PLOT</span><h1>System overview</h1></div><div className="map-tools"><span><i className="legend-dot planet"/>PLANETS</span><span><i className="legend-dot ship"/>VESSELS</span><span><i className="legend-dot orbit"/>ORBITAL PATHS</span></div></div>
               <div className="map-frame">
-                <SolarSystemView ships={game.ships} locations={game.locations} simHours={game.simHours} speed={speed} paused={paused}
+                <SolarSystemView ships={playerShips} locations={game.locations} simHours={game.simHours} speed={speed} paused={paused}
                   selectedShipId={selectedShip?.id ?? ""} hoveredShipId="" selectedLocationId={selectedLocation?.id ?? ""}
                   onSelectLocation={setSelectedLocationId} onSelectShip={setSelectedShipId} onHoverShip={() => undefined}
                   onOpenShip={(id) => { setSelectedShipId(id); setPage("fleet"); }}/>
@@ -226,8 +227,8 @@ function App() {
                 <div className="panel-actions"><button onClick={() => { setMarketLocationId(selectedLocation.id); setPage("markets"); }}>Open market <ArrowUpRight size={13}/></button><button onClick={() => setPage("industry")}>Industry dossier <ArrowUpRight size={13}/></button></div>
               </section>
               <section className="panel fleet-summary">
-                <div className="section-line"><span>COMPANY FLEET</span><strong>{game.ships.length} REGISTERED</strong></div>
-                <div className="fleet-summary-grid"><div><strong>{fleetInTransit}</strong><span>UNDERWAY</span></div><div><strong>{game.ships.length - fleetInTransit}</strong><span>DOCKED</span></div><div><strong>{tonnes(cargoInTransit)}</strong><span>IN TRANSIT</span></div></div>
+                <div className="section-line"><span>COMPANY FLEET</span><strong>{playerShips.length} REGISTERED</strong></div>
+                <div className="fleet-summary-grid"><div><strong>{fleetInTransit}</strong><span>UNDERWAY</span></div><div><strong>{playerShips.length - fleetInTransit}</strong><span>DOCKED</span></div><div><strong>{tonnes(cargoInTransit)}</strong><span>IN TRANSIT</span></div></div>
                 <button className="text-action" onClick={() => setPage("fleet")}>Manage vessels <ArrowUpRight size={13}/></button>
               </section>
             </aside>
@@ -270,11 +271,50 @@ function App() {
           </div>
         )}
 
+        {page === "companies" && (
+          <div className="companies-layout">
+            <section className="panel">
+              <div className="panel-top"><div><span className="eyebrow">INDEPENDENT COMMERCIAL OPERATORS</span><h1>Competing companies</h1><p>Rival firms own their ships, maintain finite accounts and trade against the same physical inventories and local market rules as your company.</p></div></div>
+              <div className="company-register">
+                {game.companies.map((company) => {
+                  const ships = game.ships.filter((ship) => ship.ownerCompanyId === company.id);
+                  const underway = ships.filter((ship) => ship.status === "in_transit").length;
+                  const reserveCoverage = company.operatingReserveCredits > 0 ? company.credits / company.operatingReserveCredits : 0;
+                  return <article className="company-card" key={company.id}>
+                    <div className="company-card-head">
+                      <div><span className="eyebrow">{company.role.replaceAll("-", " ").toUpperCase()}</span><h2>{company.name}</h2></div>
+                      <span className={company.active ? "company-status active" : "company-status"}>{company.active ? "OPERATING" : "SUSPENDED"}</span>
+                    </div>
+                    <div className="company-finance-line">
+                      <div><span>OPERATING ACCOUNT</span><strong>{currency(company.credits)}</strong></div>
+                      <div><span>OPERATING RESERVE</span><strong>{currency(company.operatingReserveCredits)}</strong></div>
+                      <div><span>DAILY OVERHEAD</span><strong>{currency(company.dailyOperatingCostCredits)}</strong></div>
+                    </div>
+                    <div className="company-reserve-track"><i style={{ width: `${Math.min(100, reserveCoverage * 50)}%` }}/></div>
+                    <div className="company-fleet-line">
+                      <span>{ships.length} owned vessels · {underway} underway</span>
+                      <span>Home base: {game.locations.find((location) => location.id === company.homeLocationId)?.name ?? company.homeLocationId}</span>
+                    </div>
+                    {ships.map((ship) => <div className="company-ship-row" key={ship.id}>
+                      <strong>{ship.name}</strong>
+                      <span>{ship.status.replaceAll("_", " ").toUpperCase()}</span>
+                      <small>{game.locations.find((location) => location.id === ship.locationId)?.name ?? ship.locationId}{ship.destinationId ? ` → ${game.locations.find((location) => location.id === ship.destinationId)?.name ?? ship.destinationId}` : ""}</small>
+                    </div>)}
+                    <div className="section-line"><span>TRADE SPECIALISATION</span><strong>{company.preferredCommodities.length} COMMODITIES</strong></div>
+                    <div className="company-specialisms">{company.preferredCommodities.map((id) => <span key={id}>{COMMODITIES.find((item) => item.id === id)?.shortName ?? id}</span>)}</div>
+                    <p className="company-footnote">Last market review: {formatGameDate(company.lastMarketReviewHours)} · Minimum forecast route margin: {currency(company.minimumMarginCredits)}</p>
+                  </article>;
+                })}
+              </div>
+            </section>
+          </div>
+        )}
+
         {page === "fleet" && (
           <div className="fleet-layout">
             <section className="panel fleet-list-panel">
-              <div className="panel-top"><div><span className="eyebrow">COMPANY OPERATIONS</span><h1>Fleet register</h1><p>{game.ships.length} registered vessels · {fleetInTransit} currently in transit</p></div></div>
-              {game.ships.map((ship) => {
+              <div className="panel-top"><div><span className="eyebrow">COMPANY OPERATIONS</span><h1>Fleet register</h1><p>{playerShips.length} player vessels · {fleetInTransit} currently in transit</p></div></div>
+              {playerShips.map((ship) => {
                 const design = getDesign(ship.designId);
                 const cargo = Object.values(ship.cargo).reduce((sum, value) => sum + (value ?? 0), 0);
                 const location = game.locations.find((item) => item.id === ship.locationId);
@@ -283,7 +323,7 @@ function App() {
                   <span className="vessel-icon"><Rocket size={18}/></span><span className="vessel-copy"><strong>{ship.name}</strong><small>{design.name}</small><em>{ship.status === "in_transit" ? `${location?.name} → ${destination?.name} · ${formatDuration(ship.journeyRemainingHours)}` : location?.name ?? "Unknown location"}</em></span><span className="vessel-amount">{cargo.toFixed(1)}<small>/ {design.capacityT} t</small></span>
                 </button>;
               })}
-              {game.ships.length === 0 && <div className="empty-state"><ShipIcon size={24}/><strong>No ships in the company fleet</strong><span>Purchase a completed vessel or commission a new build at the shipyard.</span></div>}
+              {playerShips.length === 0 && <div className="empty-state"><ShipIcon size={24}/><strong>No ships in the company fleet</strong><span>Purchase a completed vessel or commission a new build at the shipyard.</span></div>}
             </section>
             <section className="panel ship-control-panel">
               {!selectedShip || !selectedDesign ? <div className="empty-state"><Rocket size={25}/><strong>Select a vessel to manage it</strong></div> : (
