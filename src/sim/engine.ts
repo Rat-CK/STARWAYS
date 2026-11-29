@@ -105,7 +105,7 @@ function marketOrderLimitNumber(state: GameState): number {
 }
 
 function matchBuyMarketOrder(state: GameState, order: MarketOrder, location: Location): void {
-  if (!isActiveMarketOrder(order) || order.side !== "buy" || order.remainingT <= 0) return;
+  if (!isActiveMarketOrder(order) || order.side !== "buy" || order.remainingT <= 0 || order.ownerCompanyId !== "player") return;
   const commodity = commodityDefinition(order.commodityId);
   const quote = quoteMarketPurchase(
     commodity.basePrice,
@@ -163,10 +163,58 @@ function matchSellMarketOrder(state: GameState, order: MarketOrder, location: Lo
     "trade");
 }
 
+function matchIntercompanyBuyOrders(state: GameState, location: Location, commodityId: CommodityId): void {
+  const buys = state.marketOrders.filter((order) =>
+    order.locationId === location.id && order.commodityId === commodityId
+    && order.side === "buy" && order.ownerCompanyId !== "player" && isActiveMarketOrder(order)
+  ).sort((a, b) => b.limitPriceCreditsPerT - a.limitPriceCreditsPerT
+    || a.createdAtHours - b.createdAtHours || a.id.localeCompare(b.id));
+  const sells = state.marketOrders.filter((order) =>
+    order.locationId === location.id && order.commodityId === commodityId
+    && order.side === "sell" && order.ownerCompanyId === "player" && isActiveMarketOrder(order)
+  ).sort((a, b) => a.limitPriceCreditsPerT - b.limitPriceCreditsPerT
+    || a.createdAtHours - b.createdAtHours || a.id.localeCompare(b.id));
+
+  for (const buy of buys) {
+    const company = state.companies.find((item) => item.id === buy.ownerCompanyId);
+    if (!company) continue;
+    for (const sell of sells) {
+      if (!isActiveMarketOrder(buy)) break;
+      if (!isActiveMarketOrder(sell) || buy.limitPriceCreditsPerT < sell.limitPriceCreditsPerT) continue;
+      const filledT = round3(Math.min(buy.remainingT, sell.remainingT));
+      if (filledT <= 0) continue;
+      const executionPrice = buy.createdAtHours < sell.createdAtHours
+        ? buy.limitPriceCreditsPerT
+        : sell.limitPriceCreditsPerT;
+      const spent = round3(filledT * executionPrice);
+      const newBuyRemaining = round3(Math.max(0, buy.remainingT - filledT));
+      const newEscrow = round3(newBuyRemaining * buy.limitPriceCreditsPerT);
+      const refund = round3(buy.escrowedFundsCredits - spent - newEscrow);
+      if (refund < -0.001) throw new Error("AI market buy-order escrow invariant failed.");
+
+      company.warehouseInventory ??= {};
+      const warehouse = company.warehouseInventory[location.id] ?? (company.warehouseInventory[location.id] = {});
+      warehouse[commodityId] = round3((warehouse[commodityId] ?? 0) + filledT);
+      company.credits = round3(company.credits + Math.max(0, refund));
+      state.credits = round3(state.credits + spent);
+      buy.remainingT = newBuyRemaining;
+      buy.escrowedFundsCredits = newEscrow;
+      sell.remainingT = round3(Math.max(0, sell.remainingT - filledT));
+      buy.status = newBuyRemaining <= 0.0001 ? "filled" : "partial";
+      sell.status = sell.remainingT <= 0.0001 ? "filled" : "partial";
+      addActivity(state,
+        company.name + " bought " + filledT.toFixed(3) + " t of " + commodityDefinition(commodityId).shortName
+          + " from STARWAYS at " + location.name + " for " + Math.round(spent).toLocaleString("en-GB") + " cr.",
+        "trade");
+    }
+  }
+}
+
 function matchMarketOrdersAtLocation(state: GameState, locationId: string, commodityId?: CommodityId): void {
   const location = getLocation(state, locationId);
   const commodities = commodityId ? [commodityId] : COMMODITIES.map((item) => item.id);
   for (const id of commodities) {
+    matchIntercompanyBuyOrders(state, location, id);
     const orders = state.marketOrders.filter((order) =>
       order.locationId === locationId && order.commodityId === id && isActiveMarketOrder(order)
     );
@@ -265,7 +313,7 @@ export function placeMarketOrder(
 export function cancelMarketOrder(state: GameState, orderId: string): GameState {
   const next = structuredClone(state);
   const order = next.marketOrders.find((item) => item.id === orderId);
-  if (!order || !isActiveMarketOrder(order)) throw new Error("This market order is no longer active.");
+  if (!order || !isActiveMarketOrder(order) || order.ownerCompanyId !== "player") throw new Error("This market order is not an active player order.");
   const location = getLocation(next, order.locationId);
   if (order.side === "buy") {
     changeCompanyCredits(next, order.ownerCompanyId, order.escrowedFundsCredits);
