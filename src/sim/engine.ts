@@ -1,6 +1,7 @@
 import { COMMODITIES, SHIP_DESIGNS } from "./seed";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "./markets";
 import { FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy";
+import { calculateColonyIndicators, evaluateColonyCdl, updateColonyPopulation } from "./colonies";
 import type { CommodityId, FacilityDefinition, FacilityInstance, GameState, Location, MarketBidQuote, Ship, ShipDesign } from "./types";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
@@ -613,6 +614,17 @@ function processSixHourEconomy(state: GameState): void {
 
 function processDailyReview(state: GameState): void {
   for (const location of state.locations) {
+    if (location.colony) {
+      for (const id of ["food", "water", "medicine"] as CommodityId[]) {
+        const perPerson = location.colony.consumptionPerPersonPerDay?.[id];
+        if (perPerson !== undefined) {
+          location.consumptionPerDay[id] = round3(perPerson * location.population);
+        }
+      }
+      for (const message of updateColonyPopulation(location, state.simHours)) {
+        addActivity(state, message, "economy");
+      }
+    }
     // Recalculate the local purchase plan from actual stock and consumption.
     // Emergency and operational tiers are parts of one stock-replenishment
     // requirement, not additional invented demand stacked on top of a reserve.
@@ -677,6 +689,12 @@ function processWeeklyReview(state: GameState): void {
   for (const location of state.locations) {
     if (!location.colony) continue;
     const colony = location.colony;
+    const indicators = calculateColonyIndicators(location, state.simHours);
+    colony.indicators = indicators;
+    const cdlReport = evaluateColonyCdl(location, indicators);
+    if (cdlReport.nextCdlEligible) {
+      addActivity(state, `${location.name} meets the capability thresholds for CDL ${Math.min(5, colony.cdl + 1)}. Further investment and administrative approval are required.`, "economy");
+    }
     const reserveYears = location.deposits.filter((deposit) => deposit.remainingReserveT > 0)
       .map((deposit) => deposit.remainingReserveT / Math.max(0.001, deposit.baseAnnualExtractionT));
     if (reserveYears.length && Math.min(...reserveYears) < 4) {
