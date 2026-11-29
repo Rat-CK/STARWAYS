@@ -1,5 +1,5 @@
 import type { Location, OrbitVectorAU, Ship, ShipDesign, ShipJourneyPlan } from "./types";
-import { distanceAU, getLocationPositionAU, interpolateOrbitPosition } from "./orbits";
+import { distanceAU, getLocationPositionAU } from "./orbits";
 
 const AU_METRES = 149_597_870_700;
 const SECONDS_PER_HOUR = 3600;
@@ -107,44 +107,27 @@ export function calculateTravel(input: TravelCalculationInput): TravelCalculatio
   const massT = design.dryMassT + cargoMassT + passengers * PASSENGER_MASS_T;
   const departureMultiplier = origin.logistics?.departureFuelMultiplier ?? 1;
   const originPositionAU = getLocationPositionAU(origin, departureHours);
-  let estimate = 96;
-  let distance = distanceAU(originPositionAU, getLocationPositionAU(destination, departureHours));
-  let result = calculateAtDistance(input, distance, massT, departureMultiplier);
-  estimate = result.totalHours;
 
-  for (let iteration = 0; iteration < 32; iteration += 1) {
-    const predictedOrigin = getLocationPositionAU(origin, departureHours + estimate);
-    const predictedDestination = getLocationPositionAU(destination, departureHours + estimate);
-    distance = distanceAU(predictedOrigin, predictedDestination);
-    result = calculateAtDistance(input, distance, massT, departureMultiplier);
-    const nextEstimate = result.totalHours;
-    if (Math.abs(nextEstimate - estimate) < 1 / 60) {
-      estimate = nextEstimate;
-      break;
-    }
-    estimate = estimate * 0.45 + nextEstimate * 0.55;
-  }
+  // A small fixed-point solve is sufficient for the game's moving destinations:
+  // estimate ETA, look up the destination at that time, and update the ETA.
+  // Avoid nested convergence loops and precision that the minute-based
+  // simulation cannot represent.
+  let totalHours = 24;
+  let distance = 0;
+  let predictedOriginPositionAU = originPositionAU;
+  let predictedDestinationPositionAU = getLocationPositionAU(destination, departureHours + totalHours);
+  let finalMotion = calculateAtDistance(input, distanceAU(originPositionAU, predictedDestinationPositionAU), massT, departureMultiplier);
 
-  let predictedOriginPositionAU = getLocationPositionAU(origin, departureHours + estimate);
-  let predictedDestinationPositionAU = getLocationPositionAU(destination, departureHours + estimate);
-  distance = distanceAU(predictedOriginPositionAU, predictedDestinationPositionAU);
-  let finalMotion = calculateAtDistance(input, distance, massT, departureMultiplier);
-  let totalHours = Math.ceil(finalMotion.totalHours * 60 - 1e-9) / 60;
-
-  // Quantise to the minute resolution used by the simulation, then resolve
-  // the interception one last time against the exact scheduled arrival time.
-  for (let iteration = 0; iteration < 8; iteration += 1) {
+  for (let iteration = 0; iteration < 5; iteration += 1) {
     predictedOriginPositionAU = getLocationPositionAU(origin, departureHours + totalHours);
     predictedDestinationPositionAU = getLocationPositionAU(destination, departureHours + totalHours);
     distance = distanceAU(predictedOriginPositionAU, predictedDestinationPositionAU);
     finalMotion = calculateAtDistance(input, distance, massT, departureMultiplier);
-    const nextTotalHours = Math.ceil(finalMotion.totalHours * 60 - 1e-9) / 60;
-    if (nextTotalHours === totalHours) break;
-    totalHours = nextTotalHours;
+    totalHours = finalMotion.totalHours;
   }
 
-  // Ensure all stored intercept coordinates correspond to the timestamp we
-  // actually schedule, rather than the previous fixed-point estimate.
+  // Store one minute-rounded ETA and the destination position at that ETA.
+  totalHours = Math.ceil(totalHours * 60 - 1e-9) / 60;
   predictedOriginPositionAU = getLocationPositionAU(origin, departureHours + totalHours);
   predictedDestinationPositionAU = getLocationPositionAU(destination, departureHours + totalHours);
   distance = distanceAU(predictedOriginPositionAU, predictedDestinationPositionAU);
