@@ -375,6 +375,8 @@ export interface MarketBidQuote {
 export interface GameState {
   schemaVersion: 13;
   marketPriceHistory: import("./marketHistory").MarketPriceHistory;
+  /** Cached next market-order expiry; zero means no active expiry is scheduled. */
+  nextMarketOrderExpiryHours?: number;
   simHours: number;
   credits: number;
   locations: Location[];
