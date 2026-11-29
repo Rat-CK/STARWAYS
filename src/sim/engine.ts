@@ -113,10 +113,14 @@ function getDockedPurchaseShip(
   location: Location,
   commodityId: CommodityId
 ): { ship: Ship; capacityT: number } | undefined {
+  const buyerCompany = ownerCompanyId === "player"
+    ? undefined
+    : state.companies.find((company) => company.id === ownerCompanyId);
+  if (ownerCompanyId !== "player" && !buyerCompany) return undefined;
   for (const ship of state.ships) {
     const ownedByBuyer = ownerCompanyId === "player"
       ? !ship.ownerCompanyId || ship.ownerCompanyId === "player"
-      : ship.ownerCompanyId === ownerCompanyId;
+      : ship.ownerCompanyId === ownerCompanyId && buyerCompany!.shipIds.includes(ship.id);
     if (!ownedByBuyer || ship.status !== "docked" || ship.locationId !== location.id
       || ship.activeContractId || ship.activePeopleContractId || (ship.passengersOnboard ?? 0) > 0) continue;
     const design = getDesign(ship.designId);
