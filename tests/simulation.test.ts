@@ -1062,7 +1062,7 @@ test("rival carrier automatically refuels and resumes a blocked return leg", () 
   assert.equal(reviewedShip.fuelT, 0);
   assert.equal(reviewedLuna.inventory["refined-fuels"], stockBefore - 4);
   assert.ok(reviewedCompany.credits < company.credits);
-  assert.ok(reviewed.activities.some((activity) => activity.message.includes("refuelled HF-001")));
+  assert.ok(reviewed.activities.some((activity) => activity.message.includes("refuelled " + ship.name)));
 });
 
 test("rival carrier evaluates and physically fulfils a funded colony procurement order", () => {
