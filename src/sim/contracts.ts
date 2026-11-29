@@ -1,5 +1,6 @@
-import type { CargoTransportContract, CommodityId, GameState, PeopleTransportContract, PeopleTransportPurpose } from "./types";
+import type { CargoTransportContract, CommodityId, GameState, PeopleTransportContract, PeopleTransportPurpose, ShipDesign } from "./types";
 import { getMarketAvailableStock } from "./inventory";
+import { calculateTravel } from "./travel";
 
 interface ContractCommoditySeed {
   commodityId: CommodityId;
@@ -43,7 +44,7 @@ export function getContractReservedInboundT(
  * The colony escrows its reward at publication; offers do not reserve cargo
  * until the player accepts one.
  */
-export function refreshCargoContractBoard(state: GameState): void {
+export function refreshCargoContractBoard(state: GameState, shipDesigns: ShipDesign[] = []): void {
   if (!Array.isArray(state.contracts)) state.contracts = [];
   let openCount = state.contracts.filter((contract) => isOpenCargoContract(contract.status)).length;
   if (openCount >= MAX_OPEN_CONTRACTS) return;
@@ -90,6 +91,21 @@ export function refreshCargoContractBoard(state: GameState): void {
 
       const rewardCredits = Math.round(offerSeed.rewardCredits * quantityT / offerSeed.quantityT);
       if (colony.finances.availableCapital + 0.0001 < rewardCredits) continue;
+      // Give remote pickup and delivery offers enough time for the actual fleet
+      // transfer rather than applying the same five-day window to every orbit.
+      const availableShip = state.ships.find((ship) => ship.ownerCompanyId === "player" && shipDesigns.some((design) => design.id === ship.designId));
+      const travelDesign = shipDesigns.find((design) => design.id === availableShip?.designId);
+      const pickupOrigin = availableShip
+        ? state.locations.find((location) => location.id === (availableShip.status === "in_transit" ? availableShip.destinationId : availableShip.locationId)) ?? defaultOrigin
+        : defaultOrigin;
+      const pickupHours = travelDesign
+        ? calculateTravel({ origin: pickupOrigin, destination: origin, design: travelDesign, departureHours: state.simHours }).plan.totalHours
+        : 0;
+      const deliveryHours = travelDesign
+        ? calculateTravel({ origin, destination, design: travelDesign, departureHours: state.simHours, cargoMassT: quantityT }).plan.totalHours
+        : 0;
+      const pickupWindowHours = Math.max(PICKUP_WINDOW_HOURS, pickupHours + PICKUP_WINDOW_HOURS);
+      const deliveryWindowHours = Math.max(DELIVERY_WINDOW_HOURS, deliveryHours + DELIVERY_WINDOW_HOURS);
 
       colony.finances.availableCapital = Math.max(0, colony.finances.availableCapital - rewardCredits);
       colony.finances.committedFunds += rewardCredits;
@@ -105,8 +121,8 @@ export function refreshCargoContractBoard(state: GameState): void {
         quantityT,
         rewardCredits,
         createdAtHours: state.simHours,
-        pickupDeadlineHours: state.simHours + PICKUP_WINDOW_HOURS,
-        deliveryDeadlineHours: state.simHours + DELIVERY_WINDOW_HOURS,
+        pickupDeadlineHours: state.simHours + pickupWindowHours,
+        deliveryDeadlineHours: state.simHours + pickupWindowHours + deliveryWindowHours,
         status: "available",
         escrowedCredits: rewardCredits
       };

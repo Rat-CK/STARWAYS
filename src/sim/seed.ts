@@ -351,7 +351,7 @@ export function createInitialState(): GameState {
     nextColonyProcurementOrderNumber: 1,
     randomSeed: 2080
   };
-  refreshCargoContractBoard(initialState);
+  refreshCargoContractBoard(initialState, SHIP_DESIGNS);
   refreshPeopleContractBoard(initialState);
   return initialState;
 }

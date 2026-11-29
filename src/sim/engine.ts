@@ -2448,7 +2448,7 @@ function processDailyReview(state: GameState): void {
   recordDailyMarketHistory(state);
   refreshColonyProcurementOrders(state);
   processAICompanyReview(state);
-  refreshCargoContractBoard(state);
+  refreshCargoContractBoard(state, SHIP_DESIGNS);
   refreshPeopleContractBoard(state);
 }
 

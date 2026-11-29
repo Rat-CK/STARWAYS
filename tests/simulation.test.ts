@@ -639,7 +639,7 @@ test("legacy save migration keeps saved stocks and time without inventing new-ga
   const earth = restored.locations.find((location) => location.id === "earth-surface")!;
   const luna = restored.locations.find((location) => location.id === "luna-surface")!;
 
-  assert.equal(restored.schemaVersion, 13);
+  assert.equal(restored.schemaVersion, 14);
   assert.equal(restored.simHours, 48);
   assert.equal(restored.credits, 12_345);
   assert.equal(earth.inventory.food, 125);
@@ -1303,7 +1303,7 @@ test("rival carriers physically fulfil colony-funded freight contracts through l
   offer.escrowedCredits += topUp;
   const initialBalance = carrier.credits;
 
-  const dispatched = advanceHours(initial, 24);
+  const dispatched = advanceHours(initial, 25);
   const assigned = dispatched.contracts.find((contract) => contract.id === offer.id)!;
   const assignedShip = dispatched.ships.find((item) => item.id === ship.id)!;
   assert.equal(assigned.status, "picked_up", dispatched.activities.slice(0, 30).map((activity) => activity.message).join(" | "));
@@ -1391,7 +1391,8 @@ test("workforce contracts move aggregate workers for a fixed term and physically
   assert.equal(staffedLuna.colony!.populationGroups!.contractWorkers, workersBefore + contract.passengerCount);
   assert.equal(staffedLuna.population, lunaBefore.population + contract.passengerCount);
 
-  const returning = advanceHours(atColony, 48);
+  const nextDailyReviewHours = Math.ceil((atColony.simHours + 48 - 1e-8) / 24) * 24 - atColony.simHours;
+  const returning = advanceHours(atColony, nextDailyReviewHours);
   const returnContract = returning.peopleContracts.find((item) => item.id === contract.id)!;
   const returnShip = returning.ships.find((item) => item.id === ship.id)!;
   const returnedFromColony = returning.locations.find((item) => item.id === contract.destinationId)!;
@@ -1505,11 +1506,10 @@ test("physical player freight fulfils a colony buy order and releases payment fr
   assert.equal(settled.status, "filled");
   assert.equal(settled.remainingT, 0);
   assert.equal(settled.escrowedFundsCredits, 0);
-  assert.equal(
-    arrivedLuna.inventory.food,
-    order.quantityT - arrivedLuna.consumptionPerDay.food / 4,
-    "the full four-tonne delivery is settled, then the next six-hour population interval consumes 0.045 t"
-  );
+  const onSixHourBoundary = Math.abs(arrived.simHours / 6 - Math.round(arrived.simHours / 6)) < 1e-8;
+  assert.equal(arrivedLuna.inventory.food,
+    order.quantityT - (onSixHourBoundary ? arrivedLuna.consumptionPerDay.food / 4 : 0),
+    "the delivery is settled before any consumption scheduled at the same six-hour boundary");
   assert.equal(arrivedShip.cargo.food ?? 0, 0);
   assert.equal(arrivedShip.status, "docked");
   assert.equal(arrived.credits, loaded.credits + order.quantityT * order.limitPriceCreditsPerT);
@@ -1533,10 +1533,13 @@ test("simultaneous carriers share a scarce colony procurement order proportional
   const playerShip = funded.ships.find((item) => item.id === "SW-001")!;
   const rivalShip = funded.ships.find((item) => item.id === "HF-001")!;
   for (const ship of [playerShip, rivalShip]) {
+    const plan = calculateShipJourney(funded, ship.id, ship.locationId, luna.id, { food: 2 }).plan;
     ship.status = "in_transit";
     ship.destinationId = luna.id;
+    ship.journeyPlan = plan;
+    ship.journeyElapsedHours = plan.totalHours - 1;
     ship.journeyRemainingHours = 1;
-    ship.journeyTotalHours = 1;
+    ship.journeyTotalHours = plan.totalHours;
     ship.cargo.food = 2;
     ship.routeOrder = undefined;
     ship.activeContractId = undefined;
@@ -1586,7 +1589,8 @@ test("rival carrier automatically refuels and resumes a blocked return leg", () 
   const reviewedLuna = reviewed.locations.find((item) => item.id === luna.id)!;
   assert.equal(reviewedShip.status, "in_transit");
   assert.equal(reviewedShip.destinationId, "earth-surface");
-  assert.equal(reviewedShip.fuelT, 0);
+  assert.ok(reviewedShip.fuelT > 0 && reviewedShip.fuelT < 4,
+    "the refuelled propellant remains aboard at departure and is consumed progressively during the journey");
   assert.equal(reviewedLuna.inventory["refined-fuels"], stockBefore - 4);
   assert.ok(reviewedCompany.credits < company.credits);
   assert.ok(reviewed.activities.some((activity) => activity.message.includes("refuelled " + ship.name)));
