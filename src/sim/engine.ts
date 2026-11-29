@@ -990,7 +990,7 @@ function tickMinute(state: GameState): void {
       state.ships.push({
         id: `SW-${String(state.nextShipNumber).padStart(3, "0")}`,
         name: design.id === "small-solar" ? `Wayfarer ${state.nextShipNumber}` : `Freighter ${state.nextShipNumber}`,
-        designId: order.designId, locationId: "earth-surface", status: "docked", cargo: {},
+        designId: order.designId, ownerCompanyId: "player", locationId: "earth-surface", status: "docked", cargo: {},
         journeyRemainingHours: 0, journeyTotalHours: 0
       });
       state.nextShipNumber += 1;
