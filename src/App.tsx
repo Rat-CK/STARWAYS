@@ -13,7 +13,7 @@ import { FACILITY_DEFINITIONS, getDepositLifeYears } from "./sim/economy";
 import { quoteMarketPurchase } from "./sim/markets";
 import { calculateColonyIndicators, evaluateColonyCdl } from "./sim/colonies";
 import { getEnvironmentalClassName } from "./sim/worlds";
-import type { CommodityId, GameState, Location, WorldProfile } from "./sim/types";
+import type { CommodityId, GameState, Location } from "./sim/types";
 import SolarSystemView from "./components/SolarSystemView";
 
 type Page = "system" | "worlds" | "colonies" | "markets" | "economy" | "fleet" | "shipyard" | "industry";
