@@ -7,7 +7,7 @@ import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worl
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
 import { WORLD_PROFILES } from "../src/sim/worlds";
 import { deserializeGameState, serializeGameState } from "../src/sim/persistence";
-import { consumePopulationStock, consumeDevelopmentStock, getMarketAvailableStock, getStockBuckets, releaseDevelopmentStock, reserveDevelopmentStock } from "../src/sim/inventory";
+import { consumeLocalDemandStock, consumeDevelopmentStock, getMarketAvailableStock, getStockBuckets, releaseDevelopmentStock, reserveDevelopmentStock } from "../src/sim/inventory";
 import type { GameState } from "../src/sim/types";
 
 test("world catalogue obeys body-type environmental class limits", () => {
