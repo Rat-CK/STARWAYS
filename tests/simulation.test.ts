@@ -7,6 +7,7 @@ import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worl
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
 import { WORLD_PROFILES } from "../src/sim/worlds";
 import { deserializeGameState, serializeGameState } from "../src/sim/persistence";
+import type { GameState } from "../src/sim/types";
 
 test("world catalogue obeys body-type environmental class limits", () => {
   assert.doesNotThrow(() => assertWorldCatalogueValid());
@@ -250,12 +251,9 @@ test("corrupt or structurally invalid saves fall back to a fresh playable scenar
 });
 
 
-test("one-year simulation preserves physical inventory, deposit, fleet and contract invariants", () => {
-  const initial = createInitialState();
-  const state = advanceHours(initial, 24 * 365);
-
-  assert.equal(state.simHours, 24 * 365);
-  assert.ok(state.contracts.length < 500, "daily contract history should remain bounded by the offer cadence");
+function assertLongRunInvariants(state: GameState, year: number): void {
+  assert.equal(state.simHours, 24 * 365 * year);
+  assert.ok(state.contracts.length < 500 * year, "contract history should grow at a bounded offer cadence");
   assert.ok(new Set(state.contracts.map((contract) => contract.id)).size === state.contracts.length);
   assert.ok(state.nextContractNumber > state.contracts.length);
 
@@ -286,13 +284,17 @@ test("one-year simulation preserves physical inventory, deposit, fleet and contr
   const activeShipIds = new Set<string>();
   for (const contract of state.contracts) {
     assert.ok(Number.isFinite(contract.escrowedCredits) && contract.escrowedCredits >= 0);
-    if (contract.status !== "accepted" && contract.status !== "picked_up") continue;
+    if (contract.status !== "accepted" && contract.status !== "picked_up") {
+      assert.equal(contract.escrowedCredits, 0, `${contract.id} terminal or open state should not retain an active escrow`);
+      continue;
+    }
     assert.ok(contract.assignedShipId, `${contract.id} must have an assigned vessel`);
     assert.ok(!activeShipIds.has(contract.assignedShipId!), "a vessel cannot be assigned to multiple active contracts");
     activeShipIds.add(contract.assignedShipId!);
     const assignedShip = state.ships.find((ship) => ship.id === contract.assignedShipId);
     assert.ok(assignedShip);
     assert.equal(assignedShip!.activeContractId, contract.id);
+    assert.ok(contract.escrowedCredits > 0);
   }
 
   for (const ship of state.ships) {
@@ -304,7 +306,21 @@ test("one-year simulation preserves physical inventory, deposit, fleet and contr
       assert.ok(ship.destinationId, `${ship.name} in transit must have a destination`);
       assert.ok(ship.journeyRemainingHours > 0);
     }
+    if (ship.activeContractId) assert.ok(activeShipIds.has(ship.id));
   }
 
   for (const company of state.companies) assert.ok(Number.isFinite(company.credits));
+}
+
+test("one-year simulation preserves physical inventory, deposit, fleet and contract invariants", () => {
+  const state = advanceHours(createInitialState(), 24 * 365);
+  assertLongRunInvariants(state, 1);
+});
+
+test("five- and ten-year simulation checkpoints preserve core economy invariants", () => {
+  let state = createInitialState();
+  for (let year = 1; year <= 10; year += 1) {
+    state = advanceHours(state, 24 * 365);
+    if (year === 5 || year === 10) assertLongRunInvariants(state, year);
+  }
 });
