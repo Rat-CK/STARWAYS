@@ -1054,6 +1054,7 @@ test("physical stock is allocated between essential reserves, development commit
   assert.equal(getMarketAvailableStock(luna, "raw-metals"), luna.inventory["raw-metals"],
     "non-essential industrial stock is surplus unless committed to a project");
 
+  luna.inventory.metals = 10;
   const startingMetals = luna.inventory.metals;
   reserveDevelopmentStock(luna, "metals", 2);
   let metalBuckets = getStockBuckets(luna, "metals");
