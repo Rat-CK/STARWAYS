@@ -2,7 +2,8 @@ import { COMMODITIES, SHIP_DESIGNS } from "./seed";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "./markets";
 import { FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy";
 import { calculateColonyIndicators, evaluateColonyCdl, updateColonyPopulation } from "./colonies";
-import type { AICompany, CommodityId, FacilityDefinition, FacilityInstance, GameState, Location, MarketBidQuote, Ship, ShipDesign } from "./types";
+import type { AICompany, CargoTransportContract, CommodityId, FacilityDefinition, FacilityInstance, GameState, Location, MarketBidQuote, Ship, ShipDesign } from "./types";
+import { getContractReservedInboundT, refreshCargoContractBoard, releaseCargoContractEscrow } from "./contracts";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -153,11 +154,142 @@ export function commissionShip(state: GameState, designId: string): GameState {
   addActivity(next, `Commission accepted for one ${design.name}. Materials reserved.`, "ship");
   return next;
 }
+export function acceptCargoContract(state: GameState, contractId: string, shipId: string): GameState {
+  const next = structuredClone(state);
+  const contract = next.contracts.find((item) => item.id === contractId);
+  if (!contract || contract.status !== "available") throw new Error("This freight offer is no longer available.");
+  if (next.simHours > contract.pickupDeadlineHours) throw new Error("The pickup deadline for this offer has passed.");
+  const ship = next.ships.find((item) => item.id === shipId);
+  if (!ship) throw new Error("Select a company vessel first.");
+  if (ship.ownerCompanyId && ship.ownerCompanyId !== "player") throw new Error("Only a player-owned vessel can accept this offer.");
+  if (ship.status !== "docked" || ship.locationId !== contract.originId) throw new Error("The selected vessel must be docked at the contract pickup location.");
+  if (ship.activeContractId || ship.routeOrder) throw new Error("The selected vessel is already assigned to an operation.");
+  if (Object.values(ship.cargo).some((value) => (value ?? 0) > 0)) throw new Error("The selected vessel must have an empty cargo hold.");
+  const design = getDesign(ship.designId);
+  if (!design.compatible.includes(contract.commodityId)) throw new Error(`${design.name} cannot carry this contract commodity.`);
+  const origin = getLocation(next, contract.originId);
+  const destination = getLocation(next, contract.destinationId);
+  if (contract.quantityT > design.capacityT || contract.quantityT > getCargoLoadLimit(origin, design)) {
+    throw new Error("The contract quantity exceeds this vessel or pickup port capacity.");
+  }
+  if (Math.abs(contract.quantityT / design.slotSizeT - Math.round(contract.quantityT / design.slotSizeT)) > 0.0001) {
+    throw new Error(`This contract requires cargo in ${design.slotSizeT} t increments.`);
+  }
+  if ((origin.inventory[contract.commodityId] ?? 0) + 0.0001 < contract.quantityT) {
+    throw new Error("The origin market no longer has the physical stock required by this offer.");
+  }
+  const capacity = destination.marketNeeds[contract.commodityId]?.storageCapacityT
+    ?? destination.marketCapacity[contract.commodityId]
+    ?? Infinity;
+  const reservedInbound = getContractReservedInboundT(next, destination.id, contract.commodityId);
+  if ((destination.inventory[contract.commodityId] ?? 0) + reservedInbound + contract.quantityT > capacity + 0.0001) {
+    throw new Error("The destination no longer has enough reserved receiving capacity for this cargo.");
+  }
+
+  // Acceptance reserves existing physical stock in the company's warehouse.
+  origin.inventory[contract.commodityId] = round3(origin.inventory[contract.commodityId] - contract.quantityT);
+  origin.companyInventory[contract.commodityId] = round3(origin.companyInventory[contract.commodityId] + contract.quantityT);
+  contract.status = "accepted";
+  contract.assignedShipId = ship.id;
+  ship.activeContractId = contract.id;
+  addActivity(next, `${ship.name} accepted ${contract.id}: ${contract.quantityT.toFixed(1)} t ${commodityDefinition(contract.commodityId).shortName} for delivery to ${destination.name}.`, "trade");
+  return next;
+}
+
+export function pickupCargoContract(state: GameState, contractId: string): GameState {
+  const next = structuredClone(state);
+  const contract = next.contracts.find((item) => item.id === contractId);
+  if (!contract || contract.status !== "accepted") throw new Error("This contract is not awaiting cargo pickup.");
+  if (next.simHours > contract.pickupDeadlineHours) throw new Error("The pickup deadline for this contract has passed.");
+  const ship = next.ships.find((item) => item.id === contract.assignedShipId);
+  if (!ship || ship.activeContractId !== contract.id) throw new Error("The assigned vessel is no longer available for this contract.");
+  if (ship.status !== "docked" || ship.locationId !== contract.originId) throw new Error("The assigned vessel must be docked at the pickup location.");
+  if (Object.values(ship.cargo).some((value) => (value ?? 0) > 0)) throw new Error("The vessel must have an empty cargo hold before contract pickup.");
+  const origin = getLocation(next, contract.originId);
+  if ((origin.companyInventory[contract.commodityId] ?? 0) + 0.0001 < contract.quantityT) {
+    throw new Error("The reserved company cargo is no longer available at the pickup location.");
+  }
+
+  origin.companyInventory[contract.commodityId] = round3(origin.companyInventory[contract.commodityId] - contract.quantityT);
+  ship.cargo[contract.commodityId] = round3(contract.quantityT);
+  contract.status = "picked_up";
+  contract.pickedUpAtHours = next.simHours;
+  addActivity(next, `${ship.name} collected ${contract.quantityT.toFixed(1)} t of ${commodityDefinition(contract.commodityId).shortName} under ${contract.id}.`, "trade");
+  return next;
+}
+
+function settleCargoContractInPlace(state: GameState, ship: Ship, contract: CargoTransportContract): boolean {
+  if (contract.status !== "picked_up" || contract.assignedShipId !== ship.id) return false;
+  if (ship.status !== "docked" || ship.locationId !== contract.destinationId) return false;
+  if (state.simHours > contract.deliveryDeadlineHours) return false;
+  const destination = getLocation(state, contract.destinationId);
+  const carried = ship.cargo[contract.commodityId] ?? 0;
+  if (carried + 0.0001 < contract.quantityT) return false;
+  const capacity = destination.marketNeeds[contract.commodityId]?.storageCapacityT
+    ?? destination.marketCapacity[contract.commodityId]
+    ?? Infinity;
+  if ((destination.inventory[contract.commodityId] ?? 0) + contract.quantityT > capacity + 0.0001) return false;
+
+  destination.inventory[contract.commodityId] = round3((destination.inventory[contract.commodityId] ?? 0) + contract.quantityT);
+  const remaining = round3(carried - contract.quantityT);
+  if (remaining > 0.0001) ship.cargo[contract.commodityId] = remaining;
+  else delete ship.cargo[contract.commodityId];
+
+  const payment = releaseCargoContractEscrow(state, contract, false);
+  changeCompanyCredits(state, ship.ownerCompanyId, payment);
+  contract.status = "completed";
+  contract.completedAtHours = state.simHours;
+  ship.activeContractId = undefined;
+  addActivity(state, `${ship.name} fulfilled ${contract.id} at ${destination.name}. Delivered ${contract.quantityT.toFixed(1)} t of ${commodityDefinition(contract.commodityId).shortName}; ${Math.round(payment).toLocaleString()} cr. released from escrow.`, "arrival");
+  return true;
+}
+
+export function completeCargoContract(state: GameState, contractId: string): GameState {
+  const next = structuredClone(state);
+  const contract = next.contracts.find((item) => item.id === contractId);
+  if (!contract || contract.status !== "picked_up") throw new Error("This contract is not awaiting delivery.");
+  const ship = next.ships.find((item) => item.id === contract.assignedShipId);
+  if (!ship) throw new Error("The contract's assigned vessel cannot be found.");
+  if (!settleCargoContractInPlace(next, ship, contract)) {
+    throw new Error("Delivery cannot be settled yet. Check the deadline, cargo manifest and destination storage capacity.");
+  }
+  return next;
+}
+
+function processCargoContractDeadlines(state: GameState): void {
+  for (const contract of state.contracts) {
+    const pickupExpired = (contract.status === "available" || contract.status === "accepted")
+      && state.simHours > contract.pickupDeadlineHours;
+    const deliveryExpired = contract.status === "picked_up" && state.simHours > contract.deliveryDeadlineHours;
+    if (!pickupExpired && !deliveryExpired) continue;
+
+    if (contract.status === "accepted") {
+      const origin = getLocation(state, contract.originId);
+      const reserved = Math.min(contract.quantityT, origin.companyInventory[contract.commodityId] ?? 0);
+      origin.companyInventory[contract.commodityId] = round3(Math.max(0, (origin.companyInventory[contract.commodityId] ?? 0) - reserved));
+      origin.inventory[contract.commodityId] = round3((origin.inventory[contract.commodityId] ?? 0) + reserved);
+    }
+    const ship = contract.assignedShipId
+      ? state.ships.find((item) => item.id === contract.assignedShipId)
+      : undefined;
+    if (ship?.activeContractId === contract.id) ship.activeContractId = undefined;
+
+    releaseCargoContractEscrow(state, contract, true);
+    contract.status = deliveryExpired ? "breached" : "expired";
+    addActivity(state,
+      deliveryExpired
+        ? `${contract.id} was breached after its delivery deadline. The cargo remains aboard ${ship?.name ?? "the assigned vessel"}; the escrow was returned to ${contract.issuerName}.`
+        : `${contract.id} expired before pickup. Reserved cargo was returned to the origin market and the escrow was released.`,
+      "economy");
+  }
+}
+
 export function loadCargo(state: GameState, shipId: string, commodityId: CommodityId, quantityT: number): GameState {
   const next = structuredClone(state);
   const ship = next.ships.find((item) => item.id === shipId);
   if (!ship) throw new Error("Select a vessel first.");
   if (ship.status !== "docked") throw new Error("Cargo can only be loaded while a vessel is docked.");
+  if (ship.activeContractId) throw new Error("This vessel is assigned to a freight contract. Use its contract pickup operation.");
   const design = getDesign(ship.designId);
   if (!design.compatible.includes(commodityId)) throw new Error(`${design.name} cannot transport this commodity.`);
   const location = getLocation(next, ship.locationId);
@@ -174,6 +306,11 @@ export function loadCargo(state: GameState, shipId: string, commodityId: Commodi
 }
 function launchShipInPlace(state: GameState, ship: Ship, destinationId: string): void {
   if (ship.status !== "docked") throw new Error("This vessel is not currently docked.");
+  if (ship.activeContractId) {
+    const contract = state.contracts.find((item) => item.id === ship.activeContractId);
+    if (contract?.status !== "picked_up") throw new Error("Pick up the accepted contract cargo before departing.");
+    if (contract.destinationId !== destinationId) throw new Error("This vessel must travel to its freight contract destination.");
+  }
   if (ship.locationId === destinationId) throw new Error("Choose a different destination.");
   const destination = state.locations.find((item) => item.id === destinationId);
   if (!destination) throw new Error("Destination not found.");
@@ -244,6 +381,7 @@ export function startAutomatedRoute(state: GameState, shipId: string, destinatio
   const ship = next.ships.find((item) => item.id === shipId);
   if (!ship) throw new Error("Select a vessel first.");
   if (ship.status !== "docked") throw new Error("A route can only be programmed while the vessel is docked.");
+  if (ship.activeContractId) throw new Error("A vessel assigned to a freight contract cannot start an automated trade route.");
   if (ship.locationId === destinationId) throw new Error("Choose a destination different from the vessel's current location.");
   const design = getDesign(ship.designId);
   const normalized: Partial<Record<CommodityId, number>> = {};
@@ -292,6 +430,8 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
     revenueByShip.set(ship.id, 0);
     deliveredByShip.set(ship.id, []);
 
+    if (ship.activeContractId) continue;
+
     for (const commodity of COMMODITIES) {
       const quantity = ship.cargo[commodity.id] ?? 0;
       if (quantity <= 0) continue;
@@ -314,10 +454,12 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
     const capacity = needs?.storageCapacityT
       ?? destination.marketCapacity[commodityId]
       ?? Math.max(reserveTarget * 1.75, reserveTarget + 1);
+    const reservedInbound = getContractReservedInboundT(state, destination.id, commodityId);
+    const marketCapacityAfterReservations = Math.max(destination.inventory[commodityId] ?? 0, capacity - reservedInbound);
     const allocations = allocateConcurrentDeliveries({
       basePrice: commodityDefinition(commodityId).basePrice,
       currentStockT: destination.inventory[commodityId] ?? 0,
-      capacityT: capacity,
+      capacityT: marketCapacityAfterReservations,
       reserveTargetT: reserveTarget,
       needs,
       offers: batch.offers
@@ -368,6 +510,21 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
     ship.journeyRemainingHours = 0;
     ship.journeyTotalHours = 0;
     ship.cargo = remaining;
+
+    const transportContract = ship.activeContractId
+      ? state.contracts.find((item) => item.id === ship.activeContractId)
+      : undefined;
+    if (transportContract) {
+      if (transportContract.status === "picked_up" && destination.id === transportContract.destinationId) {
+        const settled = settleCargoContractInPlace(state, ship, transportContract);
+        if (!settled) {
+          addActivity(state, `${ship.name} arrived at ${destination.name} with ${transportContract.id} cargo aboard. Delivery is waiting for receiving capacity or deadline validation.`, "arrival");
+        }
+      } else {
+        addActivity(state, `${ship.name} arrived at ${destination.name} while carrying freight for ${transportContract.id}. Contract cargo remains aboard.`, "arrival");
+      }
+      continue;
+    }
 
     addActivity(state,
       delivered.length
@@ -801,6 +958,7 @@ function processDailyReview(state: GameState): void {
     }
   }
   processAICompanyReview(state);
+  refreshCargoContractBoard(state);
 }
 
 function processWeeklyReview(state: GameState): void {
@@ -847,6 +1005,7 @@ function tickMinute(state: GameState): void {
     if (ship.journeyRemainingHours <= 0) arrivingShips.push(ship);
   }
   if (arrivingShips.length > 0) completeArrivalBatch(state, arrivingShips);
+  processCargoContractDeadlines(state);
   const elapsedMinute = Math.floor(state.simHours * 60 + 1e-7);
   if (elapsedMinute % SIX_HOURS_MINUTES === 0) processSixHourEconomy(state);
   if (elapsedMinute % DAY_MINUTES === 0) processDailyReview(state);
