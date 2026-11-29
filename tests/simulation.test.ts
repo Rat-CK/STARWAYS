@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "../src/sim/markets";
 import { COMMODITIES, createInitialState } from "../src/sim/seed";
-import { acceptCargoContract, acceptPeopleContract, advanceHours, boardPeopleContract, cancelMarketOrder, getDepartureFuelCost, getDepartureFuelRequirement, getShipFuelCapacity, getDesign, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, purchaseGoods, refuelShip, sellCargoToMarket, startAutomatedRoute, startFacilityRepair, startResourceSurvey } from "../src/sim/engine";
+import { acceptCargoContract, acceptPeopleContract, advanceHours, boardPeopleContract, cancelMarketOrder, getDepartureFuelCost, getDepartureFuelRequirement, getShipFuelCapacity, getDesign, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, refuelShip, sellCargoToMarket, startAutomatedRoute, startFacilityRepair, startResourceSurvey } from "../src/sim/engine";
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
 import { assertCelestialCatalogueValid, CELESTIAL_BODIES, getCelestialBody, getEconomicLocationsForBody } from "../src/sim/celestialBodies";
 import { centerMapOnPoint, MAX_MAP_ZOOM, MIN_MAP_ZOOM, zoomMapAtPoint } from "../src/components/mapNavigation";
@@ -384,13 +384,15 @@ test("simultaneous delivery shares scarce demand proportionally", () => {
   assert.ok(player.tiers.some((tier) => tier.label === "Surplus absorption"));
 });
 
-test("player purchases debit credits and physical market inventory", () => {
+test("market purchases debit credits and transfer stock directly into a docked ship", () => {
   const state = createInitialState();
   const beforeCredits = state.credits;
   const beforeStock = state.locations.find((location) => location.id === "earth-surface")!.inventory.food;
-  const next = purchaseGoods(state, "earth-surface", "food", 1);
+  const next = loadCargo(state, "SW-001", "food", 1);
   const afterStock = next.locations.find((location) => location.id === "earth-surface")!.inventory.food;
   assert.equal(afterStock, beforeStock - 1);
+  assert.equal(next.ships.find((ship) => ship.id === "SW-001")!.cargo.food, 1);
+  assert.equal(next.locations.find((location) => location.id === "earth-surface")!.companyInventory.food, 0);
   assert.ok(next.credits < beforeCredits);
   assert.equal(state.credits, beforeCredits, "commands must not mutate the input state");
 });
@@ -1347,8 +1349,7 @@ test("physical player freight fulfils a colony buy order and releases payment fr
   assert.equal(quote.purchasedT, order.quantityT);
   const creditsBefore = funded.credits;
 
-  const purchased = purchaseGoods(funded, earth.id, "food", order.quantityT);
-  const loaded = loadCargo(purchased, ship.id, "food", order.quantityT);
+  const loaded = loadCargo(funded, ship.id, "food", order.quantityT);
   const departed = launchShip(loaded, ship.id, luna.id);
   const arrived = advanceHours(departed, design.travelHours);
 
@@ -1365,7 +1366,7 @@ test("physical player freight fulfils a colony buy order and releases payment fr
   );
   assert.equal(arrivedShip.cargo.food ?? 0, 0);
   assert.equal(arrivedShip.status, "docked");
-  assert.equal(arrived.credits, purchased.credits + order.quantityT * order.limitPriceCreditsPerT);
+  assert.equal(arrived.credits, loaded.credits + order.quantityT * order.limitPriceCreditsPerT);
   assert.ok(arrived.activities.some((activity) => activity.message.includes(order.id) && activity.message.includes("received")),
     "the settlement should be visible in the activity log");
 });
@@ -1543,14 +1544,19 @@ test("physical stock is allocated between essential reserves, development commit
 test("player purchases and freight contracts cannot strip essential reserves or project commitments", () => {
   const state = createInitialState();
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  const ship = state.ships.find((item) => item.id === "SW-001")!;
+  ship.locationId = luna.id;
+  const slot = getDesign(ship.designId).slotSizeT;
   const foodAvailable = getMarketAvailableStock(luna, "food");
   assert.ok(foodAvailable > 0);
+  const excessivePickup = Math.ceil((foodAvailable + 0.1) / slot) * slot;
   assert.throws(
-    () => purchaseGoods(state, luna.id, "food", foodAvailable + 0.1),
-    /surplus stock/
+    () => loadCargo(state, ship.id, "food", excessivePickup),
+    /available stock/
   );
-  const smallPurchase = purchaseGoods(state, luna.id, "food", 1);
-  assert.equal(smallPurchase.locations.find((location) => location.id === luna.id)!.inventory.food, luna.inventory.food - 1);
+  const smallPurchase = loadCargo(state, ship.id, "food", slot);
+  assert.equal(smallPurchase.locations.find((location) => location.id === luna.id)!.inventory.food, luna.inventory.food - slot);
+  assert.equal(smallPurchase.ships.find((item) => item.id === ship.id)!.cargo.food, slot);
 
   const contract = state.contracts.find((item) => item.originId === "earth-surface" && item.commodityId === "food")!;
   const origin = state.locations.find((location) => location.id === contract.originId)!;
