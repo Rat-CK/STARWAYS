@@ -247,7 +247,10 @@ export interface ShipDesign {
 export interface ShipRouteOrder {
   originId: string;
   destinationId: string;
+  /** Cargo bought at the origin and delivered to the destination. */
   manifest: Partial<Record<CommodityId, number>>;
+  /** Cargo bought at the destination and delivered back to the origin. */
+  returnManifest?: Partial<Record<CommodityId, number>>;
   repeat: boolean;
   phase: "outbound" | "returning";
   /** Ordered outbound delivery stops, first stop included. */
