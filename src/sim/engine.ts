@@ -986,6 +986,7 @@ function launchShipInPlace(state: GameState, ship: Ship, destinationId: string):
   ship.journeyElapsedHours = 0;
   ship.journeyPhase = getJourneyPhase(plan, 0);
   ship.journeyPlan = plan;
+  ship.journeyLegacyFuelSettled = false;
   ship.journeyPropellantConsumedT = 0;
   ship.journeyVelocityMps = 0;
   ship.journeyPositionAU = plan.originPositionAU;

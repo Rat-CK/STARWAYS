@@ -774,14 +774,17 @@ test("asteroid feedstock contract physically feeds the lunar refinery batch", ()
       || facility.definitionId === "metal-refinery-small";
   }
 
+  const asteroid = initial.locations.find((location) => location.id === offer.originId)!;
+  asteroid.inventory["refined-fuels"] = 100;
   const toAsteroid = launchShip(initial, shipId, offer.originId);
   const atAsteroid = advanceHours(toAsteroid, toAsteroid.ships.find((item) => item.id === shipId)!.journeyTotalHours);
   assert.equal(atAsteroid.ships.find((item) => item.id === shipId)!.locationId, offer.originId);
   const accepted = acceptCargoContract(atAsteroid, offer.id, shipId);
   const pickedUp = pickupCargoContract(accepted, offer.id);
   assert.equal(pickedUp.ships.find((item) => item.id === shipId)!.cargo["raw-metals"], 4);
+  const refuelled = refuelShip(pickedUp, shipId);
 
-  const dispatched = launchShip(pickedUp, shipId, offer.destinationId);
+  const dispatched = launchShip(refuelled, shipId, offer.destinationId);
   const delivered = advanceHours(dispatched, dispatched.ships.find((item) => item.id === shipId)!.journeyTotalHours);
   const completedOffer = delivered.contracts.find((contract) => contract.id === offer.id)!;
   const deliveredLuna = delivered.locations.find((location) => location.id === "luna-surface")!;
@@ -1591,7 +1594,8 @@ test("rival carrier automatically refuels and resumes a blocked return leg", () 
   assert.equal(reviewedShip.destinationId, "earth-surface");
   assert.ok(reviewedShip.fuelT > 0 && reviewedShip.fuelT < 4,
     "the refuelled propellant remains aboard at departure and is consumed progressively during the journey");
-  assert.equal(reviewedLuna.inventory["refined-fuels"], stockBefore - 4);
+  assert.equal(reviewedLuna.inventory["refined-fuels"], stockBefore - reviewedShip.fuelT,
+    "the AI buys only the propellant required for its planned return journey");
   assert.ok(reviewedCompany.credits < company.credits);
   assert.ok(reviewed.activities.some((activity) => activity.message.includes("refuelled " + ship.name)));
 });
