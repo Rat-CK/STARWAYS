@@ -17,7 +17,7 @@ import { getEnvironmentalClassName } from "./sim/worlds";
 import type { CommodityId, GameState, Location } from "./sim/types";
 import SolarSystemView from "./components/SolarSystemView";
 
-type Page = "system" | "worlds" | "colonies" | "markets" | "economy" | "companies" | "fleet" | "shipyard" | "industry";
+type Page = "system" | "worlds" | "colonies" | "markets" | "contracts" | "economy" | "companies" | "fleet" | "shipyard" | "industry";
 const currency = (value: number) => `₡ ${Math.round(value).toLocaleString("en-GB")}`;
 const tonnes = (value: number) => `${value.toLocaleString("en-GB", { maximumFractionDigits: 1 })} t`;
 const minutesPerDay = 1440;
