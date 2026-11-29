@@ -25,7 +25,7 @@ export function centerMapOnPoint(transform: MapTransform, point: MapPoint, viewp
   const baseScale = Math.min(viewport.width, viewport.height) * 0.40 / 1.68;
   return {
     ...transform,
-    panX: viewport.width / 2 - point.x * baseScale * transform.zoom,
-    panY: viewport.height / 2 - point.y * baseScale * transform.zoom
+    panX: -point.x * baseScale * transform.zoom,
+    panY: -point.y * baseScale * transform.zoom
   };
 }
