@@ -105,20 +105,32 @@ function marketOrderLimitNumber(state: GameState): number {
   return state.nextMarketOrderNumber ?? Math.max(1, state.marketOrders.length + 1);
 }
 
+function getAIWarehouseTotalT(company: AICompany): number {
+  return Object.values(company.warehouseInventory ?? {}).reduce((locationTotal, stock) =>
+    locationTotal + Object.values(stock).reduce((sum, quantity) => sum + Math.max(0, quantity ?? 0), 0), 0);
+}
+
 function matchBuyMarketOrder(state: GameState, order: MarketOrder, location: Location): void {
-  if (!isActiveMarketOrder(order) || order.side !== "buy" || order.remainingT <= 0 || order.ownerCompanyId !== "player") return;
+  if (!isActiveMarketOrder(order) || order.side !== "buy" || order.remainingT <= 0) return;
+  const buyer = order.ownerCompanyId === "player"
+    ? undefined
+    : state.companies.find((company) => company.id === order.ownerCompanyId);
+  if (order.ownerCompanyId !== "player" && !buyer) return;
+  const freeWarehouseT = buyer
+    ? Math.max(0, (buyer.warehouseCapacityT ?? 20) - getAIWarehouseTotalT(buyer))
+    : Infinity;
+  const quantityToQuote = Math.min(order.remainingT, freeWarehouseT);
+  if (quantityToQuote <= 0) return;
   const commodity = commodityDefinition(order.commodityId);
   const quote = quoteMarketPurchase(
     commodity.basePrice,
     getMarketAvailableStock(location, order.commodityId),
     getMarketSurplusTargetT(location, order.commodityId),
-    order.remainingT
+    quantityToQuote
   );
   let filledT = 0;
   let spent = 0;
   for (const tier of quote.tiers) {
-    // Purchase tiers are ordered from the current stock position outward.
-    // Once a tier exceeds the buyer's limit, later marginal tonnes are dearer.
     if (tier.unitPrice > order.limitPriceCreditsPerT) break;
     filledT = round3(filledT + tier.quantityT);
     spent = round3(spent + tier.quantityT * tier.unitPrice);
@@ -132,13 +144,21 @@ function matchBuyMarketOrder(state: GameState, order: MarketOrder, location: Loc
   if (refund < -0.001) throw new Error("Market buy-order escrow invariant failed.");
 
   location.inventory[order.commodityId] = round3(Math.max(0, (location.inventory[order.commodityId] ?? 0) - filledT));
-  location.companyInventory[order.commodityId] = round3((location.companyInventory[order.commodityId] ?? 0) + filledT);
+  if (buyer) {
+    buyer.warehouseInventory ??= {};
+    const warehouse = buyer.warehouseInventory[location.id] ?? (buyer.warehouseInventory[location.id] = {});
+    warehouse[order.commodityId] = round3((warehouse[order.commodityId] ?? 0) + filledT);
+  } else {
+    location.companyInventory[order.commodityId] = round3((location.companyInventory[order.commodityId] ?? 0) + filledT);
+  }
   order.remainingT = newRemaining;
   order.escrowedFundsCredits = newEscrow;
   changeCompanyCredits(state, order.ownerCompanyId, Math.max(0, refund));
   order.status = newRemaining <= 0.0001 ? "filled" : "partial";
   addActivity(state,
-    "Buy order " + order.id + " at " + location.name + " filled " + filledT.toFixed(3) + " t " + commodity.shortName + " for " + Math.round(spent).toLocaleString("en-GB") + " cr.",
+    (buyer?.name ?? "STARWAYS") + " buy order " + order.id + " at " + location.name + " filled "
+      + filledT.toFixed(3) + " t " + commodity.shortName + " for "
+      + Math.round(spent).toLocaleString("en-GB") + " cr.",
     "trade");
 }
 
@@ -250,10 +270,17 @@ function processMarketOrderExpiries(state: GameState): void {
     if (order.side === "buy") {
       changeCompanyCredits(state, order.ownerCompanyId, order.escrowedFundsCredits);
       order.escrowedFundsCredits = 0;
-    } else if (location) {
+    } else if (location && order.ownerCompanyId === "player") {
       location.companyInventory[order.commodityId] = round3(
         (location.companyInventory[order.commodityId] ?? 0) + order.remainingT
       );
+    } else if (location) {
+      const company = state.companies.find((item) => item.id === order.ownerCompanyId);
+      if (company) {
+        company.warehouseInventory ??= {};
+        const warehouse = company.warehouseInventory[location.id] ?? (company.warehouseInventory[location.id] = {});
+        warehouse[order.commodityId] = round3((warehouse[order.commodityId] ?? 0) + order.remainingT);
+      }
     }
     order.status = "expired";
     addActivity(state, "Market order " + order.id + " expired at " + (location?.name ?? order.locationId) + "; its unfilled reservation was released.", "trade");
