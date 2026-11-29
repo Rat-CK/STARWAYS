@@ -289,7 +289,7 @@ function App() {
               <div className="map-frame">
                 <SolarSystemView ships={playerShips} locations={game.locations} bodies={CELESTIAL_BODIES} simHours={game.simHours} speed={speed} paused={paused}
                   selectedShipId={selectedShip?.id ?? ""} hoveredShipId="" selectedBodyId={selectedBody.id}
-                  onSelectBody={handleSelectBody} onSelectShip={setSelectedShipId} onHoverShip={() => undefined
+                  onSelectBody={handleSelectBody} onSelectShip={setSelectedShipId} onHoverShip={() => undefined}
                   onOpenShip={(id) => { setSelectedShipId(id); setPage("fleet"); }}/>
               </div>
               <div className="map-footer"><span>DRAG TO PAN · SCROLL TO ZOOM · SELECT A BODY OR VESSEL</span><span>SIMULATION RESOLUTION: 1 MINUTE</span></div>
