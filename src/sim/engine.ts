@@ -4,6 +4,7 @@ import { FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy";
 import { calculateColonyIndicators, evaluateColonyCdl, updateColonyPopulation } from "./colonies";
 import type { AICompany, CargoTransportContract, CommodityId, FacilityDefinition, FacilityInstance, GameState, Location, MarketBidQuote, MarketOrder, PeoplePopulationSource, PeopleTransportContract, ColonyProcurementOrder, Ship, ShipDesign } from "./types";
 import { getContractReservedInboundT, refreshCargoContractBoard, refreshPeopleContractBoard, releaseCargoContractEscrow, releasePeopleContractEscrow } from "./contracts";
+import { consumePopulationStock, getMarketAvailableStock, getMarketSurplusTargetT } from "./inventory";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -52,10 +53,8 @@ function changeCompanyCredits(state: GameState, companyId: string | undefined, d
 
 export function getMarketPrice(location: Location, commodityId: CommodityId): number {
   const definition = commodityDefinition(commodityId);
-  const stock = location.inventory[commodityId] ?? 0;
-  const target = location.marketNeeds?.[commodityId]?.reserveTargetT
-    ?? location.targetStock[commodityId]
-    ?? 1;
+  const stock = getMarketAvailableStock(location, commodityId);
+  const target = getMarketSurplusTargetT(location, commodityId);
   if (stock <= 0) return Math.round(definition.basePrice * 1.85);
   const quote = quoteMarketPurchase(definition.basePrice, stock, target, Math.min(1, stock));
   return quote.averagePrice || Math.round(definition.basePrice * 1.85);
@@ -100,8 +99,8 @@ function matchBuyMarketOrder(state: GameState, order: MarketOrder, location: Loc
   const commodity = commodityDefinition(order.commodityId);
   const quote = quoteMarketPurchase(
     commodity.basePrice,
-    location.inventory[order.commodityId] ?? 0,
-    location.marketNeeds?.[order.commodityId]?.reserveTargetT ?? location.targetStock[order.commodityId] ?? 1,
+    getMarketAvailableStock(location, order.commodityId),
+    getMarketSurplusTargetT(location, order.commodityId),
     order.remainingT
   );
   let filledT = 0;
@@ -291,11 +290,12 @@ export function purchaseGoods(state: GameState, locationId: string, commodityId:
   const location = getLocation(next, locationId);
   const quantity = round3(quantityT);
   if (!Number.isFinite(quantity) || quantity <= 0) throw new Error("Enter a quantity greater than zero.");
-  if ((location.inventory[commodityId] ?? 0) + 0.0001 < quantity) throw new Error("The market does not have enough physical stock.");
+  const availableStock = getMarketAvailableStock(location, commodityId);
+  if (availableStock + 0.0001 < quantity) throw new Error("The market does not have enough surplus stock after essential reserves and development commitments.");
   const quote = quoteMarketPurchase(
     commodityDefinition(commodityId).basePrice,
-    location.inventory[commodityId] ?? 0,
-    location.marketNeeds?.[commodityId]?.reserveTargetT ?? location.targetStock[commodityId],
+    availableStock,
+    getMarketSurplusTargetT(location, commodityId),
     quantity
   );
   if (quote.purchasedT + 0.0001 < quantity) throw new Error("The market does not have enough physical stock for that quantity.");
@@ -360,8 +360,8 @@ export function acceptCargoContract(state: GameState, contractId: string, shipId
   if (Math.abs(contract.quantityT / design.slotSizeT - Math.round(contract.quantityT / design.slotSizeT)) > 0.0001) {
     throw new Error(`This contract requires cargo in ${design.slotSizeT} t increments.`);
   }
-  if ((origin.inventory[contract.commodityId] ?? 0) + 0.0001 < contract.quantityT) {
-    throw new Error("The origin market no longer has the physical stock required by this offer.");
+  if (getMarketAvailableStock(origin, contract.commodityId) + 0.0001 < contract.quantityT) {
+    throw new Error("The origin no longer has enough surplus stock after essential reserves and development commitments.");
   }
   const capacity = destination.marketNeeds[contract.commodityId]?.storageCapacityT
     ?? destination.marketCapacity[contract.commodityId]
@@ -812,12 +812,13 @@ function dispatchAutomatedOutbound(state: GameState, ship: Ship): void {
   for (const item of requested) {
     if (!design.compatible.includes(item.id)) throw new Error(`${design.name} cannot carry ${commodityDefinition(item.id).shortName}.`);
     if (Math.abs(item.quantity / design.slotSizeT - Math.round(item.quantity / design.slotSizeT)) > 0.0001) throw new Error(`Route quantities must use ${design.slotSizeT} t increments.`);
-    if (origin.inventory[item.id] + 0.0001 < item.quantity) throw new Error(`The ${origin.name} market lacks enough ${commodityDefinition(item.id).shortName}.`);
+    const available = getMarketAvailableStock(origin, item.id);
+    if (available + 0.0001 < item.quantity) throw new Error(`The ${origin.name} market lacks enough surplus ${commodityDefinition(item.id).shortName} after protected reserves.`);
     total += item.quantity;
     const purchaseQuote = quoteMarketPurchase(
       commodityDefinition(item.id).basePrice,
-      origin.inventory[item.id] ?? 0,
-      origin.marketNeeds?.[item.id]?.reserveTargetT ?? origin.targetStock[item.id],
+      getMarketAvailableStock(origin, item.id),
+      getMarketSurplusTargetT(origin, item.id),
       item.quantity
     );
     if (purchaseQuote.purchasedT + 0.0001 < item.quantity) {
@@ -1213,8 +1214,8 @@ export function startFacilityRepair(state: GameState, locationId: string, facili
   if (facility.repairCompletesAtHours !== undefined) throw new Error("A repair is already in progress for this facility.");
 
   const requiredParts = Math.max(0.1, facility.replacementPartsRequiredT ?? 1);
-  if ((location.inventory.machinery ?? 0) + 0.0001 < requiredParts) {
-    throw new Error("The repair requires " + requiredParts.toFixed(2) + " t of physical Machine Parts at this location.");
+  if (getMarketAvailableStock(location, "machinery") + 0.0001 < requiredParts) {
+    throw new Error("The repair requires " + requiredParts.toFixed(2) + " t of surplus Machine Parts at this location; essential reserves and development commitments are protected.");
   }
   const labourFee = round3(requiredParts * FACILITY_REPAIR_LABOUR_FEE_PER_PART);
   if (next.credits + 0.0001 < labourFee) throw new Error("Insufficient company funds for the repair crew and specialist work.");
@@ -1419,7 +1420,7 @@ function processFacilityBatches(
         continue;
       }
       const hasInputs = Object.entries(recipe.inputs).every(([id, amount]) =>
-        (location.inventory[id as CommodityId] ?? 0) + 0.0001 >= (amount ?? 0)
+        getMarketAvailableStock(location, id as CommodityId) + 0.0001 >= (amount ?? 0)
       );
       if (!hasInputs) {
         facility.lastBlockedReason = "missing-input";
@@ -1544,7 +1545,15 @@ function processSixHourEconomy(state: GameState): void {
       const capacity = location.marketNeeds?.[id]?.storageCapacityT
         ?? location.marketCapacity?.[id]
         ?? Infinity;
-      const stockAfterConsumption = Math.max(0, (location.inventory[id] ?? 0) - consumption);
+      const populationUse = consumePopulationStock(location, id, consumption);
+      if (populationUse.reallocatedDevelopmentT > 0) {
+        addActivity(state,
+          location.name + " reallocated " + populationUse.reallocatedDevelopmentT.toFixed(3)
+            + " t of development-committed " + commodityDefinition(id).shortName
+            + " to protect essential population consumption.",
+          "economy");
+      }
+      const stockAfterConsumption = location.inventory[id] ?? 0;
       production = Math.min(production, Math.max(0, capacity - stockAfterConsumption));
 
       // Debit only accepted output, while enforcing every deposit's own annual rate.
@@ -1556,7 +1565,7 @@ function processSixHourEconomy(state: GameState): void {
         remainingExtraction = round3(Math.max(0, remainingExtraction - extracted));
         if (remainingExtraction <= 0) break;
       }
-      location.inventory[id] = round3(Math.max(0, (location.inventory[id] ?? 0) + production - consumption));
+      location.inventory[id] = round3(Math.max(0, (location.inventory[id] ?? 0) + production));
     }
 
     // Facility faults use each installation's own commissioning or last
@@ -1599,20 +1608,12 @@ function findBestAITrade(state: GameState, company: AICompany, ship: Ship): AITr
   for (const commodityId of company.preferredCommodities) {
     if (!design.compatible.includes(commodityId)) continue;
     const definition = commodityDefinition(commodityId);
-    const stock = origin.inventory[commodityId] ?? 0;
-    const target = origin.targetStock[commodityId] ?? 0;
-    const dailyUse = origin.consumptionPerDay[commodityId] ?? 0;
-    // The company cannot strip protected local stock. Essentials retain a
-    // larger reserve; industrial exporters retain a smaller working buffer.
-    const protectedStock = Math.max(
-      target * (definition.essential ? 0.8 : 0.35),
-      dailyUse * (definition.essential ? 30 : 7)
-    );
-    const available = Math.max(0, stock - protectedStock);
+    const available = getMarketAvailableStock(origin, commodityId);
+    const target = getMarketSurplusTargetT(origin, commodityId);
     const quantity = Math.floor(Math.min(capacity, available) / design.slotSizeT) * design.slotSizeT;
     if (quantity < design.slotSizeT) continue;
 
-    const purchase = quoteMarketPurchase(definition.basePrice, stock, target, quantity);
+    const purchase = quoteMarketPurchase(definition.basePrice, available, target, quantity);
     if (purchase.purchasedT + 0.0001 < quantity) continue;
 
     for (const destination of state.locations) {
@@ -1665,7 +1666,7 @@ function dispatchAICompanyCargoContract(state: GameState, company: AICompany, sh
       return contract.quantityT <= design.capacityT + 0.0001
         && contract.quantityT <= getCargoLoadLimit(origin, design) + 0.0001
         && Math.abs(contract.quantityT / design.slotSizeT - Math.round(contract.quantityT / design.slotSizeT)) <= 0.0001
-        && (origin.inventory[contract.commodityId] ?? 0) + 0.0001 >= contract.quantityT
+        && getMarketAvailableStock(origin, contract.commodityId) + 0.0001 >= contract.quantityT
         && (destination.inventory[contract.commodityId] ?? 0) + inbound + contract.quantityT <= capacity + 0.0001
         && state.simHours + design.travelHours <= contract.deliveryDeadlineHours + 0.0001
         && company.credits + 0.0001 >= fuelCost
