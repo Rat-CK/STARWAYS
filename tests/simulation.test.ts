@@ -909,7 +909,11 @@ test("physical player freight fulfils a colony buy order and releases payment fr
   assert.equal(settled.status, "filled");
   assert.equal(settled.remainingT, 0);
   assert.equal(settled.escrowedFundsCredits, 0);
-  assert.equal(arrivedLuna.inventory.food, order.quantityT);
+  assert.equal(
+    arrivedLuna.inventory.food,
+    order.quantityT - arrivedLuna.consumptionPerDay.food / 4,
+    "the full four-tonne delivery is settled, then the next six-hour population interval consumes 0.045 t"
+  );
   assert.equal(arrivedShip.cargo.food ?? 0, 0);
   assert.equal(arrivedShip.status, "docked");
   assert.equal(arrived.credits, creditsBefore - quote.totalCost - fuel + order.quantityT * order.limitPriceCreditsPerT);
