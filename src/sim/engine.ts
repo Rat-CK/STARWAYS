@@ -183,7 +183,7 @@ function matchIntercompanyBuyOrders(state: GameState, location: Location, commod
       if (!isActiveMarketOrder(sell) || buy.limitPriceCreditsPerT < sell.limitPriceCreditsPerT) continue;
       const filledT = round3(Math.min(buy.remainingT, sell.remainingT));
       if (filledT <= 0) continue;
-      const executionPrice = buy.createdAtHours < sell.createdAtHours
+      const executionPrice = buy.createdAtHours <= sell.createdAtHours
         ? buy.limitPriceCreditsPerT
         : sell.limitPriceCreditsPerT;
       const spent = round3(filledT * executionPrice);
