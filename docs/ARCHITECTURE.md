@@ -12,8 +12,13 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 - `src/sim/colonies.ts` — aggregate population updates, six colony-capability indicators and CDL evaluation.
 - `src/sim/economy.ts` — facility definitions, production recipes, deposit life profiles and resource-lifespan helpers.
 - `src/sim/markets.ts` — marginal purchase quotes and proportional same-minute delivery allocation.
+- `src/sim/marketOrderMatching.ts` — pure deterministic cross-company price-time matching; settlement remains in the engine.
+- `src/sim/marketHistory.ts` — bounded daily local price observations.
+- `src/sim/companyWarehouse.ts` — finite AI warehouse stock, weighted acquisition cost and sell-stock reservations.
+- `src/sim/transactions.ts` — atomic physical commodity transfers.
+- `src/sim/procurement.ts` — extracted local market demand-profile policy.
 - `src/sim/contracts.ts` — colony-funded freight-board generation, inbound-capacity reservations and escrow release.
-- `src/sim/persistence.ts` — whole-state JSON serialization, seeded-default migration, and validation of saved freight-contract records.
+- `src/sim/persistence.ts` — whole-state JSON serialization, seeded-default migration, and validation of saved contracts, market orders, local price history, AI warehouse state and market trade history.
 - `src/sim/engine.ts` — physical inventory operations, market transactions, ship control, freight-contract transitions, minute clock and scheduled processing.
 - `src/components/SolarSystemView.tsx` — orbital plotting, planetary positions, asteroid depots, ship tracks and selection.
 - `src/App.tsx` — command interface, screen navigation, player actions, contract board and browser save integration.
@@ -37,7 +42,9 @@ Goods exist in a local market inventory, company inventory, ship manifest or an 
 
 Market purchase quotes price successive quantities at marginal stock-coverage bands. Same-minute arrivals at a destination/commodity are cleared together so suppliers share scarce demand proportionally. The market accepts only eligible quantities within local demand and capacity; rejected cargo remains aboard. Contract-reserved inbound capacity is excluded from ordinary market deliveries.
 
-The market implementation is not yet a full order-book exchange: executable standing buy/sell orders, price-time matching and persistent price history remain future work.
+Each location also has an executable order book. Buy orders escrow funds; sell orders reserve uncommitted physical company stock. Player and AI orders cross between distinct companies using deterministic price-time priority, partial fills and the earlier resting order's price. AI buy orders may also acquire local market stock within their available funds and finite warehouse capacity. AI sell orders are backed by reserved warehouse stock and use weighted acquisition cost plus a configured minimum margin to set their limit price. Self-trading is prohibited. Unfilled buy escrow and sell stock are returned to the owning account on expiry; AI sell reservations also preserve and restore their cost basis.
+
+Rival companies maintain local warehouses and participate in both sides of the market. They do not create stock or funds: receipts update the warehouse ledger and weighted average cost, sell orders remove physical inventory into reservation, and settlement transfers the exact quantity to the buyer. Speculative market buying is constrained by warehouse capacity and avoids goods already committed to fleet cargo. Local price history records daily stock and marginal prices separately by location and commodity (180-point history); the Markets screen shows recent observations and the latest ten settled local trades. The persistent trade tape records counterparties, quantities, execution prices and values and is bounded to 300 entries.
 
 ## One-off physical freight contracts
 
@@ -63,7 +70,7 @@ The primary navigation exposes System, Worlds, Colonies, Markets, Economy, Compa
 
 ## Persistence and validation
 
-The browser application saves state locally through the shared persistence adapter. Automated tests cover round-trip preservation of dynamic inventories, deposits, facilities, colony finances/population, ships and manifests, companies, shipyard stock, production orders, contract escrow and simulation counters. Legacy saves receive current schema defaults without inheriting phantom new-game escrow offers; corrupt saves fall back to a fresh scenario. Browser restart/manual validation and broader no-duplication invariants remain outstanding. The deterministic invariant suite now advances the same seeded world through 1-, 5- and 10-year checkpoints; detailed metric reports and multi-seed balance analysis remain outstanding.
+The browser application saves state locally through the shared persistence adapter. Automated tests cover round-trip preservation of dynamic inventories, deposits, facilities, colony finances/population, ships and manifests, companies, AI warehouse capacity/cost basis, shipyard stock, production orders, contract escrow, market orders, price history, the bounded trade tape and simulation counters. Legacy saves receive current schema defaults without inheriting phantom new-game escrow offers; corrupt saves fall back to a fresh scenario. Browser restart/manual validation and broader no-duplication invariants remain outstanding. The deterministic invariant suite now advances the same seeded world through 1-, 5- and 10-year checkpoints; detailed metric reports and multi-seed balance analysis remain outstanding.
 
 Run locally:
 
