@@ -105,7 +105,7 @@ function makeAsteroidSite(
       { id: `${id}-mine-02`, definitionId: "small-mine", name: "Automated Extraction Unit 02", commissionedAtHours: 0, condition: 0.93, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true },
       { id: `${id}-mine-03`, definitionId: "small-mine", name: "Automated Extraction Unit 03", commissionedAtHours: 0, condition: 0.91, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true },
     ],
-    energy: { generationMwhPerWeek: 30, consumptionMwhPerWeek: 22, storageMwh: 12, storageCapacityMwh: 40 }
+    energy: { generationMwhPerWeek: 45, consumptionMwhPerWeek: 0, storageMwh: 12, storageCapacityMwh: 40 }
   };
 }
 const ASTEROID_SITES: Location[] = [
@@ -157,7 +157,7 @@ export function createInitialState(): GameState {
   });
 
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     simHours: 0,
     credits: 620000,
     locations: [
@@ -215,15 +215,22 @@ export function createInitialState(): GameState {
         ],
         facilities: [
           { id: "luna-solar-01", definitionId: "solar-farm-small", name: "Solar Farm 01", commissionedAtHours: 0, condition: 1, operatingMode: "automated", staffedWorkers: 0, productionEnabled: true },
-          { id: "luna-mine-01", definitionId: "small-mine", name: "Mare Mine 01", commissionedAtHours: 0, condition: 0.96, operatingMode: "maintained", staffedWorkers: 2, productionEnabled: true },
-          { id: "luna-water-01", definitionId: "water-station-small", name: "Polar Water Station 01", commissionedAtHours: 0, condition: 0.94, operatingMode: "maintained", staffedWorkers: 1, productionEnabled: true },
-          { id: "luna-hydro-01", definitionId: "hydroponic-farm-small", name: "Hydroponic Unit 01", commissionedAtHours: 0, condition: 0.98, operatingMode: "staffed", staffedWorkers: 1, productionEnabled: true }
+          { id: "luna-mine-01", definitionId: "small-mine", name: "Mare Mine 01", commissionedAtHours: 0, condition: 0.96, operatingMode: "staffed", staffedWorkers: 2, productionEnabled: true },
+          { id: "luna-water-01", definitionId: "water-station-small", name: "Polar Water Station 01", commissionedAtHours: 0, condition: 0.94, operatingMode: "staffed", staffedWorkers: 1, productionEnabled: true },
+          { id: "luna-hydro-01", definitionId: "hydroponic-farm-small", name: "Hydroponic Unit 01", commissionedAtHours: 0, condition: 0.98, operatingMode: "staffed", staffedWorkers: 1, productionEnabled: true },
+          { id: "luna-refinery-01", definitionId: "metal-refinery-small", name: "Lunar Metal Refinery 01", commissionedAtHours: 0, condition: 0.96, operatingMode: "staffed", staffedWorkers: 2, productionEnabled: true },
+          { id: "luna-machine-factory-01", definitionId: "machine-parts-factory-small", name: "Machine Parts Line 01", commissionedAtHours: 0, condition: 0.94, operatingMode: "staffed", staffedWorkers: 2, productionEnabled: true },
+          { id: "luna-habitation-factory-01", definitionId: "habitation-parts-factory-small", name: "Habitation Parts Line 01", commissionedAtHours: 0, condition: 0.95, operatingMode: "staffed", staffedWorkers: 2, productionEnabled: true }
         ],
-        energy: { generationMwhPerWeek: 100, consumptionMwhPerWeek: 125, storageMwh: 40, storageCapacityMwh: 120 }
+        energy: { generationMwhPerWeek: 0, consumptionMwhPerWeek: 0, storageMwh: 40, storageCapacityMwh: 120 }
       },
       ...ASTEROID_SITES
     ],
-    ships: [],
+    ships: [{
+      id: "SW-001", name: "Wayfarer 01", designId: "heavy-chemical",
+      locationId: "earth-surface", status: "docked", cargo: {},
+      journeyRemainingHours: 0, journeyTotalHours: 0
+    }],
     shipyardStock: { "small-solar": 12, "heavy-chemical": 6 },
     shipyardMaterials: { metals: 260, machinery: 92 },
     productionOrders: [],
@@ -232,7 +239,7 @@ export function createInitialState(): GameState {
       { id: "luna", simHours: 0, message: "Luna operates as a small enclosed research and extraction settlement. Local industrial deposits are expected to support decades of development.", kind: "economy" },
       { id: "mars", simHours: 0, message: "Robotic Mars survey missions are underway. No permanent commercial market has been established.", kind: "system" }
     ],
-    nextShipNumber: 1,
+    nextShipNumber: 2,
     nextOrderNumber: 1,
     randomSeed: 2080
   };
