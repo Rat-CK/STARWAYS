@@ -983,6 +983,12 @@ test("repeat trade route buys separate cargo at destination for the return journ
   initial.companies.forEach((company) => { company.active = false; });
   const ship = initial.ships.find((item) => item.id === "SW-001")!;
   const luna = initial.locations.find((item) => item.id === "luna-surface")!;
+  const earth = initial.locations.find((item) => item.id === "earth-surface")!;
+  earth.inventory.water = 0;
+  earth.targetStock.water = 100;
+  earth.consumptionPerDay.water = 100;
+  earth.productionPerDay.water = 0;
+  earth.marketCapacity.water = 1000;
   luna.inventory.water = 20;
   luna.targetStock.water = 0;
   luna.consumptionPerDay.water = 0;
