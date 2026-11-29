@@ -34,8 +34,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .brand-symbol i:nth-child(3) { height: 12px; }
 .brand strong { display: block; font-size: 15px; letter-spacing: .2em; font-weight: 700; }
 .brand span { display: block; margin-top: 3px; color: var(--muted); font-size: 9px; letter-spacing: .12em; }
-.primary-nav { display: flex; align-items: stretch; gap: 6px; flex: 1; }
-.primary-nav button { position: relative; padding: 0 17px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
+.primary-nav { display: flex; align-items: stretch; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.primary-nav button { position: relative; flex: 0 0 auto; white-space: nowrap; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
 .primary-nav button:hover { color: var(--text); background: #18232b; }
 .primary-nav button.active { color: var(--accent); border-bottom-color: var(--accent); }
 .capital-chip { align-self: center; min-width: 160px; padding-left: 19px; border-left: 1px solid var(--line); }
@@ -285,8 +285,8 @@ select, input { min-height: 31px; padding: 5px 8px; border: 1px solid var(--line
   .command-header { min-height: auto; flex-wrap: wrap; gap: 0; padding: 9px 12px 0; }
   .brand { min-height: 44px; flex: 1; }
   .capital-chip { min-width: auto; padding-left: 10px; }
-  .primary-nav { order: 3; width: 100%; height: 40px; flex-basis: 100%; }
-  .primary-nav button { flex: 1; padding: 0 5px; }
+  .primary-nav { order: 3; width: 100%; height: 40px; flex-basis: 100%; overflow-x: auto; }
+  .primary-nav button { flex: 0 0 auto; padding: 0 12px; }
   .timebar { align-items: flex-start; }
   .time-actions { order: 3; width: 100%; }
   .time-status { margin-left: auto; }
