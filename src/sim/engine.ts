@@ -34,7 +34,7 @@ export function getCargoLoadLimit(location: Location, design: ShipDesign): numbe
 }
 /** Legacy distance-free estimate; all real dispatches use calculateShipTravel. */
 export function getDepartureFuelRequirement(location: Location, design: ShipDesign, distanceAU = 0, massT = design.referenceMassT): number {
-  if (design.propulsion === "Solar sail") return 0;
+  if (design.solarSail) return 0;
   return round3((design.propellantBaseT + design.propellantPerAUT * Math.max(0, distanceAU))
     * (Math.max(0, massT) / design.referenceMassT) * (location.logistics?.departureFuelMultiplier ?? 1));
 }
@@ -60,13 +60,13 @@ export function setShipSailOrientation(state: GameState, shipId: string, orienta
   const ship = next.ships.find((item) => item.id === shipId);
   if (!ship) throw new Error("Select a vessel first.");
   if (ship.status !== "docked") throw new Error("Sail orientation can only be set while the vessel is docked.");
-  if (getDesign(ship.designId).propulsion !== "Solar sail") throw new Error("Only solar-sail vessels have sail orientation.");
+  if (!getDesign(ship.designId).solarSail) throw new Error("Only solar-sail vessels have sail orientation.");
   ship.sailOrientationDeg = Math.round(clamp(orientationDeg, -80, 80) * 10) / 10;
   return next;
 }
 
 export function getShipFuelCapacity(design: ShipDesign): number {
-  return round3(design.fuelCapacityT);
+  return design.solarSail ? 0 : round3(design.fuelCapacityT);
 }
 
 
@@ -998,7 +998,7 @@ export function refuelShip(state: GameState, shipId: string, requestedT?: number
   if (ship.status !== "docked") throw new Error("A vessel can only refuel while docked.");
   const design = getDesign(ship.designId);
   const capacity = getShipFuelCapacity(design);
-  if (capacity <= 0 || design.propulsion === "Solar sail") throw new Error("Solar-sail vessels do not use conventional propellant.");
+  if (capacity <= 0 || design.solarSail) throw new Error("Solar-sail vessels do not use conventional propellant.");
   const room = round3(Math.max(0, capacity - (ship.fuelT ?? 0)));
   if (room <= 0.0001) throw new Error("The vessel's propellant tanks are already full.");
   const location = getLocation(next, ship.locationId);

@@ -994,10 +994,12 @@ test("universal travel calculations distinguish bodies, orbits, mass and propuls
   const mars = { ...earth, id: "mars-surface", name: "Mars", worldProfileId: "mars" };
   const solar = getDesign("small-solar");
   const chemical = getDesign("heavy-chemical");
+  const nuclear = getDesign("medium-nuclear");
   const lunaSolar = calculateTravel({ origin: earth, destination: luna, design: solar, departureHours: 0 });
   const marsSolar = calculateTravel({ origin: earth, destination: mars, design: solar, departureHours: 0 });
   const shiftedMarsSolar = calculateTravel({ origin: earth, destination: mars, design: solar, departureHours: 180 * 24 });
   const lunaChemical = calculateTravel({ origin: earth, destination: luna, design: chemical, departureHours: 0 });
+  const lunaNuclear = calculateTravel({ origin: earth, destination: luna, design: nuclear, departureHours: 0 });
   const loadedSolar = calculateTravel({ origin: earth, destination: luna, design: solar, departureHours: 0, cargoMassT: solar.capacityT });
   const ion = { ...solar, id: "ion-test", propulsion: "Ion" as const, accelerationMps2: 0.00035, maximumVelocityMps: 50000, propellantBaseT: 0.08, propellantPerAUT: 0.45, fuelCapacityT: 8 };
   const lunaIon = calculateTravel({ origin: earth, destination: luna, design: ion, departureHours: 0 });
@@ -1010,7 +1012,13 @@ test("universal travel calculations distinguish bodies, orbits, mass and propuls
     "chemical transfers include a coast phase when the distance exceeds the acceleration/braking envelope");
   assert.ok(lunaChemical.plan.totalHours < lunaSolar.plan.totalHours, "chemical thrust accelerates a comparable vessel faster than a solar sail");
   assert.ok(loadedSolar.plan.totalHours > lunaSolar.plan.totalHours, "cargo mass reduces effective acceleration");
+  assert.equal(solar.propulsion, "Solar", "Solar is the propulsion family, not a ship-type label");
+  assert.equal(solar.solarSail, true, "sail mechanics are an explicit ship-design capability");
   assert.equal(lunaSolar.plan.plannedPropellantT, 0, "solar sailing uses no conventional propellant");
+  assert.equal(lunaSolar.feasible, true, "a solar sail can travel without conventional fuel aboard");
+  assert.equal(nuclear.propulsion, "Nuclear", "Nuclear is a first-class propulsion family");
+  assert.ok(lunaNuclear.plan.plannedPropellantT > 0, "nuclear thermal propulsion consumes conventional propellant");
+  assert.ok(lunaNuclear.plan.totalHours !== lunaChemical.plan.totalHours, "nuclear and chemical designs have distinct performance profiles");
   assert.ok(lunaIon.plan.totalHours > lunaSolar.plan.totalHours, "ion propulsion uses a distinct low-thrust profile");
   assert.ok(lunaIon.plan.plannedPropellantT > 0, "ion propulsion is propellant-efficient rather than propellant-free");
   const predictedLuna = getLocationPositionAU(luna, lunaSolar.plan.arrivalHours);
@@ -1023,6 +1031,8 @@ test("universal travel calculations distinguish bodies, orbits, mass and propuls
 
   const solarState = structuredClone(initial);
   solarState.ships.push({ ...solarState.ships[0], id: "SS-TEST", name: "Sail Test", designId: "small-solar", fuelT: 0 });
+  assert.throws(() => setShipSailOrientation(solarState, "SW-001", 35), /Only solar-sail vessels/,
+    "non-sail propulsion families cannot use sail steering");
   const steeredState = setShipSailOrientation(solarState, "SS-TEST", 35);
   const steeredSolar = calculateShipJourney(steeredState, "SS-TEST", earth.id, luna.id);
   assert.equal(steeredSolar.plan.sailOrientationDeg, 35, "the selected sail angle is captured in the voyage plan");

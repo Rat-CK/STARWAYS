@@ -54,9 +54,9 @@ function massAdjustedAcceleration(design: ShipDesign, massT: number): number {
 }
 
 function calculateAtDistance(input: TravelCalculationInput, distance: number, massT: number, departureMultiplier: number) {
-  const sailOrientationDeg = input.design.propulsion === "Solar sail"
+  const sailOrientationDeg = input.design.solarSail
     ? Math.max(-80, Math.min(80, input.sailOrientationDeg ?? 0)) : 0;
-  const sailOrientationFactor = input.design.propulsion === "Solar sail"
+  const sailOrientationFactor = input.design.solarSail
     ? Math.max(0.15, Math.cos(Math.abs(sailOrientationDeg) * Math.PI / 180)) : 1;
   const acceleration = massAdjustedAcceleration(input.design, massT) * sailOrientationFactor;
   const motion = input.design.propulsion === "Ion"
@@ -71,11 +71,14 @@ function calculateAtDistance(input: TravelCalculationInput, distance: number, ma
   const accelerationHours = motion.accelerationSeconds / SECONDS_PER_HOUR;
   const coastingHours = motion.coastingSeconds / SECONDS_PER_HOUR;
   const brakingHours = motion.brakingSeconds / SECONDS_PER_HOUR;
-  const approachHours = input.design.propulsion === "Chemical" ? APPROACH_HOURS : APPROACH_HOURS * 1.5;
+  const approachHours = input.design.propulsion === "Chemical" ? APPROACH_HOURS
+    : input.design.propulsion === "Nuclear" ? APPROACH_HOURS * 1.25
+    : input.design.propulsion === "Ion" ? APPROACH_HOURS * 1.5
+    : APPROACH_HOURS * 1.5;
   const dockingHours = DOCKING_HOURS;
   const totalHours = accelerationHours + coastingHours + brakingHours + approachHours + dockingHours;
   const massFactor = massT / input.design.referenceMassT;
-  const plannedPropellantT = input.design.propulsion === "Solar sail"
+  const plannedPropellantT = input.design.solarSail
     ? 0
     : Math.max(0, (input.design.propellantBaseT + input.design.propellantPerAUT * distance)
       * massFactor * departureMultiplier);
@@ -151,7 +154,7 @@ export function calculateTravel(input: TravelCalculationInput): TravelCalculatio
     predictedOriginPositionAU,
     predictedDestinationPositionAU
   };
-  const feasible = design.propulsion === "Solar sail" || plan.plannedPropellantT <= design.fuelCapacityT + 0.0001;
+  const feasible = design.solarSail || plan.plannedPropellantT <= design.fuelCapacityT + 0.0001;
   return {
     feasible,
     failureReason: feasible ? undefined : "The planned journey requires "

@@ -223,7 +223,7 @@ export interface AICompany {
   /** Quantity-weighted acquisition cost per tonne for each local warehouse commodity. */
   warehouseAverageCostCreditsPerT?: Record<string, Partial<Record<CommodityId, number>>>;
 }
-export type PropulsionFamily = "Solar sail" | "Chemical" | "Ion";
+export type PropulsionFamily = "Solar" | "Chemical" | "Nuclear" | "Ion";
 export type JourneyPhase = "acceleration" | "coasting" | "braking" | "approach" | "docking";
 export interface OrbitVectorAU { x: number; y: number; z: number }
 
@@ -254,6 +254,8 @@ export interface ShipDesign {
   name: string;
   family: string;
   propulsion: PropulsionFamily;
+  /** True only for vessels whose Solar propulsion is specifically a deployable sail. */
+  solarSail?: boolean;
   capacityT: number;
   passengerCapacity: number;
   slotSizeT: number;

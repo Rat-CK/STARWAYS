@@ -33,7 +33,8 @@ export const SHIP_DESIGNS: ShipDesign[] = [
     id: "small-solar",
     name: "Small Solar Vessel",
     family: "Light transport",
-    propulsion: "Solar sail",
+    propulsion: "Solar",
+    solarSail: true,
     capacityT: 6,
     passengerCapacity: 4,
     slotSizeT: 1,
@@ -58,6 +59,7 @@ export const SHIP_DESIGNS: ShipDesign[] = [
     name: "Heavy Chemical Thrust",
     family: "Heavy freight",
     propulsion: "Chemical",
+    solarSail: false,
     capacityT: 18,
     passengerCapacity: 24,
     slotSizeT: 1,
@@ -76,6 +78,31 @@ export const SHIP_DESIGNS: ShipDesign[] = [
     crewed: false,
     description: "A robust chemical-thrust freighter for mixed industrial and life-support cargo.",
     limitation: "Higher departure and operating costs than light solar transport."
+  },
+  {
+    id: "medium-nuclear",
+    name: "Nuclear Thermal Freighter",
+    family: "Long-range freight",
+    propulsion: "Nuclear",
+    solarSail: false,
+    capacityT: 16,
+    passengerCapacity: 12,
+    slotSizeT: 1,
+    compatible: COMMODITY_IDS.filter((id) => id !== "luxury-3"),
+    dryMassT: 28,
+    referenceMassT: 36,
+    accelerationMps2: 0.012,
+    maximumVelocityMps: 70000,
+    propellantPerAUT: 1.7,
+    propellantBaseT: 0.55,
+    fuelCapacityT: 16,
+    price: 520000,
+    productionHours: 600,
+    metalRequirementT: 34,
+    machineryRequirementT: 14,
+    crewed: false,
+    description: "A nuclear-thermal long-range freighter balancing sustained high-speed transfers with lower propellant use than chemical propulsion.",
+    limitation: "High construction cost and specialist maintenance requirements."
   }
 ];
 
@@ -298,7 +325,7 @@ export function createInitialState(): GameState {
         journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0, fuelT: 8
       }
     ],
-    shipyardStock: { "small-solar": 12, "heavy-chemical": 6 },
+    shipyardStock: { "small-solar": 12, "heavy-chemical": 6, "medium-nuclear": 0 },
     shipyardMaterials: { metals: 260, machinery: 92 },
     productionOrders: [],
     surveyMissions: [],
