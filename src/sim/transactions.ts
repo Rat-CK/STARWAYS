@@ -21,8 +21,8 @@ export function transferCommodity<TSource extends object, TDestination extends o
     throw new Error("Physical stock cannot be transferred to the same inventory account.");
   }
 
-  const sourceAccount = source as Record<string, number | undefined>;
-  const destinationAccount = destination as Record<string, number | undefined>;
+  const sourceAccount = source as unknown as Record<string, number | undefined>;
+  const destinationAccount = destination as unknown as Record<string, number | undefined>;
   const available = Number.isFinite(sourceAccount[commodityId]) ? Math.max(0, sourceAccount[commodityId] ?? 0) : 0;
   if (available + 0.0001 < quantity) {
     throw new Error(`Insufficient physical ${commodityId} stock for transfer: ${quantity.toFixed(3)} t requested, ${available.toFixed(3)} t available.`);
