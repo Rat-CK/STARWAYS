@@ -616,7 +616,7 @@ function App() {
                   <div className="deposit-lifespan"><i style={{ width: `${Math.min(100, getDepositLifeYears(deposit) / 100 * 100)}%` }}/></div>
                 </div>)}
                 {knownDeposits.length === 0 && <p className="empty-note">No confirmed deposits are recorded. Unclassified geological targets remain hidden until a survey resolves them.</p>}
-                {selectedLocation.kind !== "earth" && <div className="survey-control">
+                {selectedLocation.id !== "earth-surface" && <div className="survey-control">
                   <div className="section-line"><span>RESOURCE SURVEY</span><strong>{undiscoveredDeposits.length} UNCLASSIFIED TARGETS</strong></div>
                   {activeSurvey && <p>Survey {activeSurvey.id} in progress · {formatDuration(Math.max(0, activeSurvey.completesAtHours - game.simHours))} remaining · cost {currency(activeSurvey.costCredits)}.</p>}
                   {!activeSurvey && undiscoveredDeposits.length > 0 && <><p>A survey examines one pre-existing local geological target. It takes time and company funds; results may be inconclusive.</p><button disabled={!localSurveyVessel} onClick={() => localSurveyVessel && perform(() => startResourceSurvey(game, selectedLocation.id, localSurveyVessel.id))}>Begin {selectedLocation.kind === "asteroid" ? "7-day · ₡ 2,500" : selectedLocation.kind === "moon" ? "14-day · ₡ 5,000" : "21-day · ₡ 15,000"} survey</button>{!localSurveyVessel && <small>Bring a player vessel to this location before starting the survey.</small>}</>}
