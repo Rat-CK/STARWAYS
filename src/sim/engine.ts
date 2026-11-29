@@ -274,9 +274,10 @@ function processMarketOrderExpiries(state: GameState): void {
     } else if (location) {
       const company = state.companies.find((item) => item.id === order.ownerCompanyId);
       if (company) {
-        company.warehouseInventory ??= {};
-        const warehouse = company.warehouseInventory[location.id] ?? (company.warehouseInventory[location.id] = {});
-        warehouse[order.commodityId] = round3((warehouse[order.commodityId] ?? 0) + order.remainingT);
+        addCompanyWarehouseStock(
+          company, location.id, order.commodityId, order.remainingT,
+          order.reservedCostBasisCreditsPerT ?? commodityDefinition(order.commodityId).basePrice
+        );
       }
     }
     order.status = "expired";
@@ -1861,9 +1862,19 @@ function refreshAICompanyMarketOrders(state: GameState): void {
       const sellCommodity = company.preferredCommodities.find((id) => (warehouse[id] ?? 0) >= 0.5);
       if (sellCommodity) {
         const quantityT = round3(Math.min(1, warehouse[sellCommodity] ?? 0));
-        const limitPriceCreditsPerT = Math.max(1, Math.round(commodityDefinition(sellCommodity).basePrice * 1.1));
+        const basePrice = commodityDefinition(sellCommodity).basePrice;
+        const reservedCostBasisCreditsPerT = getCompanyWarehouseAverageCost(
+          company, location.id, sellCommodity, basePrice
+        );
+        const minimumMarginPerT = company.minimumMarginCredits / Math.max(0.001, quantityT);
+        const limitPriceCreditsPerT = Math.max(
+          Math.round(basePrice * 1.1),
+          Math.ceil(reservedCostBasisCreditsPerT + minimumMarginPerT)
+        );
         if (quantityT > 0) {
-          warehouse[sellCommodity] = round3(Math.max(0, (warehouse[sellCommodity] ?? 0) - quantityT));
+          const reservedCost = reserveCompanyWarehouseStock(
+            company, location.id, sellCommodity, quantityT, basePrice
+          );
           const number = marketOrderLimitNumber(state);
           const order: MarketOrder = {
             id: "MKT-" + String(number).padStart(4, "0"),
@@ -1877,7 +1888,8 @@ function refreshAICompanyMarketOrders(state: GameState): void {
             createdAtHours: state.simHours,
             expiresAtHours: state.simHours + DEFAULT_MARKET_ORDER_DURATION_HOURS,
             status: "open",
-            escrowedFundsCredits: 0
+            escrowedFundsCredits: 0,
+            reservedCostBasisCreditsPerT: reservedCost
           };
           state.marketOrders.push(order);
           state.nextMarketOrderNumber = number + 1;
@@ -1899,7 +1911,7 @@ function refreshAICompanyMarketOrders(state: GameState): void {
     );
     if (hasActiveBuy || company.credits <= company.operatingReserveCredits) continue;
     const freeWarehouseT = Math.max(0,
-      (company.warehouseCapacityT ?? 20) - getAIWarehouseTotalT(company)
+      (company.warehouseCapacityT ?? 20) - getCompanyWarehouseTotalT(company)
       - state.marketOrders.filter((order) => order.ownerCompanyId === company.id
         && order.side === "buy" && isActiveMarketOrder(order))
         .reduce((sum, order) => sum + order.remainingT, 0));
