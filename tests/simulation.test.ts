@@ -71,6 +71,7 @@ test("rival companies post funded bids and buy player stock through local order 
   const initial = createInitialState();
   const helios = initial.companies.find((company) => company.id === "helios-freight")!;
   helios.shipIds = [];
+  const initialHeliosCredits = helios.credits;
   initial.companies.filter((company) => company.id !== helios.id).forEach((company) => { company.active = false; });
 
   const reviewed = advanceHours(initial, 24);
@@ -78,7 +79,7 @@ test("rival companies post funded bids and buy player stock through local order 
   assert.ok(bid, "an active rival should publish a local funded buy order");
   assert.equal(bid!.status, "open");
   assert.ok(bid!.escrowedFundsCredits > 0);
-  assert.ok(helios.credits < initial.companies.find((company) => company.id === helios.id)!.credits);
+  assert.ok(reviewed.companies.find((company) => company.id === helios.id)!.credits < initialHeliosCredits);
 
   const purchased = purchaseGoods(reviewed, "earth-surface", bid!.commodityId, 1);
   const playerCashBeforeSale = purchased.credits;
