@@ -1803,6 +1803,50 @@ function refuelAICompanyShip(state: GameState, company: AICompany, ship: Ship): 
   return false;
 }
 
+function refreshAICompanyMarketOrders(state: GameState): void {
+  for (const company of state.companies) {
+    if (!company.active || company.credits <= company.operatingReserveCredits) continue;
+    if (state.marketOrders.some((order) =>
+      order.ownerCompanyId === company.id && order.side === "buy" && isActiveMarketOrder(order)
+    )) continue;
+    const location = state.locations.find((item) => item.id === company.homeLocationId);
+    if (!location) continue;
+    const commodityId = company.preferredCommodities.find((id) =>
+      getMarketAvailableStock(location, id) >= 1
+    );
+    if (!commodityId) continue;
+
+    const quantityT = 1;
+    const limitPriceCreditsPerT = Math.max(1, Math.round(commodityDefinition(commodityId).basePrice * 1.25));
+    const escrowedFundsCredits = round3(quantityT * limitPriceCreditsPerT);
+    if (company.credits - company.operatingReserveCredits + 0.0001 < escrowedFundsCredits) continue;
+
+    const number = marketOrderLimitNumber(state);
+    const order: MarketOrder = {
+      id: "MKT-" + String(number).padStart(4, "0"),
+      locationId: location.id,
+      ownerCompanyId: company.id,
+      side: "buy",
+      commodityId,
+      quantityT,
+      remainingT: quantityT,
+      limitPriceCreditsPerT,
+      createdAtHours: state.simHours,
+      expiresAtHours: state.simHours + DEFAULT_MARKET_ORDER_DURATION_HOURS,
+      status: "open",
+      escrowedFundsCredits
+    };
+    company.credits = round3(company.credits - escrowedFundsCredits);
+    state.marketOrders.push(order);
+    state.nextMarketOrderNumber = number + 1;
+    addActivity(state,
+      company.name + " posted a funded local buy order for " + quantityT.toFixed(1) + " t of "
+        + commodityDefinition(commodityId).shortName + " at " + location.name + ".",
+      "trade");
+    matchMarketOrdersAtLocation(state, location.id, commodityId);
+  }
+}
+
 function processAICompanyReview(state: GameState): void {
   for (const company of state.companies) {
     if (!company.active) continue;
@@ -1844,6 +1888,7 @@ function processAICompanyReview(state: GameState): void {
       }
     }
   }
+  refreshAICompanyMarketOrders(state);
 }
 
 
