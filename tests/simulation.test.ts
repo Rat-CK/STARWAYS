@@ -695,6 +695,7 @@ test("rival carriers physically fulfil colony-funded freight contracts through l
     contract.status === "available" && contract.originId === "earth-surface" && contract.commodityId === "food"
   )!;
   const carrier = initial.companies.find((company) => company.id === "helios-freight")!;
+  carrier.preferredCommodities = ["food"];
   const ship = initial.ships.find((item) => item.ownerCompanyId === carrier.id)!;
   const design = getDesign(ship.designId);
   const initialBalance = carrier.credits;
