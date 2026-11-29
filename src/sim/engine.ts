@@ -575,7 +575,7 @@ const MODE_OUTPUT_FACTOR: Record<FacilityInstance["operatingMode"], number> = {
 };
 
 function getFacilityOperatingFactor(facility: FacilityInstance, definition: ReturnType<typeof getFacilityDefinition>): number {
-  if (!facility.productionEnabled || facility.condition <= 0) return 0;
+  if (!facility.productionEnabled || facility.condition <= 0 || facility.failureStartedAtHours !== undefined) return 0;
   if (definition.category === "power") return clamp(facility.condition, 0, 1);
   const modeFactor = MODE_OUTPUT_FACTOR[facility.operatingMode];
   const workforceFactor = facility.operatingMode === "staffed" && definition.workforce > 0
@@ -616,6 +616,7 @@ function calculateFacilityPowerFactors(location: Location): Map<string, number> 
     .filter((item): item is { facility: FacilityInstance; definition: FacilityDefinition } => !!item.definition);
 
   for (const { facility, definition } of powered) {
+    if (facility.failureStartedAtHours !== undefined) continue;
     if (definition.energyMwhPerWeek < 0) {
       solarGenerationPerWeek += -definition.energyMwhPerWeek * clamp(facility.condition, 0, 1) * solarFlux;
       continue;
@@ -634,7 +635,7 @@ function calculateFacilityPowerFactors(location: Location): Map<string, number> 
   available -= baseUsed;
 
   const consumers = powered
-    .filter(({ facility, definition }) => facility.productionEnabled && definition.energyMwhPerWeek > 0 && facility.condition > 0)
+    .filter(({ facility, definition }) => facility.productionEnabled && facility.failureStartedAtHours === undefined && definition.energyMwhPerWeek > 0 && facility.condition > 0)
     .sort((a, b) =>
       facilityPriority(a.definition.category) - facilityPriority(b.definition.category)
       || a.facility.id.localeCompare(b.facility.id)

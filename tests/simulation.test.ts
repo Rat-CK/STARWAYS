@@ -357,7 +357,7 @@ test("asteroid feedstock contract physically feeds the lunar refinery batch", ()
   const finishedLuna = finished.locations.find((location) => location.id === "luna-surface")!;
   const finishedRefinery = finishedLuna.facilities.find((facility) => facility.definitionId === "metal-refinery-small")!;
   assert.equal(finishedRefinery.activeBatch, undefined);
-  assert.equal(finishedLuna.inventory.metals, 38, "20 t feedstock should yield exactly 16 t refined metal at 80% recovery");
+  assert.ok(Math.abs(finishedLuna.inventory.metals - 37.808) < 0.001, "the batch should yield 16 t at 80% recovery, less 0.192 t consumed during the 16 simulated days");
 });
 
 test("industrial recipes report missing inputs and refuse to overfill output storage", () => {
@@ -396,7 +396,9 @@ test("completed industrial batches wait for output storage instead of overfillin
 
   const started = advanceHours(initial, 6);
   const full = structuredClone(started);
-  full.locations.find((location) => location.id === "luna-surface")!.inventory.metals = capacity;
+  const waitingSetup = full.locations.find((location) => location.id === "luna-surface")!;
+  waitingSetup.inventory.metals = capacity;
+  waitingSetup.consumptionPerDay.metals = 0;
   const waiting = advanceHours(full, 8 * 24);
   const waitingLuna = waiting.locations.find((location) => location.id === "luna-surface")!;
   const waitingRefinery = waitingLuna.facilities.find((facility) => facility.definitionId === "metal-refinery-small")!;
@@ -410,6 +412,19 @@ test("completed industrial batches wait for output storage instead of overfillin
   const releasedRefinery = releasedLuna.facilities.find((facility) => facility.definitionId === "metal-refinery-small")!;
   assert.equal(releasedRefinery.activeBatch, undefined);
   assert.equal(releasedLuna.inventory.metals, capacity);
+});
+
+test("a stopped asteroid extractor cannot create stock from its seeded fallback rate", () => {
+  const initial = createInitialState();
+  const asteroid = initial.locations.find((location) => location.id === "belt-prospect-01")!;
+  const stockBefore = asteroid.inventory["raw-metals"];
+  const reserveBefore = asteroid.deposits.find((deposit) => deposit.commodityId === "raw-metals")!.remainingReserveT;
+  asteroid.facilities.forEach((facility) => { facility.productionEnabled = false; });
+
+  const next = advanceHours(initial, 24 * 7);
+  const nextAsteroid = next.locations.find((location) => location.id === "belt-prospect-01")!;
+  assert.equal(nextAsteroid.inventory["raw-metals"], stockBefore);
+  assert.equal(nextAsteroid.deposits.find((deposit) => deposit.commodityId === "raw-metals")!.remainingReserveT, reserveBefore);
 });
 
 test("one-year simulation preserves physical inventory, deposit, fleet and contract invariants", () => {
