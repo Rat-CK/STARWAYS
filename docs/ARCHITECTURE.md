@@ -25,9 +25,9 @@ The displayed clock is minute-resolved. Playback speed changes the rate at which
 
 Simulation processing is separate from display time:
 - Every six simulation hours: local production, consumption, deposit extraction, power/condition processing and inventory updates.
-- Every midnight: colony population and financial/continuity review, demand recalculation and AI company review.
+- Every midnight: due day-aligned contract deadlines, colony population and financial/continuity review, demand recalculation and AI company review.
 - Every seven days: colony capability and strategic review.
-- Ship travel, arrivals, contract deadlines and shipyard progress use minute-resolution time.
+- Ship travel, arrivals and shipyard progress use minute-resolution time. Current freight offers use whole-day pickup/delivery windows, so their deadline events are processed on the exact matching midnight boundary rather than scanning contract history every minute.
 
 Arrival checks include a small floating-point tolerance so a vessel does not remain in transit at its exact nominal arrival boundary due to accumulated fractional-minute error. The six-hour cadence is never exposed as a forced clock jump.
 
@@ -63,7 +63,7 @@ The primary navigation exposes System, Worlds, Colonies, Markets, Economy, Compa
 
 ## Persistence and validation
 
-The browser application saves state locally through the shared persistence adapter. Automated tests cover round-trip preservation of dynamic inventories, deposits, facilities, colony finances/population, ships and manifests, companies, shipyard stock, production orders, contract escrow and simulation counters. Legacy saves receive current schema defaults without inheriting phantom new-game escrow offers; corrupt saves fall back to a fresh scenario. Browser restart/manual validation, broader no-duplication invariants and the multi-year simulation report suite remain outstanding.
+The browser application saves state locally through the shared persistence adapter. Automated tests cover round-trip preservation of dynamic inventories, deposits, facilities, colony finances/population, ships and manifests, companies, shipyard stock, production orders, contract escrow and simulation counters. Legacy saves receive current schema defaults without inheriting phantom new-game escrow offers; corrupt saves fall back to a fresh scenario. Browser restart/manual validation and broader no-duplication invariants remain outstanding. The deterministic invariant suite now advances the same seeded world through 1-, 5- and 10-year checkpoints; detailed metric reports and multi-seed balance analysis remain outstanding.
 
 Run locally:
 
