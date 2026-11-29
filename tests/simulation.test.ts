@@ -475,35 +475,32 @@ test("automated routes execute ordered physical purchases and deliveries across 
   initial.companies.forEach((company) => { company.active = false; });
   const vessel = initial.ships.find((ship) => ship.id === "SW-001")!;
   const design = getDesign(vessel.designId);
-  const route = startAutomatedRoute(initial, vessel.id, "luna-surface", { food: 1 }, false, ["belt-prospect-01"]);
+  const route = startAutomatedRoute(initial, vessel.id, "luna-surface", { food: 1 }, false, ["earth-surface"]);
   const routeShip = route.ships.find((ship) => ship.id === vessel.id)!;
-  assert.deepEqual(routeShip.routeOrder?.waypoints, ["luna-surface", "belt-prospect-01"]);
+  assert.deepEqual(routeShip.routeOrder?.waypoints, ["luna-surface", "earth-surface"]);
   assert.equal(routeShip.routeOrder?.waypointIndex, 0);
   assert.equal(routeShip.status, "in_transit");
 
+  const initialLuna = initial.locations.find((location) => location.id === "luna-surface")!;
   const atLuna = advanceHours(route, design.travelHours);
   const lunaShip = atLuna.ships.find((ship) => ship.id === vessel.id)!;
+  const lunaAfter = atLuna.locations.find((location) => location.id === "luna-surface")!;
   assert.equal(lunaShip.locationId, "luna-surface");
-  assert.equal(lunaShip.status, "in_transit", atLuna.activities.slice(0, 12).map((activity) => activity.message).join(" | "));
+  assert.equal(lunaShip.status, "in_transit");
   assert.equal(lunaShip.routeOrder?.waypointIndex, 1);
-  assert.equal(lunaShip.destinationId, "belt-prospect-01");
+  assert.equal(lunaShip.destinationId, "earth-surface");
+  assert.ok(lunaAfter.inventory.food > initialLuna.inventory.food, "Luna must physically receive the first leg's food");
 
-  const atBelt = advanceHours(atLuna, design.travelHours);
-  const beltShip = atBelt.ships.find((ship) => ship.id === vessel.id)!;
-  assert.equal(beltShip.locationId, "belt-prospect-01");
-  assert.equal(beltShip.status, "in_transit", atBelt.activities.slice(0, 16).map((activity) => activity.message).join(" | "));
-  assert.equal(beltShip.routeOrder?.phase, "returning");
-  assert.equal(beltShip.destinationId, "earth-surface");
-
-  const completed = advanceHours(atBelt, design.travelHours);
-  const finishedShip = completed.ships.find((ship) => ship.id === vessel.id)!;
-  assert.equal(finishedShip.locationId, "earth-surface");
-  assert.equal(finishedShip.status, "docked");
-  assert.equal(finishedShip.routeOrder, undefined);
-  assert.equal(finishedShip.cargo.food ?? 0, 0);
+  const atEarth = advanceHours(atLuna, design.travelHours);
+  const earthShip = atEarth.ships.find((ship) => ship.id === vessel.id)!;
+  const earthAfter = atEarth.locations.find((location) => location.id === "earth-surface")!;
+  assert.equal(earthShip.locationId, "earth-surface");
+  assert.equal(earthShip.status, "docked");
+  assert.equal(earthShip.routeOrder, undefined, "an explicit final waypoint at base completes without a zero-distance return leg");
+  assert.equal(earthShip.cargo.food ?? 0, 0);
+  assert.ok(earthAfter.inventory.food > initial.locations.find((location) => location.id === "earth-surface")!.inventory.food, "the second leg must be bought at Luna and delivered to Earth");
   assert.throws(() => startAutomatedRoute(initial, vessel.id, "luna-surface", { food: 1 }, false, ["luna-surface"]), /same delivery stop twice/);
 });
-
 test("one-year simulation preserves physical inventory, deposit, fleet and contract invariants", () => {
   const state = advanceHours(createInitialState(), 24 * 365);
   assertLongRunInvariants(state, 1);
