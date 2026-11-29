@@ -1034,6 +1034,37 @@ test("simultaneous carriers share a scarce colony procurement order proportional
 });
 
 
+test("rival carrier automatically refuels and resumes a blocked return leg", () => {
+  const initial = createInitialState();
+  const company = initial.companies.find((item) => item.id === "helios-freight")!;
+  const ship = initial.ships.find((item) => item.id === "HF-001")!;
+  const luna = initial.locations.find((item) => item.id === "luna-surface")!;
+  initial.simHours = 23;
+  ship.locationId = luna.id;
+  ship.fuelT = 0;
+  ship.routeOrder = {
+    originId: "earth-surface",
+    destinationId: "earth-surface",
+    manifest: {},
+    repeat: false,
+    phase: "returning",
+    waypoints: ["luna-surface"],
+    waypointIndex: 0,
+    blockedReason: "Insufficient propellant for return."
+  };
+  const stockBefore = luna.inventory["refined-fuels"];
+  const reviewed = advanceHours(initial, 1);
+  const reviewedShip = reviewed.ships.find((item) => item.id === ship.id)!;
+  const reviewedCompany = reviewed.companies.find((item) => item.id === company.id)!;
+  const reviewedLuna = reviewed.locations.find((item) => item.id === luna.id)!;
+  assert.equal(reviewedShip.status, "in_transit");
+  assert.equal(reviewedShip.destinationId, "earth-surface");
+  assert.equal(reviewedShip.fuelT, 0);
+  assert.equal(reviewedLuna.inventory["refined-fuels"], stockBefore - 4);
+  assert.ok(reviewedCompany.credits < company.credits);
+  assert.ok(reviewed.activities.some((activity) => activity.message.includes("refuelled HF-001")));
+});
+
 test("rival carrier evaluates and physically fulfils a funded colony procurement order", () => {
   const initial = createInitialState();
   const luna = initial.locations.find((location) => location.id === "luna-surface")!;

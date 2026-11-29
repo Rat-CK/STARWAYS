@@ -1646,6 +1646,7 @@ function findBestAITrade(state: GameState, company: AICompany, ship: Ship): AITr
   if (ship.status !== "docked" || ship.routeOrder || Object.values(ship.cargo).some((amount) => (amount ?? 0) > 0)) return undefined;
   const origin = getLocation(state, ship.locationId);
   const design = getDesign(ship.designId);
+  if ((ship.fuelT ?? 0) + 0.0001 < getDepartureFuelRequirement(origin, design)) return undefined;
   const capacity = getCargoLoadLimit(origin, design);
   const outboundFuel = getDepartureFuelCost(origin, design);
   let best: AITradePlan | undefined;
@@ -1701,10 +1702,11 @@ function dispatchAICompanyCargoContract(state: GameState, company: AICompany, sh
       const origin = getLocation(state, contract.originId);
       const destination = getLocation(state, contract.destinationId);
       const fuelCost = getDepartureFuelCost(origin, design);
+      const fuelRequiredT = getDepartureFuelRequirement(origin, design);
       const operatingCost = company.dailyOperatingCostCredits * design.travelHours / 24;
-      return { contract, origin, destination, fuelCost, margin: contract.rewardCredits - fuelCost - operatingCost };
+      return { contract, origin, destination, fuelCost, fuelRequiredT, margin: contract.rewardCredits - fuelCost - operatingCost };
     })
-    .filter(({ contract, origin, destination, fuelCost, margin }) => {
+    .filter(({ contract, origin, destination, fuelCost, fuelRequiredT, margin }) => {
       const capacity = destination.marketNeeds[contract.commodityId]?.storageCapacityT
         ?? destination.marketCapacity[contract.commodityId] ?? Infinity;
       const inbound = getContractReservedInboundT(state, destination.id, contract.commodityId);
@@ -1715,6 +1717,7 @@ function dispatchAICompanyCargoContract(state: GameState, company: AICompany, sh
         && (destination.inventory[contract.commodityId] ?? 0) + inbound + contract.quantityT <= capacity + 0.0001
         && state.simHours + design.travelHours <= contract.deliveryDeadlineHours + 0.0001
         && company.credits + 0.0001 >= fuelCost
+        && (ship.fuelT ?? 0) + 0.0001 >= fuelRequiredT
         && margin >= company.minimumMarginCredits;
     })
     .sort((a, b) => b.margin - a.margin || a.contract.createdAtHours - b.contract.createdAtHours || a.contract.id.localeCompare(b.contract.id));
