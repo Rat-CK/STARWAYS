@@ -38,7 +38,7 @@ export const SHIP_DESIGNS: ShipDesign[] = [
     passengerCapacity: 4,
     slotSizeT: 1,
     compatible: ["food", "water", "medicine"],
-    travelHours: 120,
+    travelHours: 96,
     fuelCostPerTrip: 900,
     fuelCapacityT: 1.5,
     fuelPerTripT: 0.75,
