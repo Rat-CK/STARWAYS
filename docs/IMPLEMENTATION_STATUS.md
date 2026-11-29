@@ -4,7 +4,7 @@ The initial branch CI run completed the type-check and production build under No
 
 ### Audit findings and corrective work
 
-- **AI market-order scheduling:** AI buy orders were published after the same review had already dispatched autonomous vessels. Order publication/matching now occurs before route planning so an available docked vessel can collect a funded order rather than departing first.
+- **AI market-order scheduling:** AI buy orders were published after the same review had already dispatched autonomous vessels. Freight and colony-procurement dispatch now retain priority. Before speculative AI trade dispatch, a compatible docked vessel is held for a price-compatible player sell order; local buy-order publication/matching then runs after higher-priority dispatch decisions.
 - **Physical market collection tests:** buy-order fills load the collecting vessel directly; they do not credit the legacy location company-inventory field. Tests now assert vessel cargo and ensure cancellation refunds only the unfilled escrow.
 - **Refinery travel accounting:** the refinery integration assertion now calculates expected metal consumption over the complete simulated timeline, including both travel legs and processing, rather than assuming only sixteen days elapsed.
 - **Repeat-route reserve fixture:** the Luna fixture now sets both the daily water-use field and the colony per-person consumption input to zero, preventing the daily review from restoring consumption during the journey.
@@ -12,7 +12,7 @@ The initial branch CI run completed the type-check and production build under No
 
 ### Verification state
 
-The corrections are committed to the 0.6.4 iteration branch. A fresh Node.js 24 CI run is required to verify all six cases and the full suite. The market-order expiry/refund path must be considered verified only if its assertions execute in that run. The branch remains pre-merge; no changes are made to main.
+The corrections are committed to the 0.6.4 iteration branch. GitHub Actions run #465 at commit `c903c94ed5e46dee7021d6785dab098f690bd8c8` passed all 61/61 simulation tests, TypeScript type-check and Vite production build under Node.js 24. This includes the market-order price-priority, expiry and escrow-refund assertions. Automated CI is green; browser playtesting remains outstanding. The branch remains pre-merge; no changes are made to main.
 
 # STARWAYS 0.6.4 — Implementation Status
 
@@ -29,7 +29,7 @@ This is the implementation checklist required by §50 of the Master Design Docum
 ## 0.6.4 — Universal Travel & Propulsion Mechanics
 
 **Implementation branch:** `rebuild/0.6.4-universal-travel-propulsion`  
-**Status:** Implementation drafted; branch verification and in-browser playtesting pending.
+**Status:** Implementation and automated branch verification passed; in-browser playtesting pending.
 
 Implemented slice:
 - A shared analytical orbital ephemeris provides deterministic AU positions for Mercury, Venus, Earth, Luna, Mars and authored belt prospects at arbitrary simulation timestamps. The solar-system map and voyage calculations use the same body/location position source.
@@ -95,7 +95,7 @@ Branch CI verification: GitHub Actions run #355 passed at commit `616c4f406eca32
 
 ## Verified evidence in the current branch
 
-The current simulation suite contains 55 tests. The latest fully verified build is run #359 at commit `991ad1cf07514e950a39e94630a821dcb0e3a441`.
+The current simulation suite contains 61 tests. Run #359 at commit `991ad1cf07514e950a39e94630a821dcb0e3a441` is historical 0.6.2 verification; current 0.6.4 branch verification is recorded in the stabilisation audit above.
 
 - World catalogue validation rejects environmental classes above the asteroid and moon limits.
 - Marginal market purchases are limited by physical stock and price progressively as stock coverage falls.
@@ -192,7 +192,7 @@ GitHub Actions run #359 passed at commit `991ad1cf07514e950a39e94630a821dcb0e3a4
 
 ## 0.6.4 verification sequence
 
-1. Run the full simulation test suite, strict TypeScript check and production build on `rebuild/0.6.4-universal-travel-propulsion`.
+1. **Passed —** GitHub Actions run #465 executed the full 61-test simulation suite, TypeScript type-check and production build on `rebuild/0.6.4-universal-travel-propulsion` under Node.js 24.
 2. Exercise manual Earth–Luna and Earth–Mars dispatch, loaded-mass changes, propellant starvation, time acceleration, arrival settlement and docking in the browser.
 3. Validate automated outbound/return legs, route repetition, rival freight deadlines and save/reload of an in-flight vessel.
 4. Tune vessel performance and freight economics only after observing actual calculated journeys; do not restore fixed route durations to solve balance problems.
