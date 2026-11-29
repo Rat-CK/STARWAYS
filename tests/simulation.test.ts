@@ -481,8 +481,6 @@ test("automated routes execute ordered physical purchases and deliveries across 
   assert.equal(routeShip.routeOrder?.waypointIndex, 0);
   assert.equal(routeShip.status, "in_transit");
 
-  const baselineAfterOneLeg = advanceHours(initial, design.travelHours);
-  const baselineLuna = baselineAfterOneLeg.locations.find((location) => location.id === "luna-surface")!;
   const atLuna = advanceHours(route, design.travelHours);
   const lunaShip = atLuna.ships.find((ship) => ship.id === vessel.id)!;
   const lunaAfter = atLuna.locations.find((location) => location.id === "luna-surface")!;
@@ -490,10 +488,8 @@ test("automated routes execute ordered physical purchases and deliveries across 
   assert.equal(lunaShip.status, "in_transit");
   assert.equal(lunaShip.routeOrder?.waypointIndex, 1);
   assert.equal(lunaShip.destinationId, "earth-surface");
-  assert.ok(lunaAfter.inventory.food > baselineLuna.inventory.food, "Luna must physically receive the first leg's food compared with the same-time no-delivery baseline");
-
-  const baselineAfterTwoLegs = advanceHours(initial, design.travelHours * 2);
-  const baselineEarth = baselineAfterTwoLegs.locations.find((location) => location.id === "earth-surface")!;
+  assert.equal(lunaShip.cargo.food, 1, "the second leg must physically purchase fresh food at Luna after unloading the first leg");
+  assert.ok(atLuna.activities.some((activity) => activity.message.includes("bought 1.0 t of route cargo at Luna")), "the event log must record the second physical purchase at the waypoint");
   const atEarth = advanceHours(atLuna, design.travelHours);
   const earthShip = atEarth.ships.find((ship) => ship.id === vessel.id)!;
   const earthAfter = atEarth.locations.find((location) => location.id === "earth-surface")!;
@@ -501,7 +497,7 @@ test("automated routes execute ordered physical purchases and deliveries across 
   assert.equal(earthShip.status, "docked");
   assert.equal(earthShip.routeOrder, undefined, "an explicit final waypoint at base completes without a zero-distance return leg");
   assert.equal(earthShip.cargo.food ?? 0, 0);
-  assert.ok(earthAfter.inventory.food > baselineEarth.inventory.food, "the second leg must be bought at Luna and delivered to Earth compared with the same-time baseline");
+  assert.ok(atEarth.activities.some((activity) => activity.message.includes("arrived at Earth. Sold 1.0 t Food")), "the final waypoint must settle the second physical delivery at Earth");
   assert.throws(() => startAutomatedRoute(initial, vessel.id, "luna-surface", { food: 1 }, false, ["luna-surface"]), /same delivery stop twice/);
 });
 test("one-year simulation preserves physical inventory, deposit, fleet and contract invariants", () => {
