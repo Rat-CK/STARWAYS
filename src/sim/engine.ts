@@ -1002,7 +1002,9 @@ function tickMinute(state: GameState): void {
   for (const ship of state.ships) {
     if (ship.status !== "in_transit") continue;
     ship.journeyRemainingHours -= 1 / 60;
-    if (ship.journeyRemainingHours <= 0) arrivingShips.push(ship);
+    // Minute-sized floating-point decrements can leave a tiny positive
+    // remainder at the exact scheduled arrival boundary.
+    if (ship.journeyRemainingHours <= 1e-9) arrivingShips.push(ship);
   }
   if (arrivingShips.length > 0) completeArrivalBatch(state, arrivingShips);
   processCargoContractDeadlines(state);
