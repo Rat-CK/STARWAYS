@@ -992,13 +992,15 @@ export function launchShip(state: GameState, shipId: string, destinationId: stri
   return next;
 }
 
-function dispatchAutomatedOutbound(state: GameState, ship: Ship): void {
+function dispatchAutomatedOutbound(state: GameState, ship: Ship, manifest?: Partial<Record<CommodityId, number>>, destinationId?: string, allowEmpty = false): void {
   const order = ship.routeOrder;
   if (!order) throw new Error("This vessel has no automated route order.");
   const origin = getLocation(state, ship.locationId);
   const design = getDesign(ship.designId);
-  const requested = COMMODITIES.map((commodity) => ({ id: commodity.id, quantity: round3(order.manifest[commodity.id] ?? 0) })).filter((item) => item.quantity > 0);
-  if (!requested.length) throw new Error("Add at least one commodity to the route manifest.");
+  const cargoManifest = manifest ?? order.manifest;
+  const targetId = destinationId ?? order.destinationId;
+  const requested = COMMODITIES.map((commodity) => ({ id: commodity.id, quantity: round3(cargoManifest[commodity.id] ?? 0) })).filter((item) => item.quantity > 0);
+  if (!requested.length && !allowEmpty) throw new Error("Add at least one commodity to the route manifest.");
   if (Object.values(ship.cargo).some((value) => (value ?? 0) > 0)) throw new Error("The cargo bay must be empty before an automated loading cycle.");
   let total = 0;
   let purchaseCost = 0;
@@ -1030,12 +1032,13 @@ function dispatchAutomatedOutbound(state: GameState, ship: Ship): void {
   // separate physical inventory aboard the ship and is consumed by launch.
   changeCompanyCredits(state, ship.ownerCompanyId, -purchaseCost);
   addActivity(state, `${ship.name} bought ${total.toFixed(1)} t of route cargo at ${origin.name} for ${Math.round(purchaseCost).toLocaleString()} cr.`, "trade");
-  launchShipInPlace(state, ship, order.destinationId);
+  launchShipInPlace(state, ship, targetId);
 }
 export function startAutomatedRoute(
   state: GameState, shipId: string, destinationId: string,
   manifest: Partial<Record<CommodityId, number>>, repeat = true,
-  additionalWaypoints: string[] = []
+  additionalWaypoints: string[] = [],
+  returnManifest: Partial<Record<CommodityId, number>> = {}
 ): GameState {
   const next = structuredClone(state);
   const ship = next.ships.find((item) => item.id === shipId);
@@ -1070,9 +1073,25 @@ export function startAutomatedRoute(
   if (total <= 0) throw new Error("Add at least one commodity to the route manifest.");
   if (total > getCargoLoadLimit(getLocation(next, ship.locationId), design) + 0.0001) throw new Error("The planned route exceeds local load capacity.");
 
+  const normalizedReturn: Partial<Record<CommodityId, number>> = {};
+  let returnTotal = 0;
+  for (const commodity of COMMODITIES) {
+    const quantity = round3(Number(returnManifest[commodity.id] ?? 0));
+    if (!Number.isFinite(quantity) || quantity < 0) throw new Error("Return quantities must be zero or greater.");
+    if (quantity > 0) {
+      if (!design.compatible.includes(commodity.id)) throw new Error(`${design.name} cannot carry ${commodity.shortName} on the return leg.`);
+      if (Math.abs(quantity / design.slotSizeT - Math.round(quantity / design.slotSizeT)) > 0.0001) throw new Error(`Return quantities must use ${design.slotSizeT} t increments.`);
+      normalizedReturn[commodity.id] = quantity;
+      returnTotal += quantity;
+    }
+  }
+  if (returnTotal > getCargoLoadLimit(getLocation(next, itinerary[itinerary.length - 1]), design) + 0.0001) {
+    throw new Error("The return cargo exceeds destination loading capacity.");
+  }
+
   ship.routeOrder = {
     originId: ship.locationId, destinationId: itinerary[0], manifest: normalized,
-    repeat, phase: "outbound", waypoints: itinerary, waypointIndex: 0
+    returnManifest: normalizedReturn, repeat, phase: "outbound", waypoints: itinerary, waypointIndex: 0
   };
   dispatchAutomatedOutbound(next, ship);
   addActivity(next, `${ship.name} ordered route: ${ship.routeOrder.originId} → ${itinerary.join(" → ")} → return to base.`, "system");
@@ -1318,7 +1337,7 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
       }
       order.phase = "returning";
       try {
-        launchShipInPlace(state, ship, order.originId);
+        dispatchAutomatedOutbound(state, ship, order.returnManifest ?? {}, order.originId, true);
       } catch (error) {
         order.blockedReason = error instanceof Error ? error.message : "Return departure failed.";
         addActivity(state, `${ship.name}'s automatic return is blocked: ${order.blockedReason}`, "system");
