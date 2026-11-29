@@ -115,6 +115,7 @@ function App() {
   const marketOrderOpen = game.marketOrders.filter((order) => order.locationId === marketLocation.id && (order.status === "open" || order.status === "partial"))
     .sort((a, b) => a.createdAtHours - b.createdAtHours || a.id.localeCompare(b.id));
   const marketOrderHistory = game.marketOrders.filter((order) => order.locationId === marketLocation.id && !["open", "partial"].includes(order.status)).slice(-8).reverse();
+  const marketTradeHistory = game.marketTrades.filter((trade) => trade.locationId === marketLocation.id).slice(-10).reverse();
   const colonyProcurementOpen = game.colonyProcurementOrders.filter((order) => order.locationId === marketLocation.id && ["open", "partial"].includes(order.status))
     .sort((a, b) => ["emergency", "operational", "reserve"].indexOf(a.priority) - ["emergency", "operational", "reserve"].indexOf(b.priority) || a.createdAtHours - b.createdAtHours);
   const colonyProcurementHistory = game.colonyProcurementOrders.filter((order) => order.locationId === marketLocation.id && !["open", "partial"].includes(order.status)).slice(-6).reverse();
@@ -369,6 +370,13 @@ function App() {
               <div className="section-line"><span>RECENT SETTLEMENTS</span></div>
               {marketOrderHistory.length === 0 && <p className="empty-note">Completed and withdrawn orders will appear here.</p>}
               {marketOrderHistory.map((order) => <div className="market-order-history" key={order.id}><span>{order.id} · {order.side.toUpperCase()} {COMMODITIES.find((item) => item.id === order.commodityId)?.shortName ?? order.commodityId}</span><strong>{order.status.toUpperCase()}</strong><small>{(order.quantityT - order.remainingT).toFixed(2)} t filled · {order.remainingT.toFixed(2)} t unfilled</small></div>)}
+              <div className="section-line"><span>RECENT MARKET TRADES</span><strong>{marketTradeHistory.length}</strong></div>
+              {marketTradeHistory.length === 0 && <p className="empty-note">No market trades have settled at this location yet.</p>}
+              {marketTradeHistory.map((trade) => <div className="market-order-history" key={trade.id}>
+                <span>{formatGameDate(trade.simHours)} · {COMMODITIES.find((item) => item.id === trade.commodityId)?.shortName ?? trade.commodityId}</span>
+                <strong>{trade.quantityT.toFixed(2)} t · {currency(trade.priceCreditsPerT)} / t</strong>
+                <small>{trade.sellerCompanyId === "player" ? "STARWAYS" : trade.sellerCompanyId === "local-market" ? "Local Market" : (game.companies.find((company) => company.id === trade.sellerCompanyId)?.name ?? trade.sellerCompanyId)} → {trade.buyerCompanyId === "player" ? "STARWAYS" : trade.buyerCompanyId === "local-market" ? "Local Market" : (game.companies.find((company) => company.id === trade.buyerCompanyId)?.name ?? trade.buyerCompanyId)} · {currency(trade.totalValueCredits)}</small>
+              </div>)}
               </div>
             </section>
             <aside className="panel account-panel">
