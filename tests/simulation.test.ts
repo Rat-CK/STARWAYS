@@ -1054,17 +1054,18 @@ test("physical stock is allocated between essential reserves, development commit
   assert.equal(getMarketAvailableStock(luna, "raw-metals"), luna.inventory["raw-metals"],
     "non-essential industrial stock is surplus unless committed to a project");
 
+  const startingMetals = luna.inventory.metals;
   reserveDevelopmentStock(luna, "metals", 2);
   let metalBuckets = getStockBuckets(luna, "metals");
   assert.equal(metalBuckets.developmentCommittedT, 2);
-  assert.equal(metalBuckets.surplusT, luna.inventory.metals - 2);
+  assert.equal(metalBuckets.surplusT, startingMetals - 2);
   assert.equal(releaseDevelopmentStock(luna, "metals", 0.5), 0.5);
   metalBuckets = getStockBuckets(luna, "metals");
   assert.equal(metalBuckets.developmentCommittedT, 1.5);
   consumeDevelopmentStock(luna, "metals", 1);
   metalBuckets = getStockBuckets(luna, "metals");
   assert.equal(metalBuckets.developmentCommittedT, 0.5);
-  assert.equal(metalBuckets.physicalT, 21);
+  assert.equal(metalBuckets.physicalT, startingMetals - 1);
 });
 
 test("player purchases and freight contracts cannot strip essential reserves or project commitments", () => {
