@@ -2064,7 +2064,6 @@ function processDailyReview(state: GameState): void {
       }
     }
     refreshMarketNeedProfiles(location, state.simHours);
-    recordDailyMarketHistory(state);
 
     if (!location.colony) continue;
     const colony = location.colony;
@@ -2086,6 +2085,7 @@ function processDailyReview(state: GameState): void {
       addActivity(state, `${location.name} has entered financial retrenchment; its development level has fallen to CDL ${colony.cdl}.`, "economy");
     }
   }
+  recordDailyMarketHistory(state);
   refreshColonyProcurementOrders(state);
   processAICompanyReview(state);
   refreshCargoContractBoard(state);
