@@ -9,7 +9,7 @@ This is the implementation checklist required by §50 of the Master Design Docum
 
 ## Verified evidence in the current branch
 
-The current simulation suite contains 24 tests; the latest verified CI pass is on the pre-order-book route revision. The current market-order revision is awaiting its regression, TypeScript and Vite build checks.
+The current simulation suite contains 33 tests. GitHub Actions run #164 passed the simulation regressions, TypeScript type-check and Vite production build at commit `90de95bedeae79ac6979a66219884efcaea4aa94`.
 
 - World catalogue validation rejects environmental classes above the asteroid and moon limits.
 - Marginal market purchases are limited by physical stock and price progressively as stock coverage falls.
@@ -34,6 +34,10 @@ The current simulation suite contains 24 tests; the latest verified CI pass is o
 - Funded passenger transfers remove aggregate people from the origin, occupy explicit vessel berths, and add visitors to the destination only on physical arrival; the player receives escrow only after on-time arrival.
 - Funded workforce contracts move workers into a colony's contract workforce, hold the assigned vessel for the colony's 18-month baseline term, then physically return the workers before settling payment. Passenger/workforce obligations and occupied berths survive save/load.
 - People-contract offers use colony finance and housing/employment capacity, have a 30-day repeat-posting cooldown, and maintain a bounded 300-record history.
+- Colony procurement reviews calculate local stock coverage, reserved inbound shipments, usable storage and operating cash; they publish up to two funded, price-limited local buy orders per day, with emergency/operational/reserve pricing and a protected 14-day operating-cost reserve.
+- A player physically purchases and ships cargo to a colony buy order; accepted quantities consume escrow, pay the carrier and enter the destination inventory, while the next six-hour population consumption remains simulated.
+- Two simultaneous carriers share a scarce colony buy order proportionally; unfilled demand stays funded and open, and order expiry returns unspent escrow to operating funds.
+- Rival freight AI considers funded colony procurement bids in its delivery quote, checks a real purchase and departure costs, transports its own cargo and receives the buy-order payment only after arrival.
 
 ## Requirements traceability
 
@@ -68,12 +72,12 @@ The current simulation suite contains 24 tests; the latest verified CI pass is o
 | MKT-02 | Partial | Buy/sell limit prices filter marginal price tiers and deliveries consume emergency/expansion/operational/reserve/surplus tiers; broader tier-boundary and price-history tests remain. |
 | MKT-03 | Implemented slice | Same-minute scarce delivery is allocated proportionally and covered by a regression test. |
 | MKT-04 | Partial | Local markets remain physically separate; persistent price history and comparative history UI remain. |
-| BUY-01 | Partial | Colony-funded freight offers are generated against needs and funds; autonomous purchase forecasting and order placement remain. |
-| BUY-02 | Partial | Accepted freight reserves destination capacity; complete in-transit forecasts and delayed/diverted shipment accounting remain. |
+| BUY-01 | Implemented slice | Colony daily reviews place funded local buy orders based on shortage, coverage, incoming cargo, storage, priority and operating-fund reserves; player and rival carriers can fulfil the bids with physical shipments, proportional same-minute settlement and escrow payment. Full procurement substitution, local production forecasting and more complex budgets remain. |
+| BUY-02 | Implemented slice | Freight contracts and colony procurement reserve receiving capacity; ordinary in-transit ship cargo is included in procurement forecasts until physical arrival. Diversion, damage/loss and more detailed arrival forecasts remain. |
 | AI-01 | Partial | Rule-based colony reviews exist; complete survival, future-security and growth priority scenarios remain. |
 | AI-02 | Partial | Colony finance buckets and limited development commitments exist; project viability, payback and solvency testing remain. |
 | AI-03 | Partial | Player survey missions consume funds and time, with deterministic success/failure against pre-existing deposits; autonomous survey and replacement-supply planning remain. |
-| AI-04 | Partial | Two rival commercial actors use physical markets and ships; broader competition, contracts and same-rule verification remain. |
+| AI-04 | Implemented slice | Rival carriers pay their own stock purchases, fuel and overhead, fulfil colony freight contracts, evaluate funded colony procurement bids and settle against physical inventory; broader strategic competition and multi-firm market-crossing remain. |
 | SHP-01 | Partial | Ship design, capacity, cargo, fuel costs, location and transit state exist; full compatibility and fuel invariants need wider tests. |
 | SHP-02 | Partial | Manual load, dispatch and freight-contract control exist; full manual playtest and exception handling remain. |
 | SHP-03 | Implemented slice | Ordered multi-waypoint legs purchase at each origin, deliver through the local market and can explicitly include the base as the final stop; waits, refuelling actions and structured blocked-step queues remain. |
@@ -81,8 +85,8 @@ The current simulation suite contains 24 tests; the latest verified CI pass is o
 | CON-02 | Implemented slice | Passenger transfers reserve funded colony rewards, occupy explicit passenger berths, remove people from origin and add destination visitors on physical arrival; service classes and multi-leg passenger itineraries remain. |
 | YRD-01 | Partial | Ship purchase and material/time-based commissioning exist; construction progression and completion tests remain. |
 | UI-01 | Partial | System, Worlds, Colonies, Markets, Economy, Companies, Contracts, Fleet, Shipyard and Industry views are reachable; authoritative-state and usability audit remains. |
-| SAV-01 | Partial | Full-state JSON round-trip includes freight/people contracts, passenger berth occupancy, surveys and market orders; legacy migration and corrupt-save fallback are automated; browser restart/manual validation and broader no-duplication tests remain. |
-| TEST-01 | Partial | Deterministic 1-, 5- and 10-year invariant checkpoints and the asteroid-to-refinery integration scenario run; metric reports, balance analysis and multi-seed scenarios remain. |
+| SAV-01 | Partial | Full-state JSON round-trip includes freight/people contracts, passenger berth occupancy, resource surveys, player market orders and colony procurement orders/escrow; legacy migration and corrupt-save fallback are automated; browser restart/manual validation and broader no-duplication tests remain. |
+| TEST-01 | Partial | Deterministic 1-, 5- and 10-year checkpoints plus industrial, survey, passenger/workforce, market order, colony procurement and rival fulfilment scenarios run; richer metric reports, balance analysis and multi-seed scenarios remain. |
 | TEST-02 | Not met | The integrated §48 Alpha quality gate has not been demonstrated. |
 
 ## Next implementation sequence
@@ -90,7 +94,7 @@ The current simulation suite contains 24 tests; the latest verified CI pass is o
 1. Add explicit deterministic scheduler, inventory conservation and save/load round-trip tests before extending long-running simulation behaviour.
 2. Complete the physical logistics layer: multi-waypoint route execution, blocked-step reasons, and contract edge cases.
 3. Expand passenger/workforce edge cases: alternate origins, late arrivals, unavailable return ships/fuel and interrupted assignments.
-4. Complete autonomous colony procurement and executable local market orders, using the same physical inventory and finance constraints as the player.
+4. Extend autonomous procurement with explicit production forecasts, substitution/discretionary-demand reductions, more detailed cash budgets and interrupted/lost-shipment handling; the funded buy-order and physical rival/player fulfilment slice is now tested.
 5. Complete facility repair/replacement logistics, the full power allocation/failure cycle, demand-driven specialist production and industrial chain balancing.
 6. Add survey/replacement-supply planning and stronger colony/company responses, then run reproducible 1/5/10-year scenarios.
 
