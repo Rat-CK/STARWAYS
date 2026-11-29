@@ -2,9 +2,13 @@ name: Build STARWAYS
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - rebuild/0.5.5-master-design
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - rebuild/0.5-flat-command
 
 jobs:
   build:
