@@ -239,6 +239,16 @@ export interface ProductionOrder {
   remainingHours: number;
   totalHours: number;
 }
+export interface ResourceSurveyMission {
+  id: string;
+  locationId: string;
+  depositId: string;
+  startedAtHours: number;
+  completesAtHours: number;
+  costCredits: number;
+  status: "active" | "revealed" | "failed";
+  resolvedAtHours?: number;
+}
 export type CargoTransportContractStatus = "available" | "accepted" | "picked_up" | "completed" | "expired" | "breached";
 
 export interface CargoTransportContract {
@@ -275,7 +285,7 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 7;
+  schemaVersion: 8;
   simHours: number;
   credits: number;
   locations: Location[];
@@ -285,11 +295,13 @@ export interface GameState {
   shipyardStock: Record<string, number>;
   shipyardMaterials: { metals: number; machinery: number };
   productionOrders: ProductionOrder[];
+  surveyMissions: ResourceSurveyMission[];
   contracts: CargoTransportContract[];
   activities: Activity[];
   nextShipNumber: number;
   nextOrderNumber: number;
   nextContractNumber: number;
+  nextSurveyNumber: number;
   randomSeed: number;
 }
 export interface IndustryRecipe {

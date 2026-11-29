@@ -1,10 +1,10 @@
 import type {
-  CargoTransportContract, ColonyProfile, GameState, Location
+  CargoTransportContract, ColonyProfile, GameState, Location, ResourceSurveyMission
 } from "./types";
 import { COMMODITIES, createInitialState } from "./seed";
 
 export const SAVE_KEY = "starways-save-v1";
-const CURRENT_SCHEMA_VERSION = 7;
+const CURRENT_SCHEMA_VERSION = 8;
 const COMMODITY_IDS = new Set<string>(COMMODITIES.map((commodity) => commodity.id));
 const CONTRACT_STATUSES = new Set([
   "available", "accepted", "picked_up", "completed", "expired", "breached"
@@ -86,6 +86,16 @@ function isCargoContract(value: unknown): value is CargoTransportContract {
     && isFiniteNumber(value.deliveryDeadlineHours)
     && typeof value.status === "string" && CONTRACT_STATUSES.has(value.status)
     && isFiniteNumber(value.escrowedCredits) && value.escrowedCredits >= 0;
+}
+
+
+function isResourceSurveyMission(value: unknown): value is ResourceSurveyMission {
+  if (!isRecord(value)) return false;
+  return typeof value.id === "string" && typeof value.locationId === "string" && typeof value.depositId === "string"
+    && isFiniteNumber(value.startedAtHours) && isFiniteNumber(value.completesAtHours)
+    && isFiniteNumber(value.costCredits) && value.costCredits >= 0
+    && typeof value.status === "string" && ["active", "revealed", "failed"].includes(value.status)
+    && (value.resolvedAtHours === undefined || isFiniteNumber(value.resolvedAtHours));
 }
 
 /** Remove offers seeded by createInitialState before applying a loaded save.
@@ -180,6 +190,11 @@ export function deserializeGameState(raw: string | null): GameState {
   if (isRecord(saved.shipyardStock)) fresh.shipyardStock = { ...fresh.shipyardStock, ...(saved.shipyardStock as Record<string, number>) };
   if (isRecord(saved.shipyardMaterials)) fresh.shipyardMaterials = { ...fresh.shipyardMaterials, ...(saved.shipyardMaterials as GameState["shipyardMaterials"]) };
   if (Array.isArray(saved.productionOrders)) fresh.productionOrders = saved.productionOrders as typeof fresh.productionOrders;
+  if (Array.isArray(saved.surveyMissions)) {
+    const unique = new Map<string, ResourceSurveyMission>();
+    for (const item of saved.surveyMissions) if (isResourceSurveyMission(item) && !unique.has(item.id)) unique.set(item.id, item);
+    fresh.surveyMissions = [...unique.values()];
+  }
   if (Array.isArray(saved.contracts)) {
     const unique = new Map<string, CargoTransportContract>();
     for (const item of saved.contracts) {
@@ -192,6 +207,7 @@ export function deserializeGameState(raw: string | null): GameState {
   if (isFiniteNumber(saved.nextShipNumber)) fresh.nextShipNumber = saved.nextShipNumber;
   if (isFiniteNumber(saved.nextOrderNumber)) fresh.nextOrderNumber = saved.nextOrderNumber;
   if (isFiniteNumber(saved.nextContractNumber)) fresh.nextContractNumber = saved.nextContractNumber;
+  if (isFiniteNumber(saved.nextSurveyNumber)) fresh.nextSurveyNumber = saved.nextSurveyNumber;
   if (isFiniteNumber(saved.randomSeed)) fresh.randomSeed = saved.randomSeed;
 
   fresh.schemaVersion = CURRENT_SCHEMA_VERSION;

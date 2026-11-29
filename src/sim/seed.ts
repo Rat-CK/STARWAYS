@@ -101,7 +101,12 @@ function makeAsteroidSite(
     inventory, companyInventory: blankStock(), targetStock, marketCapacity,
     productionPerDay: { [commodityId]: annualExtractionT / 365 },
     consumptionPerDay: {}, marketNeeds: needs, population: 0,
-    deposits: [createDeposit(`${id}-deposit-01`, `${name} resource deposit`, commodityId, reserveT, annualExtractionT, lifeYears, 18, difficulty)],
+    deposits: [
+      createDeposit(`${id}-deposit-01`, `${name} resource deposit`, commodityId, reserveT, annualExtractionT, lifeYears, 18, difficulty),
+      ...(id === "belt-prospect-01"
+        ? [createDeposit("belt-prospect-01-deposit-02", "Unclassified metal-bearing zone", "raw-metals", 120, 20, 6, 18, "moderate", false)]
+        : [])
+    ],
     facilities: [
       { id: `${id}-mine-01`, definitionId: "small-mine", name: "Automated Extraction Unit 01", commissionedAtHours: 0, condition: 0.96, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true },
       { id: `${id}-mine-02`, definitionId: "small-mine", name: "Automated Extraction Unit 02", commissionedAtHours: 0, condition: 0.93, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true },
@@ -160,7 +165,7 @@ export function createInitialState(): GameState {
   });
 
   const initialState: GameState = {
-    schemaVersion: 7,
+    schemaVersion: 8,
     simHours: 0,
     credits: 620000,
     worlds: WORLD_PROFILES,
@@ -282,6 +287,7 @@ export function createInitialState(): GameState {
     shipyardStock: { "small-solar": 12, "heavy-chemical": 6 },
     shipyardMaterials: { metals: 260, machinery: 92 },
     productionOrders: [],
+    surveyMissions: [],
     contracts: [],
     activities: [
       { id: "welcome", simHours: 0, message: "2080. Your company has received its initial operating capital. The commercial frontier is open.", kind: "system" },
@@ -291,6 +297,7 @@ export function createInitialState(): GameState {
     nextShipNumber: 2,
     nextOrderNumber: 1,
     nextContractNumber: 1,
+    nextSurveyNumber: 1,
     randomSeed: 2080
   };
   refreshCargoContractBoard(initialState);

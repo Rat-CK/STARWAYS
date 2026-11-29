@@ -7,7 +7,7 @@ import {
   acceptCargoContract, advanceMinutes, buyShip, commissionShip, completeCargoContract,
   formatDuration, formatGameClock, formatGameDate, getCargoLoadLimit, getDepartureFuelCost,
   getDesign, getMarketPrice, launchShip, loadCargo, pickupCargoContract, purchaseGoods,
-  startAutomatedRoute, stopAutomatedRoute
+  startAutomatedRoute, startResourceSurvey, stopAutomatedRoute
 } from "./sim/engine";
 import { COMMODITIES, SHIP_DESIGNS } from "./sim/seed";
 import { deserializeGameState, SAVE_KEY, serializeGameState } from "./sim/persistence";
@@ -49,7 +49,7 @@ function CargoBay({ designId, cargo }: { designId: string; cargo: Partial<Record
 }
 
 function LocationFacts({ location }: { location: Location }) {
-  const deposits = location.deposits;
+  const deposits = location.deposits.filter((deposit) => deposit.discovered);
   return (
     <div className="dossier-facts">
       <div><span>POPULATION</span><strong>{location.population.toLocaleString("en-GB")}</strong></div>
@@ -94,6 +94,11 @@ function App() {
   const currentClock = formatGameClock(game.simHours);
   const currentYear = new Date(Date.UTC(2080, 0, 1) + game.simHours * 3600000).getUTCFullYear();
   const selectedLocation = game.locations.find((location) => location.id === selectedLocationId) ?? game.locations[0];
+  const knownDeposits = selectedLocation.deposits.filter((deposit) => deposit.discovered);
+  const undiscoveredDeposits = selectedLocation.deposits.filter((deposit) => !deposit.discovered);
+  const activeSurvey = game.surveyMissions.find((mission) => mission.locationId === selectedLocation.id && mission.status === "active");
+  const localSurveyVessel = game.ships.find((ship) => (!ship.ownerCompanyId || ship.ownerCompanyId === "player") && ship.locationId === selectedLocation.id && ship.status === "docked");
+  const localSurveyHistory = game.surveyMissions.filter((mission) => mission.locationId === selectedLocation.id);
   const selectedWorld = game.worlds.find((world) => world.id === selectedWorldId) ?? game.worlds[0];
   const colonyLocations = game.locations.filter((location) => !!location.colony);
   const marketLocation = game.locations.find((location) => location.id === marketLocationId) ?? game.locations[0];
@@ -605,12 +610,19 @@ function App() {
                   <div><span>OPERATING FUNDS</span><strong>{currency(selectedLocation.colony.finances.operatingFunds)}</strong></div><div><span>COMMITTED FUNDS</span><strong>{currency(selectedLocation.colony.finances.committedFunds)}</strong></div><div><span>AVAILABLE CAPITAL</span><strong>{currency(selectedLocation.colony.finances.availableCapital)}</strong></div>
                 </div>}
                 <div className="section-line"><span>KNOWN RESOURCE DEPOSITS</span><strong>REMAINING RESERVE</strong></div>
-                {selectedLocation.deposits.map((deposit) => <div className="deposit-row" key={deposit.id}>
+                {knownDeposits.map((deposit) => <div className="deposit-row" key={deposit.id}>
                   <div><strong>{deposit.name}</strong><small>{COMMODITIES.find((item) => item.id === deposit.commodityId)?.shortName} · {deposit.extractionDifficulty} extraction</small></div>
                   <div><strong>{tonnes(deposit.remainingReserveT)}</strong><small>{Number.isFinite(getDepositLifeYears(deposit)) ? `${getDepositLifeYears(deposit).toFixed(1)} years at basic rate` : "No current extraction"}</small></div>
                   <div className="deposit-lifespan"><i style={{ width: `${Math.min(100, getDepositLifeYears(deposit) / 100 * 100)}%` }}/></div>
                 </div>)}
-                {selectedLocation.deposits.length === 0 && <p className="empty-note">No mapped deposits. Survey operations have not established a commercial reserve.</p>}
+                {knownDeposits.length === 0 && <p className="empty-note">No confirmed deposits are recorded. Unclassified geological targets remain hidden until a survey resolves them.</p>}
+                {selectedLocation.kind !== "earth" && <div className="survey-control">
+                  <div className="section-line"><span>RESOURCE SURVEY</span><strong>{undiscoveredDeposits.length} UNCLASSIFIED TARGETS</strong></div>
+                  {activeSurvey && <p>Survey {activeSurvey.id} in progress · {formatDuration(Math.max(0, activeSurvey.completesAtHours - game.simHours))} remaining · cost {currency(activeSurvey.costCredits)}.</p>}
+                  {!activeSurvey && undiscoveredDeposits.length > 0 && <><p>A survey examines one pre-existing local geological target. It takes time and company funds; results may be inconclusive.</p><button disabled={!localSurveyVessel} onClick={() => localSurveyVessel && perform(() => startResourceSurvey(game, selectedLocation.id, localSurveyVessel.id))}>Begin {selectedLocation.kind === "asteroid" ? "7-day · ₡ 2,500" : selectedLocation.kind === "moon" ? "14-day · ₡ 5,000" : "21-day · ₡ 15,000"} survey</button>{!localSurveyVessel && <small>Bring a player vessel to this location before starting the survey.</small>}</>}
+                  {!activeSurvey && undiscoveredDeposits.length === 0 && <p>No unclassified local targets remain. A survey cannot create additional deposits.</p>}
+                  {localSurveyHistory.filter((mission) => mission.status !== "active").slice(-3).map((mission) => <small key={mission.id}>{mission.id}: {mission.status === "revealed" ? "resource target confirmed" : "no commercial reserve confirmed"}</small>)}
+                </div>}
                 <div className="section-line"><span>LOCAL FACILITIES</span><strong>{selectedLocation.facilities.length} INSTALLED</strong></div>
                 {selectedLocation.facilities.map((facility) => <div className="facility-row" key={facility.id}><div className="facility-icon"><Factory size={16}/></div><div><strong>{facility.name}</strong><small>{FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId)?.name ?? facility.definitionId}</small>{facility.activeBatch && <small>Batch: {facility.activeBatch.remainingHours <= 0 ? "complete · awaiting storage" : `${formatDuration(facility.activeBatch.remainingHours)} remaining`}</small>}{facility.lastBlockedReason && <small className="facility-state">Paused: {facility.lastBlockedReason.replaceAll("-", " ")}</small>}</div><span>{facility.operatingMode.toUpperCase()}</span><b>{Math.round(facility.condition * 100)}%</b></div>)}
                 {selectedLocation.facilities.length === 0 && <p className="empty-note">No industrial facilities currently installed.</p>}

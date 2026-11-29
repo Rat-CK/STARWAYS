@@ -16,12 +16,13 @@ export function createDeposit(
   baseAnnualExtractionT: number,
   baseLifeYears: number,
   advancedTechLifeYears: number,
-  extractionDifficulty: ResourceDeposit["extractionDifficulty"] = "moderate"
+  extractionDifficulty: ResourceDeposit["extractionDifficulty"] = "moderate",
+  discovered = true
 ): ResourceDeposit {
   return {
     id, name, commodityId, initialReserveT, remainingReserveT: initialReserveT,
     baseAnnualExtractionT, baseLifeYears, advancedTechLifeYears,
-    discovered: true, extractionDifficulty
+    discovered, extractionDifficulty
   };
 }
 

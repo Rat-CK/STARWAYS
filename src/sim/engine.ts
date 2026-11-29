@@ -568,6 +568,62 @@ function nextRandom(state: GameState): number {
   return state.randomSeed / 0x100000000;
 }
 
+const SURVEY_PARAMETERS = {
+  asteroid: { durationHours: 168, costCredits: 2_500 },
+  moon: { durationHours: 336, costCredits: 5_000 },
+  planet: { durationHours: 504, costCredits: 15_000 }
+} as const;
+
+export function startResourceSurvey(state: GameState, locationId: string, shipId: string): GameState {
+  const next = structuredClone(state);
+  const location = getLocation(next, locationId);
+  if (location.kind !== "asteroid" && location.kind !== "moon" && location.kind !== "planet") throw new Error("This location is not a surveyable surface or resource site.");
+  const ship = next.ships.find((item) => item.id === shipId);
+  if (!ship || (ship.ownerCompanyId && ship.ownerCompanyId !== "player")) throw new Error("A player-owned survey vessel is required.");
+  if (ship.status !== "docked" || ship.locationId !== locationId) throw new Error("The survey vessel must be docked at the resource site.");
+  if (ship.activeContractId || ship.routeOrder) throw new Error("The vessel must be free of active contracts and automated routes.");
+  if (next.surveyMissions.some((mission) => mission.locationId === locationId && mission.status === "active")) throw new Error("A survey mission is already active at this location.");
+  const activeTargets = new Set(next.surveyMissions.filter((mission) => mission.status === "active").map((mission) => mission.depositId));
+  const target = location.deposits.find((deposit) => !deposit.discovered && !activeTargets.has(deposit.id));
+  if (!target) throw new Error("No unclassified local resource targets remain. A survey cannot create new deposits.");
+  const parameters = SURVEY_PARAMETERS[location.kind];
+  if (next.credits + 0.0001 < parameters.costCredits) throw new Error("Your company does not have enough credits to fund this survey.");
+  next.credits = round3(next.credits - parameters.costCredits);
+  const number = next.nextSurveyNumber ?? 1;
+  next.surveyMissions.push({
+    id: `SUR-${String(number).padStart(3, "0")}`,
+    locationId,
+    depositId: target.id,
+    startedAtHours: next.simHours,
+    completesAtHours: next.simHours + parameters.durationHours,
+    costCredits: parameters.costCredits,
+    status: "active"
+  });
+  next.nextSurveyNumber = number + 1;
+  addActivity(next, `${ship.name} began a ${parameters.durationHours / 24}-day resource survey at ${location.name}. Survey operations cost ${parameters.costCredits.toLocaleString()} cr.`, "system");
+  return next;
+}
+
+function processResourceSurveys(state: GameState): void {
+  for (const mission of state.surveyMissions) {
+    if (mission.status !== "active" || state.simHours + 1e-8 < mission.completesAtHours) continue;
+    const location = state.locations.find((item) => item.id === mission.locationId);
+    const deposit = location?.deposits.find((item) => item.id === mission.depositId);
+    const difficulty = deposit?.extractionDifficulty ?? "extreme";
+    const chance = difficulty === "low" ? 0.85 : difficulty === "moderate" ? 0.7 : difficulty === "high" ? 0.5 : 0.3;
+    const success = !!deposit && !deposit.discovered && nextRandom(state) < chance;
+    mission.resolvedAtHours = state.simHours;
+    if (success && deposit) {
+      deposit.discovered = true;
+      mission.status = "revealed";
+      addActivity(state, `Survey ${mission.id} at ${location!.name} identified a ${deposit.extractionDifficulty}-confidence ${commodityDefinition(deposit.commodityId).shortName.toLowerCase()} reserve: ${deposit.initialReserveT.toLocaleString()} t estimated initial reserve.`, "economy");
+    } else {
+      mission.status = "failed";
+      addActivity(state, `Survey ${mission.id} at ${location?.name ?? mission.locationId} did not confirm a commercial resource deposit. No reserves were created.`, "economy");
+    }
+  }
+}
+
 const MODE_OUTPUT_FACTOR: Record<FacilityInstance["operatingMode"], number> = {
   automated: 0.1,
   maintained: 0.4,
@@ -801,7 +857,7 @@ function processSixHourEconomy(state: GameState): void {
       for (const [id, amount] of Object.entries(definition.outputPerWeek)) {
         const commodityId = id as CommodityId;
         if (definition.category === "extraction"
-          && !location.deposits.some((deposit) => deposit.commodityId === commodityId && deposit.remainingReserveT > 0)) continue;
+          && !location.deposits.some((deposit) => deposit.discovered && deposit.commodityId === commodityId && deposit.remainingReserveT > 0)) continue;
         facilityProduction[commodityId] = (facilityProduction[commodityId] ?? 0) + (amount ?? 0) * intervalWeeks * operatingFactor;
         facilityProducedIds.add(commodityId);
       }
@@ -823,16 +879,15 @@ function processSixHourEconomy(state: GameState): void {
 
       const consumption = (location.consumptionPerDay[id] ?? 0) * intervalDays;
       const matchingDeposits = location.deposits.filter((deposit) =>
-        deposit.commodityId === id && deposit.remainingReserveT > 0
+        deposit.discovered && deposit.commodityId === id && deposit.remainingReserveT > 0
       );
 
       if (hasDedicatedExtractor && !facilityProducedIds.has(id)) {
         production = 0;
       } else if (matchingDeposits.length) {
-        const annualRateLimit = matchingDeposits.reduce((sum, deposit) => sum + deposit.baseAnnualExtractionT, 0);
-        const extractionAllowance = annualRateLimit / 365 * intervalDays;
-        const availableReserve = matchingDeposits.reduce((sum, deposit) => sum + deposit.remainingReserveT, 0);
-        production = Math.min(production, extractionAllowance, availableReserve);
+        const sustainableCapacity = matchingDeposits.reduce((sum, deposit) =>
+          sum + Math.min(deposit.remainingReserveT, deposit.baseAnnualExtractionT / 365 * intervalDays), 0);
+        production = Math.min(production, sustainableCapacity);
       } else if (hasDedicatedExtractor) {
         production = 0;
       }
@@ -843,15 +898,14 @@ function processSixHourEconomy(state: GameState): void {
       const stockAfterConsumption = Math.max(0, (location.inventory[id] ?? 0) - consumption);
       production = Math.min(production, Math.max(0, capacity - stockAfterConsumption));
 
-      // Only accepted output is extracted from the geological reserve.
-      if (matchingDeposits.length && production > 0) {
-        let remainingExtraction = production;
-        for (const deposit of matchingDeposits) {
-          const extracted = Math.min(remainingExtraction, deposit.remainingReserveT);
-          deposit.remainingReserveT = round3(deposit.remainingReserveT - extracted);
-          remainingExtraction = round3(Math.max(0, remainingExtraction - extracted));
-          if (remainingExtraction <= 0) break;
-        }
+      // Debit only accepted output, while enforcing every deposit's own annual rate.
+      let remainingExtraction = production;
+      for (const deposit of matchingDeposits) {
+        const allowance = deposit.baseAnnualExtractionT / 365 * intervalDays;
+        const extracted = Math.min(remainingExtraction, allowance, deposit.remainingReserveT);
+        deposit.remainingReserveT = round3(deposit.remainingReserveT - extracted);
+        remainingExtraction = round3(Math.max(0, remainingExtraction - extracted));
+        if (remainingExtraction <= 0) break;
       }
       location.inventory[id] = round3(Math.max(0, (location.inventory[id] ?? 0) + production - consumption));
     }
@@ -1030,7 +1084,7 @@ function processDailyReview(state: GameState): void {
     const colony = location.colony;
     colony.finances.operatingFunds = round3(Math.max(0, colony.finances.operatingFunds - colony.finances.annualOperatingCosts / 365));
     const yearsByDeposit = location.deposits
-      .filter((deposit) => deposit.remainingReserveT > 0)
+      .filter((deposit) => deposit.discovered && deposit.remainingReserveT > 0)
       .map((deposit) => deposit.remainingReserveT / Math.max(0.001, deposit.baseAnnualExtractionT));
     const lowestYears = yearsByDeposit.length ? Math.min(...yearsByDeposit) : Infinity;
     if (lowestYears < 2) {
@@ -1060,7 +1114,7 @@ function processWeeklyReview(state: GameState): void {
     if (cdlReport.nextCdlEligible) {
       addActivity(state, `${location.name} meets the capability thresholds for CDL ${Math.min(5, colony.cdl + 1)}. Further investment and administrative approval are required.`, "economy");
     }
-    const reserveYears = location.deposits.filter((deposit) => deposit.remainingReserveT > 0)
+    const reserveYears = location.deposits.filter((deposit) => deposit.discovered && deposit.remainingReserveT > 0)
       .map((deposit) => deposit.remainingReserveT / Math.max(0.001, deposit.baseAnnualExtractionT));
     if (reserveYears.length && Math.min(...reserveYears) < 4) {
       addActivity(state, `${location.name} has prioritised prospecting and replacement supply over expansion.`, "economy");
@@ -1072,6 +1126,7 @@ function processWeeklyReview(state: GameState): void {
 function tickMinute(state: GameState): void {
   const previousMinute = Math.floor(state.simHours * 60 + 1e-7);
   state.simHours = (previousMinute + 1) / 60;
+  processResourceSurveys(state);
   for (const order of [...state.productionOrders]) {
     order.remainingHours -= 1 / 60;
     if (order.remainingHours <= 0) {

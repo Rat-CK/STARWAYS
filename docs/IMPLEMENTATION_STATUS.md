@@ -21,6 +21,7 @@ The current simulation suite has **14 passing tests**. The GitHub Actions workfl
 - The 20 t lunar refinery batch consumes reserved feedstock and yields exactly 16 t refined metal at the baseline 80% recovery.
 - Recipe facilities expose missing-input and storage-full stoppage reasons; a completed batch waits at zero progress when output storage is full.
 - Dedicated extraction cannot fall back to seeded daily production when its extractor is stopped, and deposits are debited only for output that fits local storage.
+- A seven-day asteroid survey costs company funds and can reveal a pre-existing hidden reserve or fail; undiscovered deposits do not contribute to extraction and survey missions survive save/load.
 - New-game freight offers are funded from Luna's available capital and escrow the advertised payment.
 - One-off cargo contracts have a tested accept → reserve → pickup → travel → deliver → payment path.
 - Uncollected contracts expire, return reserved goods to the origin market and release escrow back to the issuer.
@@ -41,7 +42,7 @@ The current simulation suite has **14 passing tests**. The GitHub Actions workfl
 | INV-02 | Partial | Company inventory and financial commitments exist; explicit essential-reserve, development-commitment and surplus allocation buckets remain. |
 | WRL-01 | Partial | Physical world profiles and environmental data are present; validate full environmental constraints across all bodies. |
 | WRL-02 | Implemented slice | Catalogue validation and body-type class caps are tested; broaden the class 0–V eligibility matrix. |
-| WRL-03 | Partial | Finite deposits, extraction and reserve longevity are represented; survey confidence and reserve-to-stock mass-balance tests remain. |
+| WRL-03 | Implemented slice | Finite per-deposit reserves, sustainable extraction limits and hidden pre-seeded deposits are tested; broader survey geography, confidence and mass-balance scenarios remain. |
 | WRL-04 | Not implemented | No staged terraforming programme or milestone progression. |
 | CDL-01 | Partial | Six separate indicators and minimum-gate evaluation exist; threshold transition, reversal and contextual tests remain. |
 | CDL-02 | Partial | Body/colony context is represented; comparative asteroid, moon and planet benchmark tests remain. |
@@ -65,7 +66,7 @@ The current simulation suite has **14 passing tests**. The GitHub Actions workfl
 | BUY-02 | Partial | Accepted freight reserves destination capacity; complete in-transit forecasts and delayed/diverted shipment accounting remain. |
 | AI-01 | Partial | Rule-based colony reviews exist; complete survival, future-security and growth priority scenarios remain. |
 | AI-02 | Partial | Colony finance buckets and limited development commitments exist; project viability, payback and solvency testing remain. |
-| AI-03 | Not implemented | Survey missions, discovery uncertainty and replacement-supply planning remain. |
+| AI-03 | Partial | Player survey missions consume funds and time, with deterministic success/failure against pre-existing deposits; autonomous survey and replacement-supply planning remain. |
 | AI-04 | Partial | Two rival commercial actors use physical markets and ships; broader competition, contracts and same-rule verification remain. |
 | SHP-01 | Partial | Ship design, capacity, cargo, fuel costs, location and transit state exist; full compatibility and fuel invariants need wider tests. |
 | SHP-02 | Partial | Manual load, dispatch and freight-contract control exist; full manual playtest and exception handling remain. |

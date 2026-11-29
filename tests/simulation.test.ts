@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "../src/sim/markets";
 import { COMMODITIES, createInitialState } from "../src/sim/seed";
-import { acceptCargoContract, advanceHours, getDepartureFuelCost, getDesign, launchShip, pickupCargoContract, purchaseGoods } from "../src/sim/engine";
+import { acceptCargoContract, advanceHours, getDepartureFuelCost, getDesign, launchShip, pickupCargoContract, purchaseGoods, startResourceSurvey } from "../src/sim/engine";
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
 import { WORLD_PROFILES } from "../src/sim/worlds";
@@ -235,7 +235,7 @@ test("legacy save migration keeps saved stocks and time without inventing new-ga
   const earth = restored.locations.find((location) => location.id === "earth-surface")!;
   const luna = restored.locations.find((location) => location.id === "luna-surface")!;
 
-  assert.equal(restored.schemaVersion, 7);
+  assert.equal(restored.schemaVersion, 8);
   assert.equal(restored.simHours, 48);
   assert.equal(restored.credits, 12_345);
   assert.equal(earth.inventory.food, 125);
@@ -425,6 +425,48 @@ test("a stopped asteroid extractor cannot create stock from its seeded fallback 
   const nextAsteroid = next.locations.find((location) => location.id === "belt-prospect-01")!;
   assert.ok(Math.abs(nextAsteroid.inventory["raw-metals"] - stockBefore) < 0.0001);
   assert.equal(nextAsteroid.deposits.find((deposit) => deposit.commodityId === "raw-metals")!.remainingReserveT, reserveBefore);
+});
+
+
+test("a timed physical survey reveals only a pre-existing finite deposit", () => {
+  const initial = createInitialState();
+  initial.randomSeed = 1;
+  const asteroid = initial.locations.find((location) => location.id === "belt-prospect-01")!;
+  const hidden = asteroid.deposits.find((deposit) => !deposit.discovered)!;
+  const count = asteroid.deposits.length;
+  const vessel = initial.ships.find((ship) => ship.id === "SW-001")!;
+  vessel.locationId = asteroid.id;
+  const creditsBefore = initial.credits;
+  const started = startResourceSurvey(initial, asteroid.id, vessel.id);
+  const mission = started.surveyMissions[0];
+  assert.equal(mission.status, "active");
+  assert.equal(mission.completesAtHours, 168);
+  assert.equal(started.credits, creditsBefore - 2_500);
+  const restored = deserializeGameState(serializeGameState(started));
+  assert.deepEqual(restored.surveyMissions, started.surveyMissions);
+  assert.equal(restored.nextSurveyNumber, started.nextSurveyNumber);
+  const completed = advanceHours(restored, 168);
+  const site = completed.locations.find((location) => location.id === asteroid.id)!;
+  assert.equal(completed.surveyMissions[0].status, "revealed");
+  assert.equal(completed.surveyMissions[0].resolvedAtHours, 168);
+  assert.equal(site.deposits.find((deposit) => deposit.id === hidden.id)!.discovered, true);
+  assert.equal(site.deposits.length, count, "survey reveals an existing reserve without creating one");
+  assert.throws(() => startResourceSurvey(completed, asteroid.id, vessel.id), /No unclassified/);
+});
+
+test("a failed survey costs its fee and creates no resources", () => {
+  const initial = createInitialState();
+  initial.randomSeed = 999_999;
+  const asteroid = initial.locations.find((location) => location.id === "belt-prospect-01")!;
+  const hidden = asteroid.deposits.find((deposit) => !deposit.discovered)!;
+  hidden.extractionDifficulty = "extreme";
+  const vessel = initial.ships.find((ship) => ship.id === "SW-001")!;
+  vessel.locationId = asteroid.id;
+  const started = startResourceSurvey(initial, asteroid.id, vessel.id);
+  const completed = advanceHours(started, 168);
+  assert.equal(completed.surveyMissions[0].status, "failed");
+  assert.equal(completed.locations.find((location) => location.id === asteroid.id)!.deposits.find((deposit) => deposit.id === hidden.id)!.discovered, false);
+  assert.ok(completed.activities.some((activity) => activity.message.includes("No reserves were created")));
 });
 
 test("one-year simulation preserves physical inventory, deposit, fleet and contract invariants", () => {
