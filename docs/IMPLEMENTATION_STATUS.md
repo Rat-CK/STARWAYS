@@ -1,0 +1,84 @@
+# STARWAYS 0.5.5 — Implementation Status
+
+**Snapshot:** 29 November 2026  
+**Working branch:** `rebuild/0.5.5-master-design`  
+**Design authority:** [Master Design Document v1.0](MASTER_DESIGN_DOCUMENT.md)  
+**Current state:** Pre-Alpha — the §48 Alpha quality gate is not met.
+
+This is the implementation checklist required by §50 of the Master Design Document. Status describes verified behaviour, not the presence of a type, data field or screen. “Implemented slice” is deliberately bounded to the behaviour listed; it does not mean the whole requirement or Alpha scope is complete.
+
+## Verified evidence in the current branch
+
+The current simulation suite has **9 passing tests**. The GitHub Actions workflow has also passed the TypeScript check and Vite production build on the snapshot commit.
+
+- World catalogue validation rejects environmental classes above the asteroid and moon limits.
+- Marginal market purchases are limited by physical stock and price progressively as stock coverage falls.
+- Simultaneous delivery allocations share a scarce demand tier proportionally.
+- Player market purchases debit credits and move the corresponding physical inventory.
+- Colony capability indicators are represented as six separate minimum-gate measures.
+- A one-week simulation advances the lunar mine, population review and rival operating costs without negative deposit reserves.
+- New-game freight offers are funded from Luna's available capital and escrow the advertised payment.
+- One-off cargo contracts have a tested accept → reserve → pickup → travel → deliver → payment path.
+- Uncollected contracts expire, return reserved goods to the origin market and release escrow back to the issuer.
+- Ship arrival is triggered at the nominal minute boundary despite tiny floating-point remainders.
+
+## Requirements traceability
+
+| ID | Current status | Evidence / remaining work |
+|---|---|---|
+| TIME-01 | Partial | Minute clock, 1×–4× playback and manual stepping exist; add deterministic clock-control tests. |
+| TIME-02 | Partial | Six-hour processing path exists; add explicit tests for every processing boundary and exactly-once execution. |
+| TIME-03 | Partial | Daily review runs; verify midnight boundary and repeated stepping with scheduler tests. |
+| TIME-04 | Partial | Weekly colony review exists; add deterministic seven-day boundary and multi-year tests. |
+| TIME-05 | Implemented slice | Ship arrival and contract deadline events execute in the minute loop; test build completion and all event types. |
+| INV-01 | Partial | Market and freight operations move physical quantities; a complete auditable transaction ledger and broader invariant suite remain. |
+| INV-02 | Partial | Company inventory and financial commitments exist; explicit essential-reserve, development-commitment and surplus allocation buckets remain. |
+| WRL-01 | Partial | Physical world profiles and environmental data are present; validate full environmental constraints across all bodies. |
+| WRL-02 | Implemented slice | Catalogue validation and body-type class caps are tested; broaden the class 0–V eligibility matrix. |
+| WRL-03 | Partial | Finite deposits, extraction and reserve longevity are represented; survey confidence and reserve-to-stock mass-balance tests remain. |
+| WRL-04 | Not implemented | No staged terraforming programme or milestone progression. |
+| CDL-01 | Partial | Six separate indicators and minimum-gate evaluation exist; threshold transition, reversal and contextual tests remain. |
+| CDL-02 | Partial | Body/colony context is represented; comparative asteroid, moon and planet benchmark tests remain. |
+| POP-01 | Partial | Aggregate population groups and daily updates exist; population conservation tests remain. |
+| POP-02 | Partial | Housing, life-support and service capacities are represented; shortage and hard-cap tests remain. |
+| POP-03 | Partial | Aggregate demographic rates and updates exist; multi-year birth, death and migration tests remain. |
+| POP-04 | Not implemented | Timed worker contracts, physical arrival and return transport are not implemented. |
+| FAC-01 | Partial | Commissioned facilities participate in weekly simulation; full entity lifecycle and recipe integration tests remain. |
+| FAC-02 | Partial | Staffing, inputs, condition and power data are represented; verified bottleneck/curtailment tests remain. |
+| FAC-03 | Partial | Condition and commissioning data exist; full degradation, failure, repair and service-cycle validation remains. |
+| IND-01 | Partial | Lunar extraction produces feedstock and deposits are finite; complete reserve-to-inventory accounting tests remain. |
+| IND-02 | Partial | Refining recipe/batch scaffolding exists; verify the 20 t batch, 7-day progress and yield behaviour end-to-end. |
+| IND-03 | Partial | Specialist recipes and facilities exist; mass-balance and demand-driven allocation tests remain. |
+| IND-04 | Partial | Hydroponic and water facilities are represented; essential production/consumption integration tests remain. |
+| IND-05 | Partial | Facility energy profiles exist; local generation/load priority and curtailment tests remain. |
+| MKT-01 | Partial | Physical market quotes and delivery clearing exist; executable local order books, cancellation and price-time matching remain. |
+| MKT-02 | Partial | Marginal stock-coverage purchases and demand-tier delivery allocation exist; full multi-tier quote/delivery tests remain. |
+| MKT-03 | Implemented slice | Same-minute scarce delivery is allocated proportionally and covered by a regression test. |
+| MKT-04 | Partial | Local markets remain physically separate; persistent price history and comparative history UI remain. |
+| BUY-01 | Partial | Colony-funded freight offers are generated against needs and funds; autonomous purchase forecasting and order placement remain. |
+| BUY-02 | Partial | Accepted freight reserves destination capacity; complete in-transit forecasts and delayed/diverted shipment accounting remain. |
+| AI-01 | Partial | Rule-based colony reviews exist; complete survival, future-security and growth priority scenarios remain. |
+| AI-02 | Partial | Colony finance buckets and limited development commitments exist; project viability, payback and solvency testing remain. |
+| AI-03 | Not implemented | Survey missions, discovery uncertainty and replacement-supply planning remain. |
+| AI-04 | Partial | Two rival commercial actors use physical markets and ships; broader competition, contracts and same-rule verification remain. |
+| SHP-01 | Partial | Ship design, capacity, cargo, fuel costs, location and transit state exist; full compatibility and fuel invariants need wider tests. |
+| SHP-02 | Partial | Manual load, dispatch and freight-contract control exist; full manual playtest and exception handling remain. |
+| SHP-03 | Partial | Basic repeatable outbound/return route exists; multi-waypoint actions, waits, refuelling and blocked-step reporting remain. |
+| CON-01 | Implemented slice | One-off colony-funded physical cargo contracts, escrow, pickup, delivery, deadline and expiry are tested; recurring, bilateral and AI-carried contracts remain. |
+| CON-02 | Not implemented | Passenger contracts, passenger capacity and physical passenger movement are not implemented. |
+| YRD-01 | Partial | Ship purchase and material/time-based commissioning exist; construction progression and completion tests remain. |
+| UI-01 | Partial | System, Worlds, Colonies, Markets, Economy, Companies, Contracts, Fleet, Shipyard and Industry views are reachable; authoritative-state and usability audit remains. |
+| SAV-01 | Partial | Browser local persistence and contract-state migration exist; full save/load round-trip and corruption/duplication tests remain. |
+| TEST-01 | Not implemented | Reproducible 1-, 5- and 10-year simulation report suite remains. |
+| TEST-02 | Not met | The integrated §48 Alpha quality gate has not been demonstrated. |
+
+## Next implementation sequence
+
+1. Add explicit deterministic scheduler, inventory conservation and save/load round-trip tests before extending long-running simulation behaviour.
+2. Complete the physical logistics layer: multi-waypoint route execution, blocked-step reasons, and contract edge cases.
+3. Implement passenger contracts as aggregate people who occupy capacity and move physically.
+4. Complete autonomous colony procurement and executable local market orders, using the same physical inventory and finance constraints as the player.
+5. Complete facility bottlenecks, power allocation, degradation/failures, and the end-to-end industrial recipes.
+6. Add survey/replacement-supply planning and stronger colony/company responses, then run reproducible 1/5/10-year scenarios.
+
+Do not promote this branch to Alpha based on build success or interface completeness. The acceptance gate is the behaviour and playtest evidence defined in §48 of the Master Design Document.
