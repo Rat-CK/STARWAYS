@@ -1,12 +1,12 @@
-# STARWAYS 0.6.1 — Implementation Status
+# STARWAYS 0.6.2 — Implementation Status
 
 **Snapshot:** 29 November 2026  
 **Application package version:** `0.5.3`  
-**Working branch:** `rebuild/0.6.1-celestial-body-foundation`  
+**Working branch:** `rebuild/0.6.2-system-map-interaction`  
 **Design authority:** [Master Design Document v1.0](MASTER_DESIGN_DOCUMENT.md)  
 **Current state:** Pre-Alpha — the §48 Alpha quality gate is not met.
 
-**Latest completed verification:** GitHub Actions run #355 passed at commit `616c4f406eca325fcb3712df145083fd54372167`: 53/53 simulation tests, TypeScript type-check and Vite production build.
+**Latest completed verification:** GitHub Actions run #359 passed at commit `991ad1cf07514e950a39e94630a821dcb0e3a441`: 55/55 simulation tests, TypeScript type-check and Vite production build.
 
 This is the implementation checklist required by §50 of the Master Design Document. Status describes verified behaviour, not the presence of a type, data field or screen. “Implemented slice” is deliberately bounded to the behaviour listed; it does not mean the whole requirement or Alpha scope is complete.
 
@@ -38,7 +38,7 @@ Branch CI verification: GitHub Actions run #355 passed at commit `616c4f406eca32
 
 ## Verified evidence in the current branch
 
-The current simulation suite contains 53 tests. The latest fully verified build is run #355 at commit `616c4f406eca325fcb3712df145083fd54372167`.
+The current simulation suite contains 55 tests. The latest fully verified build is run #359 at commit `991ad1cf07514e950a39e94630a821dcb0e3a441`.
 
 - World catalogue validation rejects environmental classes above the asteroid and moon limits.
 - Marginal market purchases are limited by physical stock and price progressively as stock coverage falls.
@@ -129,15 +129,16 @@ The 0.6.2 branch adds two navigation regression tests. Final CI evidence is pend
 | TEST-01 | Partial | Deterministic 1-, 5- and 10-year checkpoints plus industrial, survey, passenger/workforce, market order, colony procurement and rival fulfilment scenarios run; richer metric reports, balance analysis and multi-seed scenarios remain. |
 | TEST-02 | Not met | The integrated §48 Alpha quality gate has not been demonstrated. |
 
+## 0.6.2 verification
+
+GitHub Actions run #359 passed at commit `991ad1cf07514e950a39e94630a821dcb0e3a441`: 55/55 simulation tests, TypeScript type-check and Vite production build. The production bundle completed successfully in 1.98 seconds.
+
 ## Next implementation sequence
 
-1. Continue the System Map interaction audit with browser-level playtesting across desktop and narrow viewports; check label collisions, selection accuracy and ship/body overlap under dense traffic.
-2. Implement the next planned Planet / Colony / Market dossier iteration without moving economic state back into celestial-body records.
-3. Extend deterministic scheduler, inventory conservation and save/load round-trip tests before extending long-running simulation behaviour; atomic stock-transfer and market-demand policy slices now pass CI.
-2. Complete the physical logistics layer: multi-waypoint route execution, blocked-step reasons, and contract edge cases.
-3. Expand passenger/workforce edge cases: alternate origins, late arrivals, unavailable return ships/fuel and interrupted assignments.
-4. Extend autonomous procurement with explicit production forecasts, substitution/discretionary-demand reductions, more detailed cash budgets and interrupted/lost-shipment handling; the funded buy-order and physical rival/player fulfilment slice is now tested.
-5. Complete facility repair/replacement logistics, the full power allocation/failure cycle, demand-driven specialist production and industrial chain balancing.
-6. Add survey/replacement-supply planning and stronger colony/company responses, then run reproducible 1/5/10-year scenarios.
+1. Continue browser-level System Map playtesting across desktop and narrow viewports; check label collisions, selection accuracy and ship/body overlap under dense traffic.
+2. Implement the planned Planet / Colony / Market dossier iteration without moving economic state back into celestial-body records.
+3. Continue deterministic scheduler, inventory conservation and save/load round-trip coverage before extending long-running simulation behaviour.
+4. Complete the physical logistics layer: multi-waypoint route execution, blocked-step reasons and contract edge cases.
+5. Expand passenger/workforce edge cases, autonomous procurement and colony/company strategic responses; then run reproducible 1/5/10-year scenarios.
 
 Do not promote this branch to Alpha based on build success or interface completeness. The acceptance gate is the behaviour and playtest evidence defined in §48 of the Master Design Document.
