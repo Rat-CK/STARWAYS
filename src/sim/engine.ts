@@ -84,10 +84,6 @@ function addActivity(state: GameState, message: string, kind: GameState["activit
   });
   state.activities = state.activities.slice(0, 60);
 }
-function addCommodityStock(location: Location, id: CommodityId, amount: number): void {
-  location.inventory[id] = round3(Math.max(0, (location.inventory[id] ?? 0) + amount));
-}
-
 export function purchaseGoods(state: GameState, locationId: string, commodityId: CommodityId, quantityT: number): GameState {
   const next = structuredClone(state);
   const location = getLocation(next, locationId);
@@ -330,6 +326,11 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
     }
   }
 
+  // The whole same-minute settlement is atomic: return-fuel decisions see
+  // the full proceeds from every delivery in the batch.
+  const batchRevenue = [...revenueByShip.values()].reduce((sum, amount) => sum + amount, 0);
+  state.credits = round3(state.credits + batchRevenue);
+
   for (const ship of arrivingShips) {
     const destination = destinationByShip.get(ship.id);
     if (!destination) continue;
@@ -338,7 +339,6 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
     const delivered = deliveredByShip.get(ship.id) ?? [];
     const remaining = remainingByShip.get(ship.id) ?? { ...ship.cargo };
 
-    state.credits = round3(state.credits + revenue);
     ship.locationId = destination.id;
     ship.status = "docked";
     ship.destinationId = undefined;
