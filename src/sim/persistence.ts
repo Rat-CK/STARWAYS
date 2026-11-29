@@ -278,6 +278,27 @@ export function deserializeGameState(raw: string | null): GameState {
     for (const item of saved.marketOrders) if (isMarketOrder(item) && !unique.has(item.id)) unique.set(item.id, item);
     fresh.marketOrders = [...unique.values()];
   }
+  if (isRecord(saved.marketPriceHistory)) {
+    const history: GameState["marketPriceHistory"] = {};
+    for (const [key, rawPoints] of Object.entries(saved.marketPriceHistory)) {
+      if (!Array.isArray(rawPoints)) continue;
+      const points = rawPoints.filter((point): point is PlainRecord => isRecord(point)
+        && isFiniteNumber(point.simHours) && point.simHours >= 0
+        && isFiniteNumber(point.stockT) && point.stockT >= 0
+        && isFiniteNumber(point.referencePrice) && point.referencePrice >= 0
+        && isFiniteNumber(point.marginalBuyPrice) && point.marginalBuyPrice >= 0
+        && isFiniteNumber(point.marginalSellPrice) && point.marginalSellPrice >= 0)
+        .map((point) => ({
+          simHours: point.simHours as number,
+          stockT: point.stockT as number,
+          referencePrice: point.referencePrice as number,
+          marginalBuyPrice: point.marginalBuyPrice as number,
+          marginalSellPrice: point.marginalSellPrice as number
+        }));
+      history[key] = points.slice(-180);
+    }
+    fresh.marketPriceHistory = history;
+  }
   if (Array.isArray(saved.contracts)) {
     const unique = new Map<string, CargoTransportContract>();
     for (const item of saved.contracts) {
