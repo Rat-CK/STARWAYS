@@ -401,10 +401,10 @@ function App() {
                       <div className="panel-top compact"><div><span className="eyebrow">LOCAL COMMODITY EXCHANGE</span><h3>{marketLocation.name}</h3><p>Goods remain at their physical location until transported.</p></div></div>
                       <label className="select-wrap intel-market-select">MARKET LOCATION<select value={marketLocationId} onChange={(event) => { setMarketLocationId(event.target.value); selectLocationContext(event.target.value); }}>{game.locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
                       <div className="market-pulse-grid intel-market-pulse"><div><span>PHYSICAL STOCK</span><strong>{tonnes(marketStockTonnes)}</strong></div><div><span>AVAILABLE SURPLUS</span><strong>{tonnes(marketAvailableTonnes)}</strong></div></div>
-                      <div className="section-line"><span>LOCAL COMMODITIES</span><strong>BUY & SELL AT LOCATION</strong></div>
+                      <div className="section-line"><span>LOCAL COMMODITIES</span><strong>AVAILABLE FOR PURCHASE</strong></div>
                       {COMMODITIES.filter((item) => (marketLocation.inventory[item.id] ?? 0) > 0 || (marketLocation.targetStock[item.id] ?? 0) > 0).map((item) => <div className="intel-market-row" key={item.id}><div><strong>{item.shortName}</strong><small>{tonnes(marketLocation.inventory[item.id] ?? 0)} stock · {currency(getMarketPrice(marketLocation, item.id))}/t</small></div><button disabled={getMarketAvailableStock(marketLocation, item.id) < 0.1 || getMarketPrice(marketLocation, item.id) > game.credits} onClick={() => perform(() => purchaseGoods(game, marketLocation.id, item.id, Math.min(1, getMarketAvailableStock(marketLocation, item.id))))}>Buy 1 t</button></div>)}
                       {COMMODITIES.every((item) => (marketLocation.inventory[item.id] ?? 0) <= 0 && (marketLocation.targetStock[item.id] ?? 0) <= 0) && <p className="empty-note">No local commodity records are available.</p>}
-                      <p className="empty-note">For limit orders, detailed price history and the full commodity board, open the Markets workspace from the main navigation in a future iteration.</p>
+                      <p className="empty-note">Limit orders, detailed price history and the full commodity board are not yet included in this compact panel.</p>
                     </div>
                   )}
                 </div>
