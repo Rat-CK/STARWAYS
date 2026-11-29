@@ -599,3 +599,18 @@ select, input { min-height: 31px; padding: 5px 8px; border: 1px solid var(--line
   .market-order-form { grid-template-columns: minmax(0, 1fr); }
   .market-order-row { align-items: flex-start; }
 }
+
+
+.people-contract-heading { margin-top: 22px; }
+.people-contract-list { margin-top: 10px; }
+.people-contract-card { border-left: 2px solid var(--accent); }
+.ship-passenger-capacity {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.ship-passenger-capacity strong { color: var(--text); }

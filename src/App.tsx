@@ -4,7 +4,7 @@ import {
   PackageCheck, Pause, Play, RadioTower, Rocket, ShoppingCart, Ship as ShipIcon, X
 } from "lucide-react";
 import {
-  acceptCargoContract, advanceMinutes, buyShip, cancelMarketOrder, commissionShip, completeCargoContract,
+  acceptCargoContract, acceptPeopleContract, advanceMinutes, boardPeopleContract, buyShip, cancelMarketOrder, commissionShip, completeCargoContract,
   formatDuration, formatGameClock, formatGameDate, getCargoLoadLimit, getDepartureFuelCost,
   getDesign, getMarketPrice, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, purchaseGoods,
   startAutomatedRoute, startFacilityRepair, startResourceSurvey, stopAutomatedRoute
@@ -169,6 +169,17 @@ function App() {
   }
   function collectFreightContract(contractId: string) {
     perform(() => pickupCargoContract(game, contractId));
+  }
+  function acceptPeopleTransport(contractId: string) {
+    if (contractShip) perform(() => acceptPeopleContract(game, contractId, contractShip.id));
+  }
+  function boardPeopleTransport(contractId: string) {
+    perform(() => boardPeopleContract(game, contractId));
+  }
+  function dispatchPeopleTransport(contractId: string) {
+    const contract = game.peopleContracts.find((item) => item.id === contractId);
+    const ship = contract?.assignedShipId ? game.ships.find((item) => item.id === contract.assignedShipId) : undefined;
+    if (contract && ship) perform(() => launchShip(game, ship.id, contract.status === "returning" ? contract.originId : contract.destinationId));
   }
   function dispatchFreightContract(contractId: string) {
     const contract = game.contracts.find((item) => item.id === contractId);
@@ -365,7 +376,7 @@ function App() {
                     })}
                   </select>
                 </label>
-                {contractShip && <span>{getDesign(contractShip.designId).capacityT} t capacity · {contractShip.status.replace("_", " ")}</span>}
+                {contractShip && <span>{getDesign(contractShip.designId).capacityT} t cargo · {getDesign(contractShip.designId).passengerCapacity} berths · {contractShip.status.replace("_", " ")}</span>}
               </div>
               <div className="contract-card-list">
                 {game.contracts.length === 0 && <div className="empty-state"><ClipboardList size={25}/><strong>No freight offers are currently published</strong><span>Colonies will post work when they have a funded need and a viable receiving slot.</span></div>}
@@ -426,13 +437,59 @@ function App() {
                   );
                 })}
               </div>
+
+              <div className="section-line people-contract-heading"><span>PASSENGER & WORKFORCE TRANSPORT</span><strong>{game.peopleContracts.filter((item) => item.status === "available").length} OPEN OFFERS</strong></div>
+              <div className="contract-card-list people-contract-list">
+                {game.peopleContracts.length === 0 && <p className="empty-note">No funded passenger or workforce transport offers are currently published.</p>}
+                {[...game.peopleContracts].sort((left, right) => left.createdAtHours - right.createdAtHours).map((contract) => {
+                  const origin = game.locations.find((item) => item.id === contract.originId);
+                  const destination = game.locations.find((item) => item.id === contract.destinationId);
+                  const assignedShip = contract.assignedShipId ? game.ships.find((item) => item.id === contract.assignedShipId) : undefined;
+                  const design = contractShip ? getDesign(contractShip.designId) : undefined;
+                  const empty = !!contractShip && Object.values(contractShip.cargo).every((value) => !value || value <= 0)
+                    && (contractShip.passengersOnboard ?? 0) === 0;
+                  const canAcceptPeople = !!contractShip && !!design && contract.status === "available"
+                    && contractShip.status === "docked" && contractShip.locationId === contract.originId
+                    && !contractShip.activeContractId && !contractShip.activePeopleContractId && !contractShip.routeOrder
+                    && empty && design.passengerCapacity >= contract.passengerCount;
+                  const canBoardPeople = contract.status === "accepted" && !!assignedShip
+                    && assignedShip.status === "docked" && assignedShip.locationId === contract.originId;
+                  const canDispatchPeople = contract.status === "aboard" && !!assignedShip
+                    && assignedShip.status === "docked" && assignedShip.locationId === contract.originId;
+                  const live = ["available", "accepted", "aboard", "working", "return_due", "returning"].includes(contract.status);
+                  const label = contract.purpose === "workforce" ? "WORKFORCE TERM" : "PASSENGER TRANSFER";
+                  const status = contract.status.replaceAll("_", " ").toUpperCase();
+                  const remaining = contract.status === "working"
+                    ? (contract.workEndsAtHours ?? game.simHours) - game.simHours
+                    : contract.status === "return_due" ? 0 : contract.departureDeadlineHours - game.simHours;
+                  return <article className={`contract-card people-contract-card ${contract.status}`} key={contract.id}>
+                    <div className="contract-card-head"><span className="contract-reference">{contract.id} · {contract.issuerName} · {label}</span><span className={`contract-status ${contract.status}`}>{status}</span></div>
+                    <div className="contract-card-main">
+                      <div><h2>{contract.passengerCount} {contract.purpose === "workforce" ? "contract workers" : "passengers"}</h2>
+                        <p>{origin?.name ?? contract.originId} <span>→</span> {destination?.name ?? contract.destinationId}{contract.purpose === "workforce" ? " → return" : ""}</p>
+                        <small>{contract.status === "working" ? `Employment term: ${formatDuration(Math.max(0, remaining))} remaining` : contract.status === "return_due" ? "Employment term complete · awaiting funded return departure" : contract.status === "returning" ? `Returning aboard ${assignedShip?.name ?? "assigned vessel"}` : `Assigned vessel: ${assignedShip?.name ?? (contract.status === "available" ? "not assigned" : "pending")} · departure deadline: ${formatDuration(Math.max(0, remaining))}`}</small>
+                      </div>
+                      <div className="contract-reward"><span>ESCROWED PAYMENT</span><strong>{currency(contract.rewardCredits)}</strong></div>
+                    </div>
+                    {contract.status === "available" && <button className="action-button primary" disabled={!canAcceptPeople} onClick={() => acceptPeopleTransport(contract.id)}>Accept with {contractShip?.name ?? "selected vessel"}</button>}
+                    {contract.status === "available" && !canAcceptPeople && <p className="contract-hint">Choose an empty company vessel docked at origin with at least {contract.passengerCount} passenger berths.</p>}
+                    {contract.status === "accepted" && <div className="contract-action-row"><span>{canBoardPeople ? "Passengers are ready to embark." : `Waiting for ${assignedShip?.name ?? "assigned vessel"} at origin.`}</span><button className="action-button secondary" disabled={!canBoardPeople} onClick={() => boardPeopleTransport(contract.id)}>Board passengers</button></div>}
+                    {contract.status === "aboard" && <div className="contract-action-row"><span>{assignedShip?.status === "in_transit" ? `${assignedShip.name} is underway · ${formatDuration(assignedShip.journeyRemainingHours)} remaining.` : `${contract.passengerCount} people aboard ${assignedShip?.name ?? "assigned vessel"}.`}</span>{canDispatchPeople && <button className="action-button primary" onClick={() => dispatchPeopleTransport(contract.id)}>Dispatch passengers</button>}</div>}
+                    {contract.status === "working" && <p className="contract-hint">{contract.passengerCount} workers are physically employed at {destination?.name ?? contract.destinationId}. The assigned ship remains allocated until the term expires.</p>}
+                    {contract.status === "return_due" && <p className="contract-hint">The workers have completed their term. Return departure will occur when the assigned vessel and fuel are available.</p>}
+                    {contract.status === "returning" && <p className="contract-hint">The workers have been removed from the colony workforce and are physically aboard the return vessel.</p>}
+                    {(contract.status === "completed" || contract.status === "expired" || contract.status === "breached") && <p className="contract-hint">{contract.status === "completed" ? `Transport completed on ${formatGameDate(contract.completedAtHours ?? game.simHours)}. Escrow paid.` : contract.status === "expired" ? "Departure did not occur before the offer deadline; escrow returned." : "The transport arrived late or its obligations were breached; escrow was refunded."}</p>}
+                    {!live && null}
+                  </article>;
+                })}
+              </div>
             </section>
             <aside className="panel contract-side-panel">
               <span className="eyebrow">CARRIER OPERATIONS</span><h2>How freight work settles</h2>
               <div className="contract-summary-grid">
-                <div><strong>{game.contracts.filter((item) => item.status === "available").length}</strong><span>AVAILABLE</span></div>
-                <div><strong>{game.contracts.filter((item) => item.status === "accepted" || item.status === "picked_up").length}</strong><span>ACTIVE</span></div>
-                <div><strong>{game.contracts.filter((item) => item.status === "completed").length}</strong><span>COMPLETED</span></div>
+                <div><strong>{game.contracts.filter((item) => item.status === "available").length + game.peopleContracts.filter((item) => item.status === "available").length}</strong><span>AVAILABLE</span></div>
+                <div><strong>{game.contracts.filter((item) => item.status === "accepted" || item.status === "picked_up").length + game.peopleContracts.filter((item) => !["available", "completed", "expired", "breached"].includes(item.status)).length}</strong><span>ACTIVE</span></div>
+                <div><strong>{game.contracts.filter((item) => item.status === "completed").length + game.peopleContracts.filter((item) => item.status === "completed").length}</strong><span>COMPLETED</span></div>
               </div>
               <div className="contract-instructions">
                 <div><b>01</b><p><strong>Accept</strong> the offer with a compatible ship docked at the origin. The goods move into company inventory and the destination capacity is reserved.</p></div>
@@ -466,6 +523,7 @@ function App() {
                 <>
                   <div className="panel-top"><div><span className="eyebrow">VESSEL DOSSIER · {selectedShip.id}</span><h1>{selectedShip.name}</h1><p>{selectedDesign.family} · {selectedDesign.propulsion} · {selectedDesign.crewed ? "Crewed" : "Autonomous"}</p></div><span className={`status-pill ${selectedShip.status}`}>{selectedShip.status.replace("_", " ").toUpperCase()}</span></div>
                   <div className="ship-metrics"><div><span>HULL CAPACITY</span><strong>{selectedDesign.capacityT} t</strong></div><div><span>PORT LIMIT</span><strong>{routeOrigin ? getCargoLoadLimit(routeOrigin, selectedDesign) : selectedDesign.capacityT} t</strong></div><div><span>TRAVEL TIME</span><strong>{formatDuration(selectedDesign.travelHours)}</strong></div><div><span>DEPARTURE COST</span><strong>{currency(routeOrigin ? getDepartureFuelCost(routeOrigin, selectedDesign) : selectedDesign.fuelCostPerTrip)}</strong></div></div>
+                  <div className="ship-passenger-capacity"><span>PASSENGER BERTHS</span><strong>{selectedShip.passengersOnboard ?? 0} / {selectedDesign.passengerCapacity}</strong></div>
                   <CargoBay designId={selectedShip.designId} cargo={selectedShip.cargo}/>
                   {selectedShip.routeOrder && <div className="route-status"><strong>AUTOMATED ROUTE · {selectedShip.routeOrder.repeat ? "REPEATING" : "FINAL CYCLE"}</strong><span>{game.locations.find((item) => item.id === selectedShip.routeOrder?.originId)?.name} → {(selectedShip.routeOrder.waypoints ?? [selectedShip.routeOrder.destinationId]).map((id) => game.locations.find((item) => item.id === id)?.name ?? id).join(" → ")}{(selectedShip.routeOrder.waypoints ?? [selectedShip.routeOrder.destinationId]).at(-1) === selectedShip.routeOrder.originId ? "" : " → base"}</span><small>Next leg: {game.locations.find((item) => item.id === selectedShip.routeOrder?.destinationId)?.name}</small><button onClick={stopRoute}>Stop after current cycle</button></div>}
                   {selectedShip.status === "in_transit" && <div className="journey-status"><strong>IN TRANSIT</strong><span>Arrival at {game.locations.find((item) => item.id === selectedShip.destinationId)?.name} in {formatDuration(selectedShip.journeyRemainingHours)}</span><div className="progress-track"><i style={{ width: `${100 - selectedShip.journeyRemainingHours / Math.max(1, selectedShip.journeyTotalHours) * 100}%` }}/></div></div>}
@@ -509,7 +567,8 @@ function App() {
                       <span className="eyebrow">{design.family.toUpperCase()} · {design.propulsion.toUpperCase()}</span>
                       <h2>{design.name}</h2><p>{design.description}</p>
                       <div className="shipyard-specs">
-                        <div><span>CAPACITY</span><strong>{design.capacityT} t</strong></div>
+                        <div><span>CARGO</span><strong>{design.capacityT} t</strong></div>
+                        <div><span>PASSENGERS</span><strong>{design.passengerCapacity}</strong></div>
                         <div><span>TRAVEL</span><strong>{formatDuration(design.travelHours)}</strong></div>
                         <div><span>BUILD TIME</span><strong>{formatDuration(design.productionHours)}</strong></div>
                       </div>
