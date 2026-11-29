@@ -12,6 +12,11 @@ export interface MarketOrderMatch {
  * The earlier resting order sets the execution price. This module is pure:
  * inventory and escrow settlement remain the simulation engine's responsibility.
  */
+function isEarlierOrder(a: MarketOrder, b: MarketOrder): boolean {
+  return a.createdAtHours < b.createdAtHours
+    || (a.createdAtHours === b.createdAtHours && a.id.localeCompare(b.id) <= 0);
+}
+
 export function findCrossCompanyMatches(orders: readonly MarketOrder[]): MarketOrderMatch[] {
   const active = orders.filter((order) =>
     (order.status === "open" || order.status === "partial") && order.remainingT > 0
@@ -39,7 +44,7 @@ export function findCrossCompanyMatches(orders: readonly MarketOrder[]): MarketO
         buyOrderId: buy.id,
         sellOrderId: sell.id,
         quantityT,
-        executionPriceCreditsPerT: buy.createdAtHours <= sell.createdAtHours
+        executionPriceCreditsPerT: isEarlierOrder(buy, sell)
           ? buy.limitPriceCreditsPerT
           : sell.limitPriceCreditsPerT
       });
