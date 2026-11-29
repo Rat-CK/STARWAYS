@@ -193,7 +193,9 @@ function App() {
     perform(() => completeCargoContract(game, contractId));
   }
   const tabs: Array<{ id: Page; label: string }> = [
-    { id: "system", label: "System" }, { id: "markets", label: "Markets" },
+    { id: "system", label: "System" }, { id: "worlds", label: "Worlds" },
+    { id: "colonies", label: "Colonies" }, { id: "markets", label: "Markets" },
+    { id: "economy", label: "Economy" }, { id: "companies", label: "Companies" },
     { id: "contracts", label: "Contracts" }, { id: "fleet", label: "Fleet" },
     { id: "shipyard", label: "Shipyard" }, { id: "industry", label: "Industry" }
   ];
