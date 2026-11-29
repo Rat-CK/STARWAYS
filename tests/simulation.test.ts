@@ -1303,7 +1303,7 @@ test("loading a ship can purchase local market stock directly into its hold", ()
   assert.equal(loadedEarth.companyInventory.food, 0, "market purchases must not enter a company stockpile");
   assert.equal(loadedEarth.inventory.food, stockBefore - quantity, "the market transfers physical stock to the ship");
   assert.ok(loaded.credits < creditsBefore, "the purchase is paid for at pickup");
-  assert.equal(loaded.marketTrades.at(-1)?.quantityT, quantity);
+  assert.equal(loaded.marketTrades[loaded.marketTrades.length - 1]?.quantityT, quantity);
 });
 
 test("physical player freight fulfils a colony buy order and releases payment from escrow", () => {
