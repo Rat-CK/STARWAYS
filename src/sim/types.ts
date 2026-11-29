@@ -202,6 +202,8 @@ export interface AICompany {
   dailyOperatingCostCredits: number;
   lastMarketReviewHours: number;
   active: boolean;
+  /** Physical goods owned by this company, indexed by local warehouse. */
+  warehouseInventory?: Record<string, Partial<Record<CommodityId, number>>>;
 }
 export interface ShipDesign {
   id: string;
@@ -326,7 +328,7 @@ export interface PeopleTransportContract {
 export interface MarketOrder {
   id: string;
   locationId: string;
-  ownerCompanyId: "player";
+  ownerCompanyId: string;
   side: "buy" | "sell";
   commodityId: CommodityId;
   quantityT: number;
