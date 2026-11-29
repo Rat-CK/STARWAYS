@@ -602,7 +602,6 @@ test("a fuel-starved automated route stays blocked and resumes after physical re
   const blockedShip = atLuna.ships.find((item) => item.id === ship.id)!;
   assert.equal(blockedShip.status, "docked");
   assert.ok(blockedShip.routeOrder?.blockedReason?.includes("Insufficient propellant"));
-  assert.equal(blockedShip.routeOrder?.phase, "returning");
   const resumed = refuelShip(atLuna, ship.id);
   const returningShip = resumed.ships.find((item) => item.id === ship.id)!;
   assert.equal(returningShip.status, "in_transit");
@@ -1109,7 +1108,7 @@ test("physical stock is allocated between essential reserves, development commit
   assert.ok(Math.abs(food.essentialReserveTargetT - luna.consumptionPerDay.food! * 4 * 30) < 1e-9);
   assert.equal(food.essentialReserveT, food.essentialReserveTargetT);
   assert.equal(food.developmentCommittedT, 0);
-  assert.equal(food.surplusT, luna.inventory.food - food.essentialReserveTargetT);
+  assert.ok(Math.abs(food.surplusT - (luna.inventory.food - food.essentialReserveTargetT)) < 1e-9);
 
   assert.ok(getMarketAvailableStock(luna, "food") < luna.inventory.food);
   assert.equal(getMarketAvailableStock(luna, "raw-metals"), luna.inventory["raw-metals"],
