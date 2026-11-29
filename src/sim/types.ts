@@ -219,6 +219,7 @@ export interface Ship {
   name: string;
   designId: string;
   ownerCompanyId?: string;
+  activeContractId?: string;
   locationId: string;
   status: "docked" | "in_transit" | "maintenance";
   destinationId?: string;
@@ -254,6 +255,23 @@ export interface CargoTransportContract {
   escrowedCredits: number;
 }
 
+export interface TransportContract {
+  id: string;
+  issuerLocationId: string;
+  originLocationId: string;
+  destinationLocationId: string;
+  commodityId: CommodityId;
+  quantityT: number;
+  freightRewardCredits: number;
+  createdAtHours: number;
+  deadlineHours: number;
+  status: "open" | "accepted" | "completed" | "expired" | "cancelled";
+  assignedCompanyId?: string;
+  assignedShipId?: string;
+  acceptedAtHours?: number;
+  completedAtHours?: number;
+  deliveredT: number;
+}
 export interface Activity {
   id: string;
   simHours: number;
@@ -269,12 +287,13 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 6;
+  schemaVersion: 7;
   simHours: number;
   credits: number;
   locations: Location[];
   worlds: WorldProfile[];
   companies: AICompany[];
+  contracts: TransportContract[];
   ships: Ship[];
   shipyardStock: Record<string, number>;
   shipyardMaterials: { metals: number; machinery: number };
