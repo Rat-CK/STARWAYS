@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "../src/sim/markets";
 import { COMMODITIES, createInitialState } from "../src/sim/seed";
-import { acceptCargoContract, advanceHours, cancelMarketOrder, getDepartureFuelCost, getDesign, launchShip, pickupCargoContract, placeMarketOrder, purchaseGoods, startAutomatedRoute, startFacilityRepair, startResourceSurvey } from "../src/sim/engine";
+import { acceptCargoContract, acceptPeopleContract, advanceHours, boardPeopleContract, cancelMarketOrder, getDepartureFuelCost, getDesign, launchShip, pickupCargoContract, placeMarketOrder, purchaseGoods, startAutomatedRoute, startFacilityRepair, startResourceSurvey } from "../src/sim/engine";
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
 import { WORLD_PROFILES } from "../src/sim/worlds";
@@ -94,8 +94,14 @@ test("new game publishes only escrow-funded freight backed by physical stock and
   assert.equal(feedstockOffer!.originId, "belt-prospect-01");
   assert.equal(feedstockOffer!.quantityT, 4);
   assert.ok(state.contracts.filter((contract) => contract.commodityId !== "raw-metals").every((contract) => contract.originId === "earth-surface"));
-  assert.equal(luna.colony!.finances.availableCapital, 8_500);
-  assert.equal(luna.colony!.finances.committedFunds, 101_500);
+  assert.equal(luna.colony!.finances.availableCapital, 1_100);
+  assert.equal(luna.colony!.finances.committedFunds, 108_900);
+  assert.equal(state.peopleContracts.length, 2);
+  assert.ok(state.peopleContracts.every((contract) => contract.status === "available"));
+  assert.ok(state.peopleContracts.every((contract) => contract.escrowedCredits === contract.rewardCredits));
+  assert.ok(state.peopleContracts.some((contract) => contract.purpose === "passenger"));
+  const workforceOffer = state.peopleContracts.find((contract) => contract.purpose === "workforce")!;
+  assert.equal(workforceOffer.employmentTermHours, 18 * 30 * 24);
 });
 
 test("freight contract acceptance, pickup, travel and escrow settlement move physical cargo exactly once", () => {
@@ -188,6 +194,13 @@ test("save/load round-trip preserves dynamic world, colony, industry, fleet, fin
   state.shipyardMaterials.metals = 8.25;
   state.shipyardStock["light-courier"] = 2;
   state.nextContractNumber = 29;
+  state.nextPeopleContractNumber = 7;
+  const peopleContract = state.peopleContracts.find((item) => item.purpose === "workforce")!;
+  peopleContract.status = "working";
+  peopleContract.assignedShipId = "HF-001";
+  peopleContract.sourcePopulation = { general: peopleContract.passengerCount };
+  peopleContract.workEndsAtHours = state.simHours + 72;
+  state.ships.find((ship) => ship.id === "HF-001")!.activePeopleContractId = peopleContract.id;
   state.randomSeed = 991_827;
 
   const restored = deserializeGameState(serializeGameState(state));
@@ -217,6 +230,9 @@ test("save/load round-trip preserves dynamic world, colony, industry, fleet, fin
   assert.equal(restored.shipyardMaterials.metals, 8.25);
   assert.equal(restored.shipyardStock["light-courier"], 2);
   assert.equal(restored.nextContractNumber, 29);
+  assert.equal(restored.nextPeopleContractNumber, 7);
+  assert.deepEqual(restored.peopleContracts.find((item) => item.id === peopleContract.id), peopleContract);
+  assert.equal(restored.ships.find((ship) => ship.id === "HF-001")!.activePeopleContractId, peopleContract.id);
   assert.equal(restored.randomSeed, 991_827);
 });
 
@@ -235,13 +251,14 @@ test("legacy save migration keeps saved stocks and time without inventing new-ga
   const earth = restored.locations.find((location) => location.id === "earth-surface")!;
   const luna = restored.locations.find((location) => location.id === "luna-surface")!;
 
-  assert.equal(restored.schemaVersion, 9);
+  assert.equal(restored.schemaVersion, 10);
   assert.equal(restored.simHours, 48);
   assert.equal(restored.credits, 12_345);
   assert.equal(earth.inventory.food, 125);
   assert.equal(luna.inventory.water, 18.5);
   assert.ok(luna.colony, "new colony defaults are supplied to older saves");
   assert.equal(restored.contracts.length, 0);
+  assert.equal(restored.peopleContracts.length, 0);
   assert.equal(luna.colony!.finances.availableCapital, 65_000);
   assert.equal(luna.colony!.finances.committedFunds, 45_000);
 });
@@ -253,6 +270,8 @@ test("corrupt or structurally invalid saves fall back to a fresh playable scenar
   assert.equal(invalid.simHours, 0);
   assert.equal(corrupt.contracts.length, 4);
   assert.equal(invalid.contracts.length, 4);
+  assert.equal(corrupt.peopleContracts.length, 2);
+  assert.equal(invalid.peopleContracts.length, 2);
 });
 
 
@@ -261,6 +280,9 @@ function assertLongRunInvariants(state: GameState, year: number): void {
   assert.ok(state.contracts.length < 500 * year, "contract history should grow at a bounded offer cadence");
   assert.ok(new Set(state.contracts.map((contract) => contract.id)).size === state.contracts.length);
   assert.ok(state.nextContractNumber > state.contracts.length);
+  assert.ok(new Set(state.peopleContracts.map((contract) => contract.id)).size === state.peopleContracts.length);
+  assert.ok(state.peopleContracts.length <= 300, "people contract history must remain bounded");
+  assert.ok(state.nextPeopleContractNumber > 0);
 
   for (const location of state.locations) {
     for (const commodity of COMMODITIES) {
@@ -275,6 +297,11 @@ function assertLongRunInvariants(state: GameState, year: number): void {
       assert.ok(deposit.remainingReserveT <= deposit.initialReserveT + 0.001);
     }
     assert.ok(Number.isFinite(location.population) && location.population >= 0);
+    if (location.colony?.populationGroups) {
+      const groups = location.colony.populationGroups;
+      const groupTotal = groups.residents + groups.contractWorkers + groups.rotationalWorkers + groups.dependants + groups.visitors;
+      assert.ok(Math.abs(groupTotal - location.population) < 0.01, location.name + " population groups must conserve people");
+    }
     if (location.colony) {
       for (const amount of Object.values(location.colony.finances)) {
         if (typeof amount === "number") assert.ok(Number.isFinite(amount));
@@ -287,6 +314,14 @@ function assertLongRunInvariants(state: GameState, year: number): void {
   }
 
   const activeShipIds = new Set<string>();
+  for (const ship of state.ships) {
+    const design = getDesign(ship.designId);
+    assert.ok((ship.passengersOnboard ?? 0) >= 0);
+    assert.ok((ship.passengersOnboard ?? 0) <= design.passengerCapacity);
+    if (ship.activePeopleContractId) {
+      assert.ok(state.peopleContracts.some((contract) => contract.id === ship.activePeopleContractId), ship.name + " must reference a valid people contract");
+    }
+  }
   for (const contract of state.contracts) {
     assert.ok(Number.isFinite(contract.escrowedCredits) && contract.escrowedCredits >= 0);
     if (contract.status === "available") {
@@ -685,6 +720,94 @@ test("rival carriers physically fulfil colony-funded freight contracts through l
   assert.equal(arrivedShip.cargo.food ?? 0, 0);
   assert.ok(finalCompany.credits > balanceAfterFuel, "the carrier receives the colony's escrow only after physical delivery");
   assert.ok(delivered.activities.some((activity) => activity.message.includes(carrier.name + " accepted and dispatched " + offer.id)));
+});
+
+
+test("passenger contracts remove people from origin, occupy berths and disembark on arrival", () => {
+  const initial = createInitialState();
+  initial.companies.forEach((company) => { company.active = false; });
+  const contract = initial.peopleContracts.find((item) => item.purpose === "passenger")!;
+  const ship = initial.ships.find((item) => item.id === "SW-001")!;
+  const design = getDesign(ship.designId);
+  const earthBefore = initial.locations.find((item) => item.id === contract.originId)!.population;
+  const lunaBefore = initial.locations.find((item) => item.id === contract.destinationId)!.population;
+  const creditsBefore = initial.credits;
+
+  const accepted = acceptPeopleContract(initial, contract.id, ship.id);
+  assert.throws(() => launchShip(accepted, ship.id, contract.destinationId), /passenger|contract/i);
+  const boarded = boardPeopleContract(accepted, contract.id);
+  const boardedShip = boarded.ships.find((item) => item.id === ship.id)!;
+  const boardedEarth = boarded.locations.find((item) => item.id === contract.originId)!;
+  assert.equal(boardedShip.passengersOnboard, contract.passengerCount);
+  assert.equal(boardedEarth.population, earthBefore - contract.passengerCount);
+  assert.equal(boarded.peopleContracts.find((item) => item.id === contract.id)!.status, "aboard");
+
+  const dispatched = launchShip(boarded, ship.id, contract.destinationId);
+  const arrived = advanceHours(dispatched, design.travelHours);
+  const deliveredContract = arrived.peopleContracts.find((item) => item.id === contract.id)!;
+  const deliveredShip = arrived.ships.find((item) => item.id === ship.id)!;
+  const luna = arrived.locations.find((item) => item.id === contract.destinationId)!;
+  assert.equal(deliveredContract.status, "completed");
+  assert.equal(deliveredContract.escrowedCredits, 0);
+  assert.equal(deliveredShip.passengersOnboard, 0);
+  assert.equal(deliveredShip.activePeopleContractId, undefined);
+  assert.equal(luna.population, lunaBefore + contract.passengerCount);
+  assert.equal(luna.colony!.populationGroups!.visitors, contract.passengerCount);
+  assert.equal(arrived.locations.find((item) => item.id === contract.originId)!.population, earthBefore - contract.passengerCount);
+  const fuel = getDepartureFuelCost(initial.locations.find((item) => item.id === contract.originId)!, design);
+  assert.equal(arrived.credits, creditsBefore - fuel + contract.rewardCredits);
+  assert.equal(initial.locations.find((item) => item.id === contract.originId)!.population, earthBefore, "commands must not mutate their input state");
+});
+
+test("workforce contracts move aggregate workers for a fixed term and physically return them", () => {
+  const initial = createInitialState();
+  initial.companies.forEach((company) => { company.active = false; });
+  const contract = initial.peopleContracts.find((item) => item.purpose === "workforce")!;
+  contract.employmentTermHours = 48;
+  const ship = initial.ships.find((item) => item.id === "SW-001")!;
+  const design = getDesign(ship.designId);
+  const earthBefore = initial.locations.find((item) => item.id === contract.originId)!.population;
+  const lunaBefore = initial.locations.find((item) => item.id === contract.destinationId)!;
+  const workersBefore = lunaBefore.colony!.populationGroups!.contractWorkers;
+  const creditsBefore = initial.credits;
+
+  const accepted = acceptPeopleContract(initial, contract.id, ship.id);
+  const boarded = boardPeopleContract(accepted, contract.id);
+  assert.equal(boarded.ships.find((item) => item.id === ship.id)!.passengersOnboard, contract.passengerCount);
+  const outbound = launchShip(boarded, ship.id, contract.destinationId);
+  const atColony = advanceHours(outbound, design.travelHours);
+  const workingContract = atColony.peopleContracts.find((item) => item.id === contract.id)!;
+  const workingShip = atColony.ships.find((item) => item.id === ship.id)!;
+  const staffedLuna = atColony.locations.find((item) => item.id === contract.destinationId)!;
+  assert.equal(workingContract.status, "working");
+  assert.equal(workingContract.workEndsAtHours, design.travelHours + 48);
+  assert.equal(workingShip.status, "docked");
+  assert.equal(workingShip.passengersOnboard, 0);
+  assert.equal(staffedLuna.colony!.populationGroups!.contractWorkers, workersBefore + contract.passengerCount);
+  assert.equal(staffedLuna.population, lunaBefore.population + contract.passengerCount);
+
+  const returning = advanceHours(atColony, 48);
+  const returnContract = returning.peopleContracts.find((item) => item.id === contract.id)!;
+  const returnShip = returning.ships.find((item) => item.id === ship.id)!;
+  const returnedFromColony = returning.locations.find((item) => item.id === contract.destinationId)!;
+  assert.equal(returnContract.status, "returning");
+  assert.equal(returnShip.status, "in_transit");
+  assert.equal(returnShip.passengersOnboard, contract.passengerCount);
+  assert.equal(returnShip.destinationId, contract.originId);
+  assert.equal(returnedFromColony.colony!.populationGroups!.contractWorkers, workersBefore);
+  assert.equal(returnedFromColony.population, lunaBefore.population);
+
+  const completed = advanceHours(returning, design.travelHours);
+  const completedContract = completed.peopleContracts.find((item) => item.id === contract.id)!;
+  const completedShip = completed.ships.find((item) => item.id === ship.id)!;
+  assert.equal(completedContract.status, "completed");
+  assert.equal(completedContract.escrowedCredits, 0);
+  assert.equal(completedShip.passengersOnboard, 0);
+  assert.equal(completedShip.activePeopleContractId, undefined);
+  assert.equal(completed.locations.find((item) => item.id === contract.originId)!.population, earthBefore);
+  const outboundFuel = getDepartureFuelCost(initial.locations.find((item) => item.id === contract.originId)!, design);
+  const returnFuel = getDepartureFuelCost(lunaBefore, design);
+  assert.equal(completed.credits, creditsBefore - outboundFuel - returnFuel + contract.rewardCredits);
 });
 
 test("one-year simulation preserves physical inventory, deposit, fleet and contract invariants", () => {
