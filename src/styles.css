@@ -360,3 +360,72 @@ select, input { min-height: 31px; padding: 5px 8px; border: 1px solid var(--line
 @media (max-width: 520px) {
   .shipyard-cards { grid-template-columns: 1fr; padding: 9px; }
 }
+
+/* 0.5.5 world, colony and system-economy dossiers */
+.worlds-layout, .colonies-layout, .economy-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.world-register { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 620px; border-top: 1px solid var(--line-soft); }
+.world-list { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-right: 1px solid var(--line); background: #10181d; }
+.world-list button { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px; border: 1px solid transparent; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.world-list button.selected { border-color: var(--line); background: #1a282e; }
+.world-list button span, .world-list button strong, .world-list button small { display: block; }
+.world-list button span { min-width: 0; }
+.world-list button strong { font-size: 11px; }
+.world-list button small { margin-top: 4px; color: var(--muted); font-size: 9px; text-transform: capitalize; }
+.world-list button>b { flex: 0 0 auto; color: var(--accent); font-size: 9px; }
+.world-dossier { min-width: 0; padding: 15px; }
+.world-metrics { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); border: 1px solid var(--line); margin-bottom: 16px; }
+.world-metrics>div { min-width: 0; display: grid; gap: 5px; padding: 10px; border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }
+.world-metrics span, .world-metrics strong { display: block; }
+.world-metrics span { color: var(--dim); font-size: 8px; letter-spacing: .08em; }
+.world-metrics strong { font-size: 12px; }
+.world-profile-columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; margin: 8px 0 16px; }
+.world-detail-row { display: flex; justify-content: space-between; gap: 10px; padding: 7px 2px; border-bottom: 1px solid var(--line-soft); font-size: 10px; }
+.world-detail-row span { color: var(--muted); }
+.world-detail-row strong { text-align: right; font-size: 9px; }
+.world-constraint-list { display: grid; gap: 6px; margin: 8px 0 18px; padding-left: 18px; color: var(--muted); font-size: 10px; }
+.terraform-row { display: grid; grid-template-columns: 115px minmax(0,1fr); gap: 10px; align-items: center; margin: 9px 0 14px; }
+.terraform-row>div:first-child { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 9px; }
+.terraform-row strong { color: var(--text); }
+.market-select-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 9px; }
+.market-select-controls .select-wrap { min-width: 145px; }
+.market-select-controls input { width: 95px; }
+.trade-buttons { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 110px; }
+.trade-buttons>strong { font-size: 10px; }
+.trade-buttons>small { color: var(--muted); font-size: 8px; }
+.colony-dossier { margin: 0 14px 18px; padding: 14px; border: 1px solid var(--line); background: #111a1f; }
+.population-groups { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); margin: 12px 0; border: 1px solid var(--line); }
+.population-groups>div { display: grid; gap: 5px; padding: 9px; border-right: 1px solid var(--line-soft); }
+.population-groups>div:last-child { border-right: 0; }
+.population-groups strong { font-size: 14px; }
+.population-groups span { color: var(--dim); font-size: 7px; letter-spacing: .06em; }
+.capacity-lines { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-bottom: 15px; }
+.capacity-lines>div { display: flex; justify-content: space-between; gap: 8px; padding: 8px; background: #182328; font-size: 9px; }
+.capacity-lines span { color: var(--muted); }
+.indicator-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 16px; margin: 10px 0 14px; }
+.indicator-row { display: grid; gap: 6px; }
+.indicator-row>div:first-child { display: flex; justify-content: space-between; gap: 8px; font-size: 9px; }
+.indicator-row span { color: var(--muted); }
+.indicator-row strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.cdl-readiness { margin: 14px 0; padding: 10px; border: 1px solid var(--line); background: #182328; }
+.cdl-readiness>div { display: flex; justify-content: space-between; gap: 10px; font-size: 10px; }
+.cdl-readiness span { color: var(--muted); font-size: 8px; letter-spacing: .06em; }
+.cdl-readiness p { margin: 7px 0 0; color: var(--muted); font-size: 9px; line-height: 1.5; }
+.economy-location { padding: 12px 14px 16px; border-top: 1px solid var(--line); }
+.economy-table-head, .economy-table-row { display: grid; grid-template-columns: minmax(130px,1.4fr) repeat(4,minmax(100px,1fr)); gap: 8px; align-items: center; }
+.economy-table-head { padding: 8px 6px; color: var(--dim); font-size: 8px; letter-spacing: .07em; }
+.economy-table-row { padding: 7px 6px; border-top: 1px solid var(--line-soft); font-size: 9px; }
+.economy-table-row strong { font-variant-numeric: tabular-nums; }
+@media (max-width: 850px) {
+  .world-register { grid-template-columns: 1fr; }
+  .world-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); border-right: 0; border-bottom: 1px solid var(--line); }
+  .world-profile-columns { grid-template-columns: 1fr; }
+  .economy-location { overflow-x: auto; }
+  .economy-table-head, .economy-table-row { min-width: 620px; }
+}
+@media (max-width: 600px) {
+  .world-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .population-groups { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .population-groups>div { border-bottom: 1px solid var(--line-soft); }
+  .capacity-lines, .indicator-grid { grid-template-columns: 1fr; }
+  .market-select-controls { width: 100%; }
+}
