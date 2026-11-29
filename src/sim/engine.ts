@@ -230,8 +230,16 @@ function matchMarketOrdersAtLocation(state: GameState, locationId: string, commo
 }
 
 function processMarketOrderExpiries(state: GameState): void {
+  const scheduledExpiry = state.nextMarketOrderExpiryHours ?? 0;
+  if (scheduledExpiry > 0 && state.simHours + 1e-8 < scheduledExpiry) return;
+
+  let nextExpiry = Infinity;
   for (const order of state.marketOrders) {
-    if (!isActiveMarketOrder(order) || state.simHours + 1e-8 < order.expiresAtHours) continue;
+    if (!isActiveMarketOrder(order)) continue;
+    if (state.simHours + 1e-8 < order.expiresAtHours) {
+      nextExpiry = Math.min(nextExpiry, order.expiresAtHours);
+      continue;
+    }
     const location = state.locations.find((item) => item.id === order.locationId);
     if (order.side === "buy") {
       changeCompanyCredits(state, order.ownerCompanyId, order.escrowedFundsCredits);
@@ -244,6 +252,7 @@ function processMarketOrderExpiries(state: GameState): void {
     order.status = "expired";
     addActivity(state, "Market order " + order.id + " expired at " + (location?.name ?? order.locationId) + "; its unfilled reservation was released.", "trade");
   }
+  state.nextMarketOrderExpiryHours = Number.isFinite(nextExpiry) ? nextExpiry : 0;
 }
 
 function processMarketOrders(state: GameState): void {
@@ -305,6 +314,9 @@ export function placeMarketOrder(
   };
   next.marketOrders.push(order);
   next.nextMarketOrderNumber = number + 1;
+  next.nextMarketOrderExpiryHours = next.nextMarketOrderExpiryHours && next.nextMarketOrderExpiryHours > 0
+    ? Math.min(next.nextMarketOrderExpiryHours, order.expiresAtHours)
+    : order.expiresAtHours;
   addActivity(next, side.toUpperCase() + " order " + order.id + " placed at " + location.name + ": " + quantity.toFixed(3) + " t " + commodityDefinition(commodityId).shortName + " at limit " + limitPrice.toLocaleString("en-GB") + " cr/t.", "trade");
   matchMarketOrdersAtLocation(next, locationId, commodityId);
   return next;
@@ -1839,6 +1851,9 @@ function refreshAICompanyMarketOrders(state: GameState): void {
     company.credits = round3(company.credits - escrowedFundsCredits);
     state.marketOrders.push(order);
     state.nextMarketOrderNumber = number + 1;
+    state.nextMarketOrderExpiryHours = state.nextMarketOrderExpiryHours && state.nextMarketOrderExpiryHours > 0
+      ? Math.min(state.nextMarketOrderExpiryHours, order.expiresAtHours)
+      : order.expiresAtHours;
     addActivity(state,
       company.name + " posted a funded local buy order for " + quantityT.toFixed(1) + " t of "
         + commodityDefinition(commodityId).shortName + " at " + location.name + ".",
