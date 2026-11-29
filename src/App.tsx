@@ -352,8 +352,8 @@ function App() {
                 const commodity = COMMODITIES.find((item) => item.id === order.commodityId);
                 const filled = order.quantityT - order.remainingT;
                 return <div className="market-order-row" key={order.id}>
-                  <div><strong>{order.id} · {order.side.toUpperCase()} {commodity?.shortName ?? order.commodityId}</strong><small>{filled.toFixed(2)} t filled · {order.remainingT.toFixed(2)} t remaining · limit {currency(order.limitPriceCreditsPerT)}/t</small><small>Expires in {formatDuration(Math.max(0, order.expiresAtHours - game.simHours))}{order.side === "buy" ? " · " + currency(order.escrowedFundsCredits) + " reserved" : " · physical stock reserved"}</small></div>
-                  <button className="text-action" onClick={() => withdrawMarketOrder(order.id)}>Withdraw</button>
+                  <div><strong>{order.id} · {order.ownerCompanyId === "player" ? "STARWAYS" : (game.companies.find((company) => company.id === order.ownerCompanyId)?.name ?? order.ownerCompanyId)} · {order.side.toUpperCase()} {commodity?.shortName ?? order.commodityId}</strong><small>{filled.toFixed(2)} t filled · {order.remainingT.toFixed(2)} t remaining · limit {currency(order.limitPriceCreditsPerT)}/t</small><small>Expires in {formatDuration(Math.max(0, order.expiresAtHours - game.simHours))}{order.side === "buy" ? " · " + currency(order.escrowedFundsCredits) + " reserved" : " · physical stock reserved"}</small></div>
+                  <button className="text-action" disabled={order.ownerCompanyId !== "player"} onClick={() => withdrawMarketOrder(order.id)}>{order.ownerCompanyId === "player" ? "Withdraw" : "Rival order"}</button>
                 </div>;
               })}
               <div className="colony-procurement-panel">
