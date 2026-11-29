@@ -130,14 +130,26 @@ export function consumeLocalDemandStock(
   const canReallocateForContinuity = ESSENTIAL_COMMODITIES.has(commodityId);
   const consumableT = canReallocateForContinuity ? buckets.physicalT : uncommittedT;
   const consumedT = round3(Math.min(requested, consumableT));
-  const reallocatedDevelopmentT = canReallocateForContinuity
+  const crisisReleaseT = canReallocateForContinuity
     ? round3(Math.min(buckets.developmentCommittedT, Math.max(0, consumedT - uncommittedT)))
     : 0;
+  const remainingPhysicalT = round3(Math.max(0, buckets.physicalT - consumedT));
+  let reallocatedDevelopmentT = crisisReleaseT;
 
-  if (reallocatedDevelopmentT > 0) {
-    releaseDevelopmentStock(location, commodityId, reallocatedDevelopmentT);
+  if (canReallocateForContinuity && location.stockAllocations?.[commodityId]) {
+    // Any project allocation that no longer fits above the essential reserve
+    // becomes essential continuity stock rather than a phantom commitment.
+    const remainingRecorded = nonNegative(location.stockAllocations[commodityId]?.developmentCommittedT);
+    const allowedDevelopmentT = Math.max(0, remainingPhysicalT - getEssentialReserveTargetT(location, commodityId));
+    const nextRecorded = Math.min(Math.max(0, remainingRecorded - crisisReleaseT), allowedDevelopmentT);
+    const additionalRelease = Math.max(0, remainingRecorded - crisisReleaseT - nextRecorded);
+    location.stockAllocations[commodityId] = { developmentCommittedT: round3(nextRecorded) };
+    reallocatedDevelopmentT = round3(crisisReleaseT + additionalRelease);
+  } else if (crisisReleaseT > 0) {
+    releaseDevelopmentStock(location, commodityId, crisisReleaseT);
   }
-  location.inventory[commodityId] = round3(Math.max(0, buckets.physicalT - consumedT));
+
+  location.inventory[commodityId] = remainingPhysicalT;
   return { consumedT, reallocatedDevelopmentT };
 }
 
