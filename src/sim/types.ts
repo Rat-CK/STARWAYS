@@ -327,6 +327,23 @@ export interface MarketOrder {
   escrowedFundsCredits: number;
 }
 
+export type ColonyProcurementPriority = "emergency" | "operational" | "reserve";
+export type ColonyProcurementOrderStatus = "open" | "partial" | "filled" | "cancelled" | "expired";
+
+export interface ColonyProcurementOrder {
+  id: string;
+  locationId: string;
+  commodityId: CommodityId;
+  quantityT: number;
+  remainingT: number;
+  priority: ColonyProcurementPriority;
+  limitPriceCreditsPerT: number;
+  createdAtHours: number;
+  expiresAtHours: number;
+  status: ColonyProcurementOrderStatus;
+  escrowedFundsCredits: number;
+}
+
 export interface Activity {
   id: string;
   simHours: number;
@@ -342,7 +359,7 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 10;
+  schemaVersion: 11;
   simHours: number;
   credits: number;
   locations: Location[];
@@ -356,6 +373,7 @@ export interface GameState {
   marketOrders: MarketOrder[];
   contracts: CargoTransportContract[];
   peopleContracts: PeopleTransportContract[];
+  colonyProcurementOrders: ColonyProcurementOrder[];
   activities: Activity[];
   nextShipNumber: number;
   nextOrderNumber: number;
@@ -363,6 +381,7 @@ export interface GameState {
   nextSurveyNumber: number;
   nextMarketOrderNumber: number;
   nextPeopleContractNumber: number;
+  nextColonyProcurementOrderNumber: number;
   randomSeed: number;
 }
 export interface IndustryRecipe {

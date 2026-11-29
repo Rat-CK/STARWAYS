@@ -167,7 +167,7 @@ export function createInitialState(): GameState {
   });
 
   const initialState: GameState = {
-    schemaVersion: 10,
+    schemaVersion: 11,
     simHours: 0,
     credits: 620000,
     worlds: WORLD_PROFILES,
@@ -293,6 +293,7 @@ export function createInitialState(): GameState {
     marketOrders: [],
     contracts: [],
     peopleContracts: [],
+    colonyProcurementOrders: [],
     activities: [
       { id: "welcome", simHours: 0, message: "2080. Your company has received its initial operating capital. The commercial frontier is open.", kind: "system" },
       { id: "luna", simHours: 0, message: "Luna operates as a small enclosed research and extraction settlement. Local industrial deposits are expected to support decades of development.", kind: "economy" },
@@ -304,6 +305,7 @@ export function createInitialState(): GameState {
     nextSurveyNumber: 1,
     nextMarketOrderNumber: 1,
     nextPeopleContractNumber: 1,
+    nextColonyProcurementOrderNumber: 1,
     randomSeed: 2080
   };
   refreshCargoContractBoard(initialState);
