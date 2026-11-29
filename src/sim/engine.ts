@@ -5,6 +5,7 @@ import { calculateColonyIndicators, evaluateColonyCdl, updateColonyPopulation } 
 import type { AICompany, CargoTransportContract, CommodityId, FacilityDefinition, FacilityInstance, GameState, Location, MarketBidQuote, MarketOrder, PeoplePopulationSource, PeopleTransportContract, ColonyProcurementOrder, Ship, ShipDesign } from "./types";
 import { getContractReservedInboundT, refreshCargoContractBoard, refreshPeopleContractBoard, releaseCargoContractEscrow, releasePeopleContractEscrow } from "./contracts";
 import { consumeLocalDemandStock, getMarketAvailableStock, getMarketSurplusTargetT } from "./inventory";
+import { transferCommodity } from "./transactions";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -308,8 +309,7 @@ export function purchaseGoods(state: GameState, locationId: string, commodityId:
   if (quote.purchasedT + 0.0001 < quantity) throw new Error("The market does not have enough physical stock for that quantity.");
   const total = quote.totalCost;
   if (next.credits + 0.0001 < total) throw new Error("Your company does not have enough credits.");
-  location.inventory[commodityId] = round3(location.inventory[commodityId] - quantity);
-  location.companyInventory[commodityId] = round3(location.companyInventory[commodityId] + quantity);
+  transferCommodity(location.inventory, location.companyInventory, commodityId, quantity);
   next.credits = round3(next.credits - total);
   addActivity(next, `Purchased ${quantity.toFixed(1)} t of ${commodityDefinition(commodityId).shortName} at ${location.name} for ${Math.round(total).toLocaleString()} cr. (average ${Math.round(quote.averagePrice).toLocaleString()} cr/t).`, "trade");
   return next;
@@ -402,8 +402,7 @@ export function pickupCargoContract(state: GameState, contractId: string): GameS
     throw new Error("The reserved company cargo is no longer available at the pickup location.");
   }
 
-  origin.companyInventory[contract.commodityId] = round3(origin.companyInventory[contract.commodityId] - contract.quantityT);
-  ship.cargo[contract.commodityId] = round3(contract.quantityT);
+  transferCommodity(origin.companyInventory, ship.cargo, contract.commodityId, contract.quantityT);
   contract.status = "picked_up";
   contract.pickedUpAtHours = next.simHours;
   addActivity(next, `${ship.name} collected ${contract.quantityT.toFixed(1)} t of ${commodityDefinition(contract.commodityId).shortName} under ${contract.id}.`, "trade");
@@ -422,10 +421,7 @@ function settleCargoContractInPlace(state: GameState, ship: Ship, contract: Carg
     ?? Infinity;
   if ((destination.inventory[contract.commodityId] ?? 0) + contract.quantityT > capacity + 0.0001) return false;
 
-  destination.inventory[contract.commodityId] = round3((destination.inventory[contract.commodityId] ?? 0) + contract.quantityT);
-  const remaining = round3(carried - contract.quantityT);
-  if (remaining > 0.0001) ship.cargo[contract.commodityId] = remaining;
-  else delete ship.cargo[contract.commodityId];
+  transferCommodity(ship.cargo, destination.inventory, contract.commodityId, contract.quantityT);
 
   const payment = releaseCargoContractEscrow(state, contract, false);
   changeCompanyCredits(state, ship.ownerCompanyId, payment);
@@ -459,8 +455,7 @@ function processCargoContractDeadlines(state: GameState): void {
     if (contract.status === "accepted") {
       const origin = getLocation(state, contract.originId);
       const reserved = Math.min(contract.quantityT, origin.companyInventory[contract.commodityId] ?? 0);
-      origin.companyInventory[contract.commodityId] = round3(Math.max(0, (origin.companyInventory[contract.commodityId] ?? 0) - reserved));
-      origin.inventory[contract.commodityId] = round3((origin.inventory[contract.commodityId] ?? 0) + reserved);
+      if (reserved > 0) transferCommodity(origin.companyInventory, origin.inventory, contract.commodityId, reserved);
     }
     const ship = contract.assignedShipId
       ? state.ships.find((item) => item.id === contract.assignedShipId)
@@ -759,8 +754,7 @@ export function loadCargo(state: GameState, shipId: string, commodityId: Commodi
   const total = Object.values(ship.cargo).reduce((sum, value) => sum + (value ?? 0), 0);
   if (total + quantity > getCargoLoadLimit(location, design) + 0.0001) throw new Error(`${location.name}'s facilities can handle up to ${getCargoLoadLimit(location, design)} t per departure.`);
   if (location.companyInventory[commodityId] + 0.0001 < quantity) throw new Error("Your company does not own enough stock here. Purchase it from the local market first.");
-  location.companyInventory[commodityId] = round3(location.companyInventory[commodityId] - quantity);
-  ship.cargo[commodityId] = round3((ship.cargo[commodityId] ?? 0) + quantity);
+  transferCommodity(location.companyInventory, ship.cargo, commodityId, quantity);
   addActivity(next, `${quantity.toFixed(1)} t of ${commodityDefinition(commodityId).shortName} loaded aboard ${ship.name}.`, "trade");
   return next;
 }
@@ -876,8 +870,7 @@ function dispatchAutomatedOutbound(state: GameState, ship: Ship): void {
   if ((ship.fuelT ?? 0) + 0.0001 < fuelRequired) throw new Error(`Insufficient propellant for route departure: ${fuelRequired.toFixed(2)} t required, ${(ship.fuelT ?? 0).toFixed(2)} t aboard.`);
   if (getCompanyCredits(state, ship.ownerCompanyId) + 0.0001 < purchaseCost) throw new Error("Insufficient credits for route cargo.");
   for (const item of requested) {
-    origin.inventory[item.id] = round3(origin.inventory[item.id] - item.quantity);
-    ship.cargo[item.id] = item.quantity;
+    transferCommodity(origin.inventory, ship.cargo, item.id, item.quantity);
   }
   // Cargo is bought from real local stock before launch. Propellant is a
   // separate physical inventory aboard the ship and is consumed by launch.
