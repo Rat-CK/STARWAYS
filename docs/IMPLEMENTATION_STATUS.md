@@ -9,7 +9,7 @@ This is the implementation checklist required by §50 of the Master Design Docum
 
 ## Verified evidence in the current branch
 
-The current simulation suite has **12 passing tests**. The GitHub Actions workflow has also passed the TypeScript check and Vite production build on the snapshot commit.
+The current simulation suite has **14 passing tests**. The GitHub Actions workflow has also passed the TypeScript check and Vite production build on the snapshot commit.
 
 - World catalogue validation rejects environmental classes above the asteroid and moon limits.
 - Marginal market purchases are limited by physical stock and price progressively as stock coverage falls.
@@ -21,6 +21,7 @@ The current simulation suite has **12 passing tests**. The GitHub Actions workfl
 - One-off cargo contracts have a tested accept → reserve → pickup → travel → deliver → payment path.
 - Uncollected contracts expire, return reserved goods to the origin market and release escrow back to the issuer.
 - Simulation JSON round-trip preserves dynamic location, colony, facility, deposit, ship, company, shipyard, production-order and contract state; legacy and corrupt save handling are tested.
+- The same deterministic seeded scenario advances through 1-, 5- and 10-year checkpoints while checking inventory, deposit, facility, population, fleet-capacity, contract/escrow and company-state invariants.
 - Ship arrival is triggered at the nominal minute boundary despite tiny floating-point remainders.
 
 ## Requirements traceability
@@ -70,7 +71,7 @@ The current simulation suite has **12 passing tests**. The GitHub Actions workfl
 | YRD-01 | Partial | Ship purchase and material/time-based commissioning exist; construction progression and completion tests remain. |
 | UI-01 | Partial | System, Worlds, Colonies, Markets, Economy, Companies, Contracts, Fleet, Shipyard and Industry views are reachable; authoritative-state and usability audit remains. |
 | SAV-01 | Partial | Full-state JSON round-trip, legacy migration and corrupt-save fallback are automated; browser restart/manual validation and broader no-duplication tests remain. |
-| TEST-01 | Not implemented | Reproducible 1-, 5- and 10-year simulation report suite remains. |
+| TEST-01 | Partial | Deterministic 1-, 5- and 10-year invariant checkpoints now run; richer metric reports, balance analysis and multi-seed scenarios remain. |
 | TEST-02 | Not met | The integrated §48 Alpha quality gate has not been demonstrated. |
 
 ## Next implementation sequence
