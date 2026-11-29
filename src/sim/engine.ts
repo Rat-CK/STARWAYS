@@ -1422,6 +1422,7 @@ function tickMinute(state: GameState): void {
   state.simHours = (previousMinute + 1) / 60;
   processMarketOrderExpiries(state);
   processResourceSurveys(state);
+  processFacilityRepairs(state);
   for (const order of [...state.productionOrders]) {
     order.remainingHours -= 1 / 60;
     if (order.remainingHours <= 0) {
