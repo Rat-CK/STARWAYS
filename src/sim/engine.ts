@@ -1,8 +1,8 @@
 import { COMMODITIES, SHIP_DESIGNS } from "./seed";
-import { allocateConcurrentDeliveries, quoteMarketPurchase } from "./markets";
+import { allocateConcurrentDeliveries, allocateProportionally, quoteMarketPurchase } from "./markets";
 import { FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy";
 import { calculateColonyIndicators, evaluateColonyCdl, updateColonyPopulation } from "./colonies";
-import type { AICompany, CargoTransportContract, CommodityId, FacilityDefinition, FacilityInstance, GameState, Location, MarketBidQuote, MarketOrder, PeoplePopulationSource, PeopleTransportContract, Ship, ShipDesign } from "./types";
+import type { AICompany, CargoTransportContract, CommodityId, FacilityDefinition, FacilityInstance, GameState, Location, MarketBidQuote, MarketOrder, PeoplePopulationSource, PeopleTransportContract, ColonyProcurementOrder, Ship, ShipDesign } from "./types";
 import { getContractReservedInboundT, refreshCargoContractBoard, refreshPeopleContractBoard, releaseCargoContractEscrow, releasePeopleContractEscrow } from "./contracts";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
@@ -937,7 +937,79 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
     const capacity = needs?.storageCapacityT
       ?? destination.marketCapacity[commodityId]
       ?? Math.max(reserveTarget * 1.75, reserveTarget + 1);
-    const reservedInbound = getContractReservedInboundT(state, destination.id, commodityId);
+    const offersRemaining = batch.offers.map((offer) => ({
+      offerId: offer.offerId,
+      remainingT: round3(offer.quantityT)
+    }));
+    const procurementOrders = state.colonyProcurementOrders
+      .filter((order) => isActiveColonyProcurementOrder(order)
+        && order.locationId === destination.id
+        && order.commodityId === commodityId
+        && order.escrowedFundsCredits > 0)
+      .sort((a, b) => b.limitPriceCreditsPerT - a.limitPriceCreditsPerT
+        || a.createdAtHours - b.createdAtHours
+        || a.id.localeCompare(b.id));
+
+    for (const order of procurementOrders) {
+      const orderLocation = state.locations.find((item) => item.id === order.locationId);
+      const colony = orderLocation?.colony;
+      if (!colony || order.remainingT <= 0) continue;
+      const contractReserved = getContractReservedInboundT(state, destination.id, commodityId);
+      const otherOrderReserved = getColonyProcurementReservedInboundT(state, destination.id, commodityId, order.id);
+      const room = Math.max(0, capacity - (destination.inventory[commodityId] ?? 0) - contractReserved - otherOrderReserved);
+      const totalOffered = offersRemaining.reduce((sum, offer) => sum + offer.remainingT, 0);
+      const targetFill = Math.min(order.remainingT, room, totalOffered);
+      if (targetFill <= 0.0001) continue;
+
+      const shares = allocateProportionally(targetFill, offersRemaining);
+      let orderFilledT = 0;
+      for (const offer of offersRemaining) {
+        const filled = shares.get(offer.offerId) ?? 0;
+        if (filled <= 0) continue;
+        orderFilledT = round3(orderFilledT + filled);
+        offer.remainingT = round3(Math.max(0, offer.remainingT - filled));
+        revenueByShip.set(offer.offerId, round3((revenueByShip.get(offer.offerId) ?? 0) + filled * order.limitPriceCreditsPerT));
+        const delivered = deliveredByShip.get(offer.offerId) ?? [];
+        delivered.push(filled.toFixed(1) + " t " + commodityDefinition(commodityId).shortName + " (colony " + order.priority + " buy order)");
+        deliveredByShip.set(offer.offerId, delivered);
+
+        const remainingManifest = remainingByShip.get(offer.offerId) ?? {};
+        const before = remainingManifest[commodityId] ?? 0;
+        const after = round3(Math.max(0, before - filled));
+        if (after > 0.0001) remainingManifest[commodityId] = after;
+        else delete remainingManifest[commodityId];
+        remainingByShip.set(offer.offerId, remainingManifest);
+      }
+
+      if (orderFilledT <= 0) continue;
+      destination.inventory[commodityId] = round3((destination.inventory[commodityId] ?? 0) + orderFilledT);
+      reduceProcurementDemandTiers(destination, order, orderFilledT);
+      order.remainingT = round3(Math.max(0, order.remainingT - orderFilledT));
+      const spent = round3(Math.min(order.escrowedFundsCredits, orderFilledT * order.limitPriceCreditsPerT));
+      order.escrowedFundsCredits = round3(Math.max(0, order.escrowedFundsCredits - spent));
+      colony.finances.committedFunds = round3(Math.max(0, colony.finances.committedFunds - spent));
+      if (order.remainingT <= 0.0001) {
+        if (order.escrowedFundsCredits > 0) {
+          colony.finances.committedFunds = round3(Math.max(0, colony.finances.committedFunds - order.escrowedFundsCredits));
+          colony.finances.operatingFunds = round3(colony.finances.operatingFunds + order.escrowedFundsCredits);
+          order.escrowedFundsCredits = 0;
+        }
+        order.remainingT = 0;
+        order.status = "filled";
+      } else {
+        order.status = "partial";
+      }
+      addActivity(state,
+        destination.name + " received " + orderFilledT.toFixed(1) + " t " + commodityDefinition(commodityId).shortName
+          + " against colony buy order " + order.id + "; " + Math.round(spent).toLocaleString("en-GB") + " cr. paid from escrow.",
+        "economy");
+    }
+
+    const remainingOffers = offersRemaining
+      .filter((offer) => offer.remainingT > 0.0001)
+      .map((offer) => ({ offerId: offer.offerId, quantityT: offer.remainingT }));
+    const reservedInbound = getContractReservedInboundT(state, destination.id, commodityId)
+      + getColonyProcurementReservedInboundT(state, destination.id, commodityId);
     const marketCapacityAfterReservations = Math.max(destination.inventory[commodityId] ?? 0, capacity - reservedInbound);
     const allocations = allocateConcurrentDeliveries({
       basePrice: commodityDefinition(commodityId).basePrice,
@@ -945,7 +1017,7 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
       capacityT: marketCapacityAfterReservations,
       reserveTargetT: reserveTarget,
       needs,
-      offers: batch.offers
+      offers: remainingOffers
     });
     let acceptedTotal = 0;
 
@@ -1545,7 +1617,7 @@ function findBestAITrade(state: GameState, company: AICompany, ship: Ship): AITr
 
     for (const destination of state.locations) {
       if (destination.id === origin.id) continue;
-      const delivery = quoteMarketDelivery(destination, commodityId, quantity);
+      const delivery = quoteDeliveryWithColonyOrders(state, destination, commodityId, quantity);
       if (delivery.acceptedT + 0.0001 < quantity) continue;
       const returnFuel = getDepartureFuelCost(destination, design);
       const expectedProfit = round3(delivery.revenue - purchase.totalCost - outboundFuel - returnFuel);
@@ -1663,12 +1735,236 @@ function processAICompanyReview(state: GameState): void {
   }
 }
 
+
+const isActiveColonyProcurementOrder = (order: ColonyProcurementOrder) =>
+  order.status === "open" || order.status === "partial";
+
+function getColonyProcurementReservedInboundT(
+  state: GameState,
+  locationId: string,
+  commodityId: CommodityId,
+  excludingOrderId?: string
+): number {
+  return state.colonyProcurementOrders.reduce((sum, order) => {
+    if (order.id === excludingOrderId || !isActiveColonyProcurementOrder(order)) return sum;
+    if (order.locationId !== locationId || order.commodityId !== commodityId) return sum;
+    return sum + order.remainingT;
+  }, 0);
+}
+
+function getUncontractedInboundT(state: GameState, locationId: string, commodityId: CommodityId): number {
+  return state.ships.reduce((sum, ship) => {
+    if (ship.status !== "in_transit" || ship.destinationId !== locationId) return sum;
+    if (ship.activeContractId || ship.activePeopleContractId) return sum;
+    return sum + (ship.cargo[commodityId] ?? 0);
+  }, 0);
+}
+
+function processColonyProcurementOrderExpiries(state: GameState): void {
+  for (const order of state.colonyProcurementOrders) {
+    if (!isActiveColonyProcurementOrder(order) || state.simHours + 1e-8 < order.expiresAtHours) continue;
+    const location = state.locations.find((item) => item.id === order.locationId);
+    const colony = location?.colony;
+    if (colony && order.escrowedFundsCredits > 0) {
+      colony.finances.committedFunds = round3(Math.max(0, colony.finances.committedFunds - order.escrowedFundsCredits));
+      colony.finances.operatingFunds = round3(colony.finances.operatingFunds + order.escrowedFundsCredits);
+    }
+    order.escrowedFundsCredits = 0;
+    order.status = "expired";
+    addActivity(state, "Colony buy order " + order.id + " expired at " + (location?.name ?? order.locationId) + "; unspent funds were returned to operating funds.", "economy");
+  }
+}
+
+function refreshColonyProcurementOrders(state: GameState): void {
+  for (const location of state.locations) {
+    const colony = location.colony;
+    if (!colony) continue;
+
+    const candidates: Array<{
+      commodityId: CommodityId;
+      quantityT: number;
+      priority: ColonyProcurementOrder["priority"];
+      coverageDays: number;
+      limitPrice: number;
+      escrow: number;
+    }> = [];
+
+    for (const commodity of COMMODITIES) {
+      const commodityId = commodity.id;
+      if (state.colonyProcurementOrders.some((order) =>
+        isActiveColonyProcurementOrder(order)
+        && order.locationId === location.id
+        && order.commodityId === commodityId
+      )) continue;
+
+      const stock = Math.max(0, location.inventory[commodityId] ?? 0);
+      const target = Math.max(0, location.targetStock[commodityId] ?? 0);
+      const dailyUse = Math.max(0, location.consumptionPerDay[commodityId] ?? 0);
+      if (target <= stock) continue;
+
+      const capacity = location.marketNeeds[commodityId]?.storageCapacityT
+        ?? location.marketCapacity[commodityId]
+        ?? Math.max(target * 1.75, target + 1);
+      const reservedInbound = getContractReservedInboundT(state, location.id, commodityId)
+        + getColonyProcurementReservedInboundT(state, location.id, commodityId)
+        + getUncontractedInboundT(state, location.id, commodityId);
+      const freeCapacity = Math.max(0, capacity - stock - reservedInbound);
+      const shortage = Math.max(0, target - stock - reservedInbound);
+      const desiredTopUp = Math.max(1, dailyUse * 14, target * 0.08);
+      const quantityT = Math.floor(Math.min(shortage, freeCapacity, desiredTopUp) + 0.000001);
+      if (quantityT < 1) continue;
+
+      const coverageDays = dailyUse > 0 ? stock / dailyUse : Infinity;
+      const priority: ColonyProcurementOrder["priority"] = coverageDays <= 3
+        ? "emergency"
+        : coverageDays <= 14 ? "operational" : "reserve";
+      const multiplier = priority === "emergency" ? 1.85
+        : priority === "operational" ? 1.25 : 0.97;
+      const limitPrice = Math.max(1, Math.round(commodity.basePrice * multiplier));
+      const escrow = round3(quantityT * limitPrice);
+      const operatingReserve = colony.finances.annualOperatingCosts / 365 * 14;
+      if (colony.finances.operatingFunds - operatingReserve + 0.0001 < escrow) continue;
+
+      candidates.push({ commodityId, quantityT, priority, coverageDays, limitPrice, escrow });
+    }
+
+    const rank: Record<ColonyProcurementOrder["priority"], number> = {
+      emergency: 0,
+      operational: 1,
+      reserve: 2
+    };
+    candidates.sort((a, b) =>
+      rank[a.priority] - rank[b.priority]
+      || a.coverageDays - b.coverageDays
+      || a.commodityId.localeCompare(b.commodityId)
+    );
+
+    // A colony can issue at most two new standing procurement orders per
+    // daily review. This keeps its demand funded and prioritised rather than
+    // bidding for every missing tonne at once.
+    for (const candidate of candidates.slice(0, 2)) {
+      const number = state.nextColonyProcurementOrderNumber ?? 1;
+      const order: ColonyProcurementOrder = {
+        id: "BUY-" + String(number).padStart(4, "0"),
+        locationId: location.id,
+        commodityId: candidate.commodityId,
+        quantityT: candidate.quantityT,
+        remainingT: candidate.quantityT,
+        priority: candidate.priority,
+        limitPriceCreditsPerT: candidate.limitPrice,
+        createdAtHours: state.simHours,
+        expiresAtHours: state.simHours + 14 * 24,
+        status: "open",
+        escrowedFundsCredits: candidate.escrow
+      };
+      colony.finances.operatingFunds = round3(colony.finances.operatingFunds - candidate.escrow);
+      colony.finances.committedFunds = round3(colony.finances.committedFunds + candidate.escrow);
+      state.colonyProcurementOrders.push(order);
+      state.nextColonyProcurementOrderNumber = number + 1;
+      addActivity(state,
+        location.name + " placed " + candidate.priority + " buy order " + order.id + " for " + candidate.quantityT.toFixed(1)
+          + " t " + commodityDefinition(candidate.commodityId).shortName + " at " + candidate.limitPrice.toLocaleString("en-GB")
+          + " cr/t; " + Math.round(candidate.escrow).toLocaleString("en-GB") + " cr. placed in escrow.",
+        "economy");
+    }
+  }
+
+  // Keep a useful recent board without unbounded history in a multi-year save.
+  if (state.colonyProcurementOrders.length > 300) {
+    const active = state.colonyProcurementOrders.filter(isActiveColonyProcurementOrder);
+    const terminal = state.colonyProcurementOrders.filter((order) => !isActiveColonyProcurementOrder(order)).slice(-300);
+    const keep = new Set(terminal.map((order) => order.id));
+    state.colonyProcurementOrders = [...terminal.filter((order) => keep.has(order.id)), ...active]
+      .sort((a, b) => a.createdAtHours - b.createdAtHours);
+  }
+}
+
+function reduceProcurementDemandTiers(
+  location: Location,
+  order: ColonyProcurementOrder,
+  acceptedT: number
+): void {
+  const needs = location.marketNeeds[order.commodityId];
+  if (!needs || acceptedT <= 0) return;
+  let remaining = acceptedT;
+  const reduce = (key: "emergencyDemandT" | "operationalDemandT" | "expansionDemandT") => {
+    const used = Math.min(Math.max(0, needs[key]), remaining);
+    needs[key] = round3(Math.max(0, needs[key] - used));
+    remaining = round3(Math.max(0, remaining - used));
+  };
+  if (order.priority === "emergency") {
+    reduce("emergencyDemandT");
+  } else if (order.priority === "operational") {
+    reduce("emergencyDemandT");
+    reduce("operationalDemandT");
+  } else {
+    reduce("emergencyDemandT");
+    reduce("operationalDemandT");
+    reduce("expansionDemandT");
+  }
+}
+
+function quoteDeliveryWithColonyOrders(
+  state: GameState,
+  destination: Location,
+  commodityId: CommodityId,
+  quantityT: number
+): MarketBidQuote {
+  const projected: Location = {
+    ...destination,
+    inventory: { ...destination.inventory },
+    marketNeeds: Object.fromEntries(
+      Object.entries(destination.marketNeeds).map(([id, profile]) => [id, profile ? { ...profile } : profile])
+    )
+  };
+  let remaining = round3(Math.max(0, quantityT));
+  let acceptedT = 0;
+  let revenue = 0;
+  const tiers: MarketBidQuote["tiers"] = [];
+  const orders = state.colonyProcurementOrders
+    .filter((order) => isActiveColonyProcurementOrder(order)
+      && order.locationId === destination.id
+      && order.commodityId === commodityId
+      && order.escrowedFundsCredits > 0)
+    .sort((a, b) => b.limitPriceCreditsPerT - a.limitPriceCreditsPerT
+      || a.createdAtHours - b.createdAtHours
+      || a.id.localeCompare(b.id));
+
+  for (const order of orders) {
+    if (remaining <= 0) break;
+    const fill = round3(Math.min(remaining, order.remainingT));
+    if (fill <= 0) continue;
+    acceptedT = round3(acceptedT + fill);
+    revenue = round3(revenue + fill * order.limitPriceCreditsPerT);
+    tiers.push({ label: "Colony " + order.priority + " buy order", quantityT: fill, unitPrice: order.limitPriceCreditsPerT });
+    projected.inventory[commodityId] = round3((projected.inventory[commodityId] ?? 0) + fill);
+    reduceProcurementDemandTiers(projected, order, fill);
+    remaining = round3(Math.max(0, remaining - fill));
+  }
+
+  if (remaining > 0) {
+    const normal = quoteMarketDelivery(projected, commodityId, remaining);
+    acceptedT = round3(acceptedT + normal.acceptedT);
+    revenue = round3(revenue + normal.revenue);
+    tiers.push(...normal.tiers);
+  }
+  return {
+    requestedT: round3(Math.max(0, quantityT)),
+    acceptedT,
+    rejectedT: round3(Math.max(0, quantityT - acceptedT)),
+    revenue,
+    averagePrice: acceptedT > 0 ? round3(revenue / acceptedT) : 0,
+    tiers
+  };
+}
+
 function processDailyReview(state: GameState): void {
   // Freight offers are created on daily reviews with whole-day deadlines, so
   // expire due obligations at this exact scheduled boundary rather than
   // rescanning the entire historical contract list every simulation minute.
   processCargoContractDeadlines(state);
   processPeopleContractEvents(state);
+  processColonyProcurementOrderExpiries(state);
   for (const location of state.locations) {
     if (location.colony) {
       for (const id of ["food", "water", "medicine"] as CommodityId[]) {
@@ -1739,6 +2035,7 @@ function processDailyReview(state: GameState): void {
       addActivity(state, `${location.name} has entered financial retrenchment; its development level has fallen to CDL ${colony.cdl}.`, "economy");
     }
   }
+  refreshColonyProcurementOrders(state);
   processAICompanyReview(state);
   refreshCargoContractBoard(state);
   refreshPeopleContractBoard(state);
