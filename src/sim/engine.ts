@@ -877,6 +877,31 @@ function processPeopleContractEvents(state: GameState): void {
   }
 }
 
+export function sellCargoToMarket(state: GameState, shipId: string, commodityId: CommodityId, quantityT: number): GameState {
+  const next = structuredClone(state);
+  const ship = next.ships.find((item) => item.id === shipId);
+  if (!ship) throw new Error("Select a vessel first.");
+  if (ship.status !== "docked") throw new Error("Cargo can only be sold while a vessel is docked.");
+  if (ship.activeContractId || ship.activePeopleContractId || (ship.passengersOnboard ?? 0) > 0) {
+    throw new Error("Contract cargo cannot be sold on the general market.");
+  }
+  const quantity = round3(quantityT);
+  const aboard = Math.max(0, ship.cargo[commodityId] ?? 0);
+  if (!Number.isFinite(quantity) || quantity <= 0 || aboard + 0.0001 < quantity) {
+    throw new Error("The vessel does not carry that quantity of this commodity.");
+  }
+  const location = getLocation(next, ship.locationId);
+  const quote = quoteMarketDelivery(location, commodityId, quantity);
+  if (quote.acceptedT <= 0) throw new Error("The local market has no current demand or storage capacity for this delivery.");
+  ship.cargo[commodityId] = round3(Math.max(0, aboard - quote.acceptedT));
+  location.inventory[commodityId] = round3((location.inventory[commodityId] ?? 0) + quote.acceptedT);
+  changeCompanyCredits(next, ship.ownerCompanyId, quote.revenue);
+  recordMarketTrade(next, location.id, commodityId, "local-market", ship.ownerCompanyId ?? "player", quote.acceptedT, quote.revenue);
+  addActivity(next, `${ship.name} sold ${quote.acceptedT.toFixed(1)} t of ${commodityDefinition(commodityId).shortName} to the general market at ${location.name} for ${Math.round(quote.revenue).toLocaleString("en-GB")} cr.`, "trade");
+  if (quote.rejectedT > 0.0001) addActivity(next, `${quote.rejectedT.toFixed(1)} t of ${commodityDefinition(commodityId).shortName} remained aboard ${ship.name}; the market could not accept the full delivery.`, "system");
+  return next;
+}
+
 export function loadCargo(state: GameState, shipId: string, commodityId: CommodityId, quantityT: number): GameState {
   const next = structuredClone(state);
   const ship = next.ships.find((item) => item.id === shipId);
