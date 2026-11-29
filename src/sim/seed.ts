@@ -1,6 +1,7 @@
 import type { CommodityDefinition, CommodityId, CommodityStock, GameState, Location, ShipDesign } from "./types";
 import { createDeposit } from "./economy";
 import { assertWorldCatalogueValid, WORLD_PROFILES } from "./worlds";
+import { refreshCargoContractBoard } from "./contracts";
 
 export const COMMODITIES: CommodityDefinition[] = [
   { id: "food", name: "Food provisions", shortName: "Food", category: "life-support", basePrice: 920, unit: "t", essential: true, description: "Packaged food and nutritional supplies." },
@@ -158,8 +159,8 @@ export function createInitialState(): GameState {
     "refined-fuels": 15, "luxury-1": 5, "luxury-2": 2, "luxury-3": 1
   });
 
-  return {
-    schemaVersion: 5,
+  const initialState: GameState = {
+    schemaVersion: 6,
     simHours: 0,
     credits: 620000,
     worlds: WORLD_PROFILES,
@@ -281,6 +282,7 @@ export function createInitialState(): GameState {
     shipyardStock: { "small-solar": 12, "heavy-chemical": 6 },
     shipyardMaterials: { metals: 260, machinery: 92 },
     productionOrders: [],
+    contracts: [],
     activities: [
       { id: "welcome", simHours: 0, message: "2080. Your company has received its initial operating capital. The commercial frontier is open.", kind: "system" },
       { id: "luna", simHours: 0, message: "Luna operates as a small enclosed research and extraction settlement. Local industrial deposits are expected to support decades of development.", kind: "economy" },
@@ -288,6 +290,9 @@ export function createInitialState(): GameState {
     ],
     nextShipNumber: 2,
     nextOrderNumber: 1,
+    nextContractNumber: 1,
     randomSeed: 2080
   };
+  refreshCargoContractBoard(initialState);
+  return initialState;
 }
