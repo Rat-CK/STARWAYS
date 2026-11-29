@@ -1,14 +1,27 @@
-# STARWAYS 0.6.2 — Implementation Status
+# STARWAYS 0.6.3 — Implementation Status
 
 **Snapshot:** 29 November 2026  
 **Application package version:** `0.5.3`  
-**Working branch:** `rebuild/0.6.2-system-map-interaction`  
+**Working branch:** `rebuild/0.6.3-world-colony-market-interface`  
 **Design authority:** [Master Design Document v1.0](MASTER_DESIGN_DOCUMENT.md)  
 **Current state:** Pre-Alpha — the §48 Alpha quality gate is not met.
 
-**Latest completed verification:** GitHub Actions run #359 passed at commit `991ad1cf07514e950a39e94630a821dcb0e3a441`: 55/55 simulation tests, TypeScript type-check and Vite production build.
+**Latest inherited verification:** GitHub Actions run #359 passed on the 0.6.2 code at commit `991ad1cf07514e950a39e94630a821dcb0e3a441`: 55/55 simulation tests, TypeScript type-check and Vite production build. The 0.6.3 interface changes require a fresh branch run.
 
 This is the implementation checklist required by §50 of the Master Design Document. Status describes verified behaviour, not the presence of a type, data field or screen. “Implemented slice” is deliberately bounded to the behaviour listed; it does not mean the whole requirement or Alpha scope is complete.
+
+## 0.6.3 — World, Colony & Market Interface
+
+Implemented slice:
+- The World, Colony and Market screens share a persistent operational-context strip showing the currently selected celestial body and economic location.
+- Selecting a world synchronises its celestial-body identity and associated economic location; selecting a location synchronises its linked world profile and celestial-body identity.
+- Changing the local market selector also updates the shared selected location and world context, preventing the market screen from silently drifting away from the selected colony.
+- System-map body records now provide direct navigation to the physical world dossier, colony administration where one exists, and the local market.
+- World dossiers link to their colony and market; colony dossiers link to the physical world, market and industry view; market views link back to the physical world and colony where applicable.
+- Navigation is context-preserving and display-only. It does not alter simulation state, economic outcomes, save data or the separation between celestial identities and economic locations.
+- Controls are disabled when a body has no world profile or a location has no colony administration; no placeholder colony or market is fabricated.
+
+Verification: fresh 0.6.3 CI run pending.
 
 ## 0.6.2 — System Map & Interaction
 
