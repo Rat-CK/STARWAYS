@@ -138,7 +138,7 @@ function isMarketOrder(value: unknown): value is MarketOrder {
     && isFiniteNumber(value.createdAtHours)
     && isFiniteNumber(value.expiresAtHours) && value.expiresAtHours > value.createdAtHours
     && typeof value.status === "string" && ["open", "partial", "filled", "cancelled", "expired"].includes(value.status)
-    && isFiniteNumber(value.escrowedFundsCredits) && value.escrowedFundsCredits >= 0;
+    && isFiniteNumber(value.escrowedFundsCredits) && value.escrowedFundsCredits >= 0
     && (value.reservedCostBasisCreditsPerT === undefined || (isFiniteNumber(value.reservedCostBasisCreditsPerT) && value.reservedCostBasisCreditsPerT >= 0));
 }
 
