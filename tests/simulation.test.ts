@@ -33,6 +33,7 @@ test("map zoom preserves the world point beneath its screen anchor", () => {
   };
   assert.ok(Math.abs(worldBefore.x - worldAfter.x) < 1e-10);
   assert.ok(Math.abs(worldBefore.y - worldAfter.y) < 1e-10);
+  assert.equal(MAX_MAP_ZOOM, 12, "the system map supports 1200% zoom");
   assert.equal(zoomMapAtPoint(initial, anchor, viewport, 99).zoom, MAX_MAP_ZOOM);
   assert.equal(zoomMapAtPoint(initial, anchor, viewport, 0.01).zoom, MIN_MAP_ZOOM);
 });
