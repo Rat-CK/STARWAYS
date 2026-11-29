@@ -206,6 +206,8 @@ export interface AICompany {
   warehouseInventory?: Record<string, Partial<Record<CommodityId, number>>>;
   /** Aggregate physical storage available to this company across local warehouses. */
   warehouseCapacityT?: number;
+  /** Quantity-weighted acquisition cost per tonne for each local warehouse commodity. */
+  warehouseAverageCostCreditsPerT?: Record<string, Partial<Record<CommodityId, number>>>;
 }
 export interface ShipDesign {
   id: string;
@@ -341,6 +343,8 @@ export interface MarketOrder {
   status: "open" | "partial" | "filled" | "cancelled" | "expired";
   /** Buy orders reserve credits; sell orders reserve the matching physical tonnes in this record. */
   escrowedFundsCredits: number;
+  /** Average acquisition cost per tonne held in sell-order escrow; AI orders only. */
+  reservedCostBasisCreditsPerT?: number;
 }
 
 export type ColonyProcurementPriority = "emergency" | "operational" | "reserve";
