@@ -429,3 +429,26 @@ select, input { min-height: 31px; padding: 5px 8px; border: 1px solid var(--line
   .capacity-lines, .indicator-grid { grid-template-columns: 1fr; }
   .market-select-controls { width: 100%; }
 }
+
+.company-register { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; padding: 14px; }
+.company-card { min-width: 0; padding: 13px; border: 1px solid var(--line); background: #111a1f; }
+.company-card-head, .company-fleet-line { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.company-card-head h2 { margin: 4px 0 0; font-size: 15px; }
+.company-status { flex: 0 0 auto; padding: 4px 6px; border: 1px solid var(--line); color: var(--muted); font-size: 8px; letter-spacing: .06em; }
+.company-status.active { color: #89c99a; border-color: #426b4c; }
+.company-finance-line { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin: 13px 0 9px; }
+.company-finance-line>div { display: grid; gap: 5px; min-width: 0; padding: 8px; background: #182328; }
+.company-finance-line span { color: var(--dim); font-size: 7px; letter-spacing: .07em; }
+.company-finance-line strong { font-size: 11px; overflow-wrap: anywhere; }
+.company-reserve-track { height: 4px; margin: 8px 0 12px; background: #253238; }
+.company-reserve-track i { display: block; height: 100%; background: var(--accent); }
+.company-fleet-line { padding: 7px 0; border-bottom: 1px solid var(--line-soft); color: var(--muted); font-size: 8px; }
+.company-ship-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 8px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+.company-ship-row strong { font-size: 10px; }
+.company-ship-row>span { color: var(--accent); font-size: 8px; }
+.company-ship-row small { grid-column: 1/-1; color: var(--muted); font-size: 8px; }
+.company-specialisms { display: flex; flex-wrap: wrap; gap: 5px; }
+.company-specialisms span { padding: 4px 6px; border: 1px solid var(--line); color: var(--muted); font-size: 8px; }
+.company-footnote { margin: 10px 0 0; color: var(--dim); font-size: 8px; }
+@media (max-width: 850px) { .company-register { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .company-finance-line { grid-template-columns: 1fr; } }
