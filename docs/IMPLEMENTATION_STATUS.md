@@ -5,13 +5,13 @@
 **Design authority:** [Master Design Document v1.0](MASTER_DESIGN_DOCUMENT.md)  
 **Current state:** Pre-Alpha — the §48 Alpha quality gate is not met.
 
-**Latest verification:** GitHub Actions run #167 passed at commit `77b8134a76933c0c72db6811dfd4de4394800553`: 33/33 simulation tests, TypeScript type-check and Vite production build.
+**Latest completed verification:** GitHub Actions run #167 passed at commit `77b8134a76933c0c72db6811dfd4de4394800553`: 33/33 simulation tests, TypeScript type-check and Vite production build. The subsequent stock-bucket changes add three more regression scenarios and are awaiting a fresh CI run.
 
 This is the implementation checklist required by §50 of the Master Design Document. Status describes verified behaviour, not the presence of a type, data field or screen. “Implemented slice” is deliberately bounded to the behaviour listed; it does not mean the whole requirement or Alpha scope is complete.
 
 ## Verified evidence in the current branch
 
-The current simulation suite contains 33 tests. GitHub Actions run #164 passed the simulation regressions, TypeScript type-check and Vite production build at commit `90de95bedeae79ac6979a66219884efcaea4aa94`.
+The current simulation suite contains 36 tests. The latest fully verified build is run #167; the new stock allocation scenarios are present in the branch but are not yet recorded as passing.
 
 - World catalogue validation rejects environmental classes above the asteroid and moon limits.
 - Marginal market purchases are limited by physical stock and price progressively as stock coverage falls.
@@ -41,6 +41,7 @@ The current simulation suite contains 33 tests. GitHub Actions run #164 passed t
 - Two simultaneous carriers share a scarce colony buy order proportionally; unfilled demand stays funded and open, and order expiry returns unspent escrow to operating funds.
 - Rival freight AI considers funded colony procurement bids in its delivery quote, checks a real purchase and departure costs, transports its own cargo and receives the buy-order payment only after arrival.
 - The player Company view provides a consolidated account, assets, operating costs, committed obligations, fleet assignments, warehouse stock and recent company activity; it remains an information surface over the current account model, not a full accounting ledger.
+- Location inventory is still one physical pool, now allocated into derived essential reserve, explicit development commitment and surplus buckets. Market withdrawals and industrial inputs use surplus only; essential consumption can use reserves and release project commitments when required for continuity. Three new regression tests cover the bucket calculation, protected withdrawals, development allocation and save/load.
 
 ## Requirements traceability
 
@@ -51,8 +52,8 @@ The current simulation suite contains 33 tests. GitHub Actions run #164 passed t
 | TIME-03 | Partial | Daily review runs; verify midnight boundary and repeated stepping with scheduler tests. |
 | TIME-04 | Partial | Weekly colony review exists; add deterministic seven-day boundary and multi-year tests. |
 | TIME-05 | Implemented slice | Ship arrival and contract deadline events execute in the minute loop; test build completion and all event types. |
-| INV-01 | Partial | Market and freight operations move physical quantities; a complete auditable transaction ledger and broader invariant suite remain. |
-| INV-02 | Partial | Company inventory and financial commitments exist; explicit essential-reserve, development-commitment and surplus allocation buckets remain. |
+| INV-01 | In progress | Market, contract, route, repair and industrial withdrawals now use one shared surplus calculation over physical stock; essential continuity and development commitments are allocated separately. The added stock-bucket regression suite is awaiting CI; a complete auditable transaction ledger remains. |
+| INV-02 | In progress | Essential reserves derive from local consumption and colony reserve policy, development commitments allocate existing stock, and surplus is the ordinary market/industrial pool. Crisis reallocation is implemented; project catalogue integration and CI verification remain. |
 | WRL-01 | Partial | Physical world profiles and environmental data are present; validate full environmental constraints across all bodies. |
 | WRL-02 | Implemented slice | Catalogue validation and body-type class caps are tested; broaden the class 0–V eligibility matrix. |
 | WRL-03 | Implemented slice | Finite per-deposit reserves, sustainable extraction limits and hidden pre-seeded deposits are tested; broader survey geography, confidence and mass-balance scenarios remain. |
@@ -88,13 +89,13 @@ The current simulation suite contains 33 tests. GitHub Actions run #164 passed t
 | CON-02 | Implemented slice | Passenger transfers reserve funded colony rewards, occupy explicit passenger berths, remove people from origin and add destination visitors on physical arrival; service classes and multi-leg passenger itineraries remain. |
 | YRD-01 | Partial | Ship purchase and material/time-based commissioning exist; construction progression and completion tests remain. |
 | UI-01 | Partial | System, Worlds, Colonies, Markets, Economy, Companies, Contracts, Fleet, Shipyard and Industry views are reachable; authoritative-state and usability audit remains. |
-| SAV-01 | Partial | Full-state JSON round-trip includes freight/people contracts, passenger berth occupancy, resource surveys, player market orders and colony procurement orders/escrow; legacy migration and corrupt-save fallback are automated; browser restart/manual validation and broader no-duplication tests remain. |
+| SAV-01 | Partial | Full-state JSON round-trip includes freight/people contracts, passenger berth occupancy, resource surveys, player market orders, colony procurement orders/escrow and development stock allocation metadata; legacy migration and corrupt-save fallback are automated; browser restart/manual validation and broader no-duplication tests remain. |
 | TEST-01 | Partial | Deterministic 1-, 5- and 10-year checkpoints plus industrial, survey, passenger/workforce, market order, colony procurement and rival fulfilment scenarios run; richer metric reports, balance analysis and multi-seed scenarios remain. |
 | TEST-02 | Not met | The integrated §48 Alpha quality gate has not been demonstrated. |
 
 ## Next implementation sequence
 
-1. Add explicit deterministic scheduler, inventory conservation and save/load round-trip tests before extending long-running simulation behaviour.
+1. Verify the three stock-bucket regressions in CI, then extend deterministic scheduler, inventory conservation and save/load round-trip tests before extending long-running simulation behaviour.
 2. Complete the physical logistics layer: multi-waypoint route execution, blocked-step reasons, and contract edge cases.
 3. Expand passenger/workforce edge cases: alternate origins, late arrivals, unavailable return ships/fuel and interrupted assignments.
 4. Extend autonomous procurement with explicit production forecasts, substitution/discretionary-demand reductions, more detailed cash budgets and interrupted/lost-shipment handling; the funded buy-order and physical rival/player fulfilment slice is now tested.
