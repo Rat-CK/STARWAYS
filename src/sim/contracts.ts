@@ -138,11 +138,12 @@ const PEOPLE_CONTRACT_SEEDS: Array<{
   purpose: PeopleTransportPurpose;
   passengerCount: number;
   rewardCredits: number;
-  employmentTermHours?: number;
 }> = [
   { purpose: "passenger", passengerCount: 3, rewardCredits: 2_400 },
-  { purpose: "workforce", passengerCount: 4, rewardCredits: 5_000, employmentTermHours: 60 * 24 }
+  { purpose: "workforce", passengerCount: 4, rewardCredits: 5_000 }
 ];
+const PEOPLE_OFFER_COOLDOWN_HOURS = 30 * 24;
+const MAX_PEOPLE_CONTRACT_HISTORY = 300;
 
 export function isOpenPeopleContract(status: PeopleTransportContract["status"]): boolean {
   return ["available", "accepted", "aboard", "working", "return_due", "returning"].includes(status);
@@ -162,7 +163,12 @@ export function refreshPeopleContractBoard(state: GameState): void {
         && contract.destinationId === destination.id
         && contract.purpose === seed.purpose
       );
-      if (alreadyOpen || origin.population < seed.passengerCount) continue;
+      const recentlyPublished = state.peopleContracts.some((contract) =>
+        contract.destinationId === destination.id
+        && contract.purpose === seed.purpose
+        && state.simHours - contract.createdAtHours < PEOPLE_OFFER_COOLDOWN_HOURS
+      );
+      if (alreadyOpen || recentlyPublished || origin.population < seed.passengerCount) continue;
 
       if (seed.purpose === "workforce") {
         const employed = (colony.populationGroups?.contractWorkers ?? colony.contractWorkers)
@@ -193,13 +199,25 @@ export function refreshPeopleContractBoard(state: GameState): void {
         createdAtHours: state.simHours,
         departureDeadlineHours: state.simHours + 5 * 24,
         arrivalDeadlineHours: state.simHours + 18 * 24,
-        employmentTermHours: seed.employmentTermHours,
+        employmentTermHours: seed.purpose === "workforce"
+          ? (colony.contractTermMonths ?? 18) * 30 * 24
+          : undefined,
         status: "available",
         escrowedCredits: seed.rewardCredits
       };
       state.peopleContracts.push(contract);
       state.nextPeopleContractNumber = number + 1;
     }
+  }
+
+  if (state.peopleContracts.length > MAX_PEOPLE_CONTRACT_HISTORY) {
+    const terminal = state.peopleContracts.filter((contract) =>
+      !isOpenPeopleContract(contract.status)
+    );
+    const keepIds = new Set(terminal.slice(-MAX_PEOPLE_CONTRACT_HISTORY).map((contract) => contract.id));
+    state.peopleContracts = state.peopleContracts.filter((contract) =>
+      isOpenPeopleContract(contract.status) || keepIds.has(contract.id)
+    );
   }
 }
 
