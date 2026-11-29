@@ -1311,6 +1311,7 @@ test("a docked vessel sells accepted cargo directly into the general market", ()
   const ship = initial.ships.find((item) => item.id === "SW-001")!;
   const earth = initial.locations.find((location) => location.id === "earth-surface")!;
   ship.cargo.food = 1;
+  earth.inventory.food = 0;
   earth.marketNeeds.food = {
     emergencyDemandT: 100, expansionDemandT: 100, operationalDemandT: 100,
     reserveTargetT: 1000, storageCapacityT: 10000
