@@ -451,6 +451,7 @@ test("completed industrial batches wait for output storage instead of overfillin
 
 test("a stopped asteroid extractor cannot create stock from its seeded fallback rate", () => {
   const initial = createInitialState();
+  initial.companies.forEach((company) => { company.active = false; });
   const asteroid = initial.locations.find((location) => location.id === "belt-prospect-01")!;
   const stockBefore = asteroid.inventory["raw-metals"];
   const reserveBefore = asteroid.deposits.find((deposit) => deposit.commodityId === "raw-metals")!.remainingReserveT;
@@ -701,7 +702,7 @@ test("rival carriers physically fulfil colony-funded freight contracts through l
   const dispatched = advanceHours(initial, 24);
   const assigned = dispatched.contracts.find((contract) => contract.id === offer.id)!;
   const assignedShip = dispatched.ships.find((item) => item.id === ship.id)!;
-  assert.equal(assigned.status, "picked_up");
+  assert.equal(assigned.status, "picked_up", dispatched.activities.slice(0, 30).map((activity) => activity.message).join(" | "));
   assert.equal(assigned.assignedShipId, ship.id);
   assert.equal(assigned.pickedUpAtHours, 24);
   assert.equal(assignedShip.activeContractId, offer.id);
