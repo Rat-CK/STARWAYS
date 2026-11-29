@@ -276,6 +276,7 @@ test("AI buy orders wait for an assigned vessel to collect player sell orders", 
 });
 test("AI buy orders transfer market goods directly into an assigned docked vessel", () => {
   const initial = createInitialState();
+  initial.contracts = []; // isolate local market matching from higher-priority freight dispatch
   const helios = initial.companies.find((company) => company.id === "helios-freight")!;
   helios.shipIds = ["HF-001"];
   helios.preferredCommodities = ["food"];
