@@ -1,10 +1,10 @@
 import type {
-  CargoTransportContract, ColonyProfile, GameState, Location, ResourceSurveyMission, MarketOrder, PeopleTransportContract
+  CargoTransportContract, ColonyProfile, GameState, Location, ResourceSurveyMission, MarketOrder, PeopleTransportContract, ColonyProcurementOrder
 } from "./types";
 import { COMMODITIES, createInitialState } from "./seed";
 
 export const SAVE_KEY = "starways-save-v1";
-const CURRENT_SCHEMA_VERSION = 10;
+const CURRENT_SCHEMA_VERSION = 11;
 const COMMODITY_IDS = new Set<string>(COMMODITIES.map((commodity) => commodity.id));
 const CONTRACT_STATUSES = new Set([
   "available", "accepted", "picked_up", "completed", "expired", "breached"
@@ -131,6 +131,21 @@ function isMarketOrder(value: unknown): value is MarketOrder {
     && isFiniteNumber(value.createdAtHours)
     && isFiniteNumber(value.expiresAtHours) && value.expiresAtHours > value.createdAtHours
     && typeof value.status === "string" && ["open", "partial", "filled", "cancelled", "expired"].includes(value.status)
+    && isFiniteNumber(value.escrowedFundsCredits) && value.escrowedFundsCredits >= 0;
+}
+
+function isColonyProcurementOrder(value: unknown): value is ColonyProcurementOrder {
+  if (!isRecord(value)) return false;
+  return typeof value.id === "string"
+    && typeof value.locationId === "string"
+    && typeof value.commodityId === "string" && COMMODITY_IDS.has(value.commodityId)
+    && isFiniteNumber(value.quantityT) && value.quantityT > 0
+    && isFiniteNumber(value.remainingT) && value.remainingT >= 0 && value.remainingT <= value.quantityT + 0.0001
+    && ["emergency", "operational", "reserve"].includes(String(value.priority))
+    && isFiniteNumber(value.limitPriceCreditsPerT) && value.limitPriceCreditsPerT > 0
+    && isFiniteNumber(value.createdAtHours)
+    && isFiniteNumber(value.expiresAtHours) && value.expiresAtHours > value.createdAtHours
+    && ["open", "partial", "filled", "cancelled", "expired"].includes(String(value.status))
     && isFiniteNumber(value.escrowedFundsCredits) && value.escrowedFundsCredits >= 0;
 }
 
@@ -267,6 +282,13 @@ export function deserializeGameState(raw: string | null): GameState {
     }
     fresh.peopleContracts = [...unique.values()];
   }
+  if (Array.isArray(saved.colonyProcurementOrders)) {
+    const unique = new Map<string, ColonyProcurementOrder>();
+    for (const item of saved.colonyProcurementOrders) {
+      if (isColonyProcurementOrder(item) && !unique.has(item.id)) unique.set(item.id, item);
+    }
+    fresh.colonyProcurementOrders = [...unique.values()];
+  }
   if (Array.isArray(saved.activities)) fresh.activities = saved.activities.slice(0, 60) as typeof fresh.activities;
 
   if (isFiniteNumber(saved.nextShipNumber)) fresh.nextShipNumber = saved.nextShipNumber;
@@ -275,6 +297,7 @@ export function deserializeGameState(raw: string | null): GameState {
   if (isFiniteNumber(saved.nextSurveyNumber)) fresh.nextSurveyNumber = saved.nextSurveyNumber;
   if (isFiniteNumber(saved.nextMarketOrderNumber)) fresh.nextMarketOrderNumber = saved.nextMarketOrderNumber;
   if (isFiniteNumber(saved.nextPeopleContractNumber)) fresh.nextPeopleContractNumber = saved.nextPeopleContractNumber;
+  if (isFiniteNumber(saved.nextColonyProcurementOrderNumber)) fresh.nextColonyProcurementOrderNumber = saved.nextColonyProcurementOrderNumber;
   if (isFiniteNumber(saved.randomSeed)) fresh.randomSeed = saved.randomSeed;
 
   fresh.schemaVersion = CURRENT_SCHEMA_VERSION;
