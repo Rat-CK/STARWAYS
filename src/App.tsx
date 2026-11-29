@@ -115,8 +115,6 @@ function App() {
   const [routeManifest, setRouteManifest] = useState<Record<CommodityId, number>>({ food: 1, water: 5, medicine: 0, "raw-metals": 0, "rare-metals": 0, volatiles: 0, "raw-fuels": 0, metals: 0, machinery: 0, "habitation-parts": 0, "ship-parts": 0, "refined-fuels": 0, "luxury-1": 0, "luxury-2": 0, "luxury-3": 0 });
   const [routeReturnManifest, setRouteReturnManifest] = useState<Record<CommodityId, number>>({ food: 0, water: 0, medicine: 0, "raw-metals": 0, "rare-metals": 0, volatiles: 0, "raw-fuels": 0, metals: 0, machinery: 0, "habitation-parts": 0, "ship-parts": 0, "refined-fuels": 0, "luxury-1": 0, "luxury-2": 0, "luxury-3": 0 });
   const [repeatRoute, setRepeatRoute] = useState(true);
-  const [routeWaypointIds, setRouteWaypointIds] = useState<string[]>([]);
-  const [routeWaypointChoice, setRouteWaypointChoice] = useState("");
 
   useEffect(() => {
     if (paused) return;
@@ -260,12 +258,8 @@ function App() {
   const routeReturnCargoTotal = COMMODITIES.reduce((sum, item) => sum + (routeReturnManifest[item.id] ?? 0), 0);
   const routePurchaseEstimate = routeOrigin ? COMMODITIES.reduce((sum, item) => sum + getMarketPrice(routeOrigin, item.id) * (routeManifest[item.id] ?? 0), 0) : 0;
   const routeReturnPurchaseEstimate = routeDestination ? COMMODITIES.reduce((sum, item) => sum + getMarketPrice(routeDestination, item.id) * (routeReturnManifest[item.id] ?? 0), 0) : 0;
-  const orderedRouteLocations = [routeDestination, ...routeWaypointIds.map((id) => game.locations.find((location) => location.id === id))].filter((location): location is Location => !!location);
-  const routeFuelEstimate = routeOrigin && selectedDesign
-    ? getDepartureFuelCost(routeOrigin, selectedDesign) + orderedRouteLocations.reduce((sum, location, index) => {
-      const isFinalBaseWaypoint = index === orderedRouteLocations.length - 1 && location.id === routeOrigin.id;
-      return sum + (isFinalBaseWaypoint ? 0 : getDepartureFuelCost(location, selectedDesign));
-    }, 0)
+  const routeFuelEstimate = routeOrigin && routeDestination && selectedDesign
+    ? getDepartureFuelCost(routeOrigin, selectedDesign) + getDepartureFuelCost(routeDestination, selectedDesign)
     : (selectedDesign?.fuelCostPerTrip ?? 0) * 2;
 
   useEffect(() => {
@@ -274,6 +268,10 @@ function App() {
       if (alternative) setRouteDestinationId(alternative.id);
     }
     if (selectedShip && selectedDesign && !selectedDesign.compatible.includes(cargoId)) setCargoId(selectedDesign.compatible[0]);
+    if (selectedDesign) {
+      setRouteManifest((current) => Object.fromEntries(COMMODITIES.map((item) => [item.id, selectedDesign.compatible.includes(item.id) ? current[item.id] ?? 0 : 0])) as Record<CommodityId, number>);
+      setRouteReturnManifest((current) => Object.fromEntries(COMMODITIES.map((item) => [item.id, selectedDesign.compatible.includes(item.id) ? current[item.id] ?? 0 : 0])) as Record<CommodityId, number>);
+    }
   }, [selectedShip?.id, selectedShip?.locationId, routeDestinationId, selectedDesign?.id, cargoId, game.locations]);
 
   function perform(action: () => GameState) {
@@ -296,8 +294,6 @@ function App() {
   function programRoute() {
     if (selectedShip) {
       perform(() => startAutomatedRoute(game, selectedShip.id, routeDestinationId, routeManifest, repeatRoute, [], routeReturnManifest));
-      setRouteWaypointIds([]);
-      setRouteWaypointChoice("");
     }
   }
   function stopRoute() { if (selectedShip) perform(() => stopAutomatedRoute(game, selectedShip.id)); }
@@ -470,7 +466,7 @@ function App() {
                                 <div><strong>DESTINATION · PICK UP FOR ORIGIN</strong><small>Buy at destination and deliver on the return leg</small></div>
                                 {COMMODITIES.filter((item) => selectedDesign.compatible.includes(item.id)).map((item) => <label key={item.id}><span>{item.shortName}</span><input type="number" min="0" step={selectedDesign.slotSizeT} value={routeReturnManifest[item.id] ?? 0} onChange={(event) => setRouteReturnManifest((current) => ({...current,[item.id]:Math.max(0,Number(event.target.value)||0)}))}/></label>)}
                               </div>
-                              <div className="route-estimate"><span>OUTBOUND {routeCargoTotal} / {routeCapacity} t · {currency(routePurchaseEstimate)}</span><span>RETURN {routeReturnCargoTotal} t · {currency(routeReturnPurchaseEstimate)}</span></div>
+                              <div className="route-estimate"><span>OUTBOUND {routeCargoTotal} / {routeCapacity} t · {currency(routePurchaseEstimate)}</span><span>RETURN {routeReturnCargoTotal} t · {currency(routeReturnPurchaseEstimate)}</span><span>ROUND-TRIP FUEL {currency(routeFuelEstimate)}</span></div>
                               <button type="button" className="action-button primary" disabled={(routeCargoTotal <= 0 && routeReturnCargoTotal <= 0) || routeCargoTotal > routeCapacity || routeReturnCargoTotal > (routeDestination ? getCargoLoadLimit(routeDestination,selectedDesign) : selectedDesign.capacityT) || !routeDestinationId || routeDestinationId === selectedShip.locationId} onClick={programRoute}><ArrowLeftRight size={14}/> Program origin → destination → origin</button>
                             </div>}
                           </>
@@ -928,7 +924,7 @@ function App() {
                         <div className="system-route-legs"><label>ORIGIN<select value={selectedShip.locationId} disabled><option value={selectedShip.locationId}>{routeOrigin?.name ?? selectedShip.locationId}</option></select></label><span>→</span><label>DESTINATION<select value={routeDestinationId} onChange={(event) => setRouteDestinationId(event.target.value)}>{game.locations.filter((item) => item.id !== selectedShip.locationId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div>
                         <div className="system-route-manifest"><div><strong>ORIGIN · PICK UP FOR DESTINATION</strong><small>Buy here and deliver to destination</small></div>{COMMODITIES.filter((item) => selectedDesign.compatible.includes(item.id)).map((item) => <label key={item.id}><span>{item.shortName}</span><input type="number" min="0" step={selectedDesign.slotSizeT} value={routeManifest[item.id] ?? 0} onChange={(event) => setRouteManifest((current) => ({...current,[item.id]:Math.max(0,Number(event.target.value)||0)}))}/></label>)}</div>
                         <div className="system-route-manifest return"><div><strong>DESTINATION · PICK UP FOR ORIGIN</strong><small>Buy here and deliver on return leg</small></div>{COMMODITIES.filter((item) => selectedDesign.compatible.includes(item.id)).map((item) => <label key={item.id}><span>{item.shortName}</span><input type="number" min="0" step={selectedDesign.slotSizeT} value={routeReturnManifest[item.id] ?? 0} onChange={(event) => setRouteReturnManifest((current) => ({...current,[item.id]:Math.max(0,Number(event.target.value)||0)}))}/></label>)}</div>
-                        <div className="route-estimate"><span>OUTBOUND {routeCargoTotal} / {routeCapacity} t · {currency(routePurchaseEstimate)}</span><span>RETURN {routeReturnCargoTotal} t · {currency(routeReturnPurchaseEstimate)}</span></div>
+                        <div className="route-estimate"><span>OUTBOUND {routeCargoTotal} / {routeCapacity} t · {currency(routePurchaseEstimate)}</span><span>RETURN {routeReturnCargoTotal} t · {currency(routeReturnPurchaseEstimate)}</span><span>ROUND-TRIP FUEL {currency(routeFuelEstimate)}</span></div>
                         <button className="action-button primary" disabled={(routeCargoTotal <= 0 && routeReturnCargoTotal <= 0) || routeCargoTotal > routeCapacity || routeReturnCargoTotal > (routeDestination ? getCargoLoadLimit(routeDestination,selectedDesign) : selectedDesign.capacityT) || !routeDestinationId || routeDestinationId === selectedShip.locationId} onClick={programRoute}><ArrowLeftRight size={14}/> Program origin → destination → origin</button>
                       </section>
                     </div>
