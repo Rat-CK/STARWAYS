@@ -270,6 +270,28 @@ test("AI buy orders wait for an assigned vessel to collect player sell orders", 
   assert.equal(crossed.credits, playerCashBefore, "the sale cannot settle before physical collection");
   assert.ok(rivalBid.escrowedFundsCredits > 0);
 });
+test("AI buy orders transfer market goods directly into an assigned docked vessel", () => {
+  const initial = createInitialState();
+  const helios = initial.companies.find((company) => company.id === "helios-freight")!;
+  helios.shipIds = ["HF-001"];
+  helios.preferredCommodities = ["food"];
+  initial.companies.filter((company) => company.id !== helios.id).forEach((company) => { company.active = false; });
+  const earth = initial.locations.find((location) => location.id === "earth-surface")!;
+  earth.companyInventory.food = 1;
+  const food = COMMODITIES.find((item) => item.id === "food")!;
+  const listed = placeMarketOrder(initial, "earth-surface", "food", "sell", 1, Math.round(food.basePrice * 1.1));
+  const crossed = advanceHours(listed, 24);
+  const playerAsk = crossed.marketOrders.find((order) => order.ownerCompanyId === "player" && order.side === "sell" && order.commodityId === "food")!;
+  const rivalBid = crossed.marketOrders.find((order) => order.ownerCompanyId === helios.id && order.side === "buy" && order.commodityId === "food")!;
+  const rivalShip = crossed.ships.find((ship) => ship.id === "HF-001")!;
+  const rival = crossed.companies.find((company) => company.id === helios.id)!;
+  assert.equal(playerAsk.status, "filled");
+  assert.equal(rivalBid.status, "filled");
+  assert.equal(rivalShip.cargo.food, 1);
+  assert.equal(rival.warehouseInventory?.["earth-surface"]?.food ?? 0, 0);
+  assert.equal(rivalBid.escrowedFundsCredits, 0);
+});
+
 test("AI market buy orders remain unfilled until a company vessel can collect them", () => {
   const initial = createInitialState();
   const helios = initial.companies.find((company) => company.id === "helios-freight")!;
