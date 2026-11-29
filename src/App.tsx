@@ -273,8 +273,7 @@ function App() {
                   <div className="trade-buttons"><strong>{purchaseQuote.purchasedT >= marketPurchaseQuantity ? currency(purchaseQuote.totalCost) : "Insufficient stock"}</strong><small>{purchaseQuote.purchasedT > 0 ? `${currency(purchaseQuote.averagePrice)} / t average` : "No executable quote"}</small><button disabled={purchaseQuote.purchasedT + 0.0001 < marketPurchaseQuantity || purchaseQuote.totalCost > game.credits} onClick={() => perform(() => purchaseGoods(game, marketLocation.id, item.id, marketPurchaseQuantity))}>Buy {marketPurchaseQuantity.toFixed(1)} t</button></div>
                 </div>;
               })}
-            </section>
-            <section className="panel market-order-panel">
+              <div className="market-order-panel">
               <div className="panel-top"><div><span className="eyebrow">LIMIT ORDER BOOK</span><h2>Trade instructions</h2><p>Buy orders reserve available capital. Sell orders reserve physical company stock. Partial fills remain open until filled, withdrawn or expired.</p></div></div>
               <div className="market-order-form">
                 <label>COMMODITY<select value={marketOrderCommodity} onChange={(event) => { setMarketOrderCommodity(event.target.value as CommodityId); setMarketOrderLimitPrice(0); }}>{COMMODITIES.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
@@ -300,6 +299,7 @@ function App() {
               <div className="section-line"><span>RECENT SETTLEMENTS</span></div>
               {marketOrderHistory.length === 0 && <p className="empty-note">Completed and withdrawn orders will appear here.</p>}
               {marketOrderHistory.map((order) => <div className="market-order-history" key={order.id}><span>{order.id} · {order.side.toUpperCase()} {COMMODITIES.find((item) => item.id === order.commodityId)?.shortName ?? order.commodityId}</span><strong>{order.status.toUpperCase()}</strong><small>{(order.quantityT - order.remainingT).toFixed(2)} t filled · {order.remainingT.toFixed(2)} t unfilled</small></div>)}
+              </div>
             </section>
             <aside className="panel account-panel">
               <span className="eyebrow">COMPANY ACCOUNT</span><h2>Warehouse · {marketLocation.name}</h2>
