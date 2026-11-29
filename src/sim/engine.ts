@@ -640,7 +640,103 @@ function processSixHourEconomy(state: GameState): void {
   }
 }
 
+interface AITradePlan {
+  destination: Location;
+  commodityId: CommodityId;
+  quantityT: number;
+  expectedProfit: number;
+}
+
+function findBestAITrade(state: GameState, company: AICompany, ship: Ship): AITradePlan | undefined {
+  if (ship.status !== "docked" || ship.routeOrder || Object.values(ship.cargo).some((amount) => (amount ?? 0) > 0)) return undefined;
+  const origin = getLocation(state, ship.locationId);
+  const design = getDesign(ship.designId);
+  const capacity = getCargoLoadLimit(origin, design);
+  const outboundFuel = getDepartureFuelCost(origin, design);
+  let best: AITradePlan | undefined;
+
+  for (const commodityId of company.preferredCommodities) {
+    if (!design.compatible.includes(commodityId)) continue;
+    const definition = commodityDefinition(commodityId);
+    const stock = origin.inventory[commodityId] ?? 0;
+    const target = origin.targetStock[commodityId] ?? 0;
+    const dailyUse = origin.consumptionPerDay[commodityId] ?? 0;
+    // The company cannot strip protected local stock. Essentials retain a
+    // larger reserve; industrial exporters retain a smaller working buffer.
+    const protectedStock = Math.max(
+      target * (definition.essential ? 0.8 : 0.35),
+      dailyUse * (definition.essential ? 30 : 7)
+    );
+    const available = Math.max(0, stock - protectedStock);
+    const quantity = Math.floor(Math.min(capacity, available) / design.slotSizeT) * design.slotSizeT;
+    if (quantity < design.slotSizeT) continue;
+
+    const purchase = quoteMarketPurchase(definition.basePrice, stock, target, quantity);
+    if (purchase.purchasedT + 0.0001 < quantity) continue;
+
+    for (const destination of state.locations) {
+      if (destination.id === origin.id) continue;
+      const delivery = quoteMarketDelivery(destination, commodityId, quantity);
+      if (delivery.acceptedT + 0.0001 < quantity) continue;
+      const returnFuel = getDepartureFuelCost(destination, design);
+      const expectedProfit = round3(delivery.revenue - purchase.totalCost - outboundFuel - returnFuel);
+      if (expectedProfit < company.minimumMarginCredits) continue;
+      if (getCompanyCredits(state, company.id) - purchase.totalCost - outboundFuel - returnFuel < company.operatingReserveCredits) continue;
+      if (!best || expectedProfit > best.expectedProfit) {
+        best = { destination, commodityId, quantityT: quantity, expectedProfit };
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Rival firms use the same physical stock, market quotes, cargo constraints,
+ * fuel charges and arrival settlement as the player. Their route planner is
+ * deliberately rule-based and financially limited rather than omniscient.
+ */
+function processAICompanyReview(state: GameState): void {
+  for (const company of state.companies) {
+    if (!company.active) continue;
+    const elapsedDays = Math.max(0, (state.simHours - company.lastMarketReviewHours) / 24);
+    if (elapsedDays < 1) continue;
+    company.lastMarketReviewHours = state.simHours;
+    const overhead = company.dailyOperatingCostCredits * elapsedDays;
+    company.credits = round3(Math.max(0, company.credits - overhead));
+    if (company.credits <= 0) {
+      company.active = false;
+      addActivity(state, `${company.name} has suspended operations after exhausting its operating funds.`, "economy");
+      continue;
+    }
+    if (company.credits < company.operatingReserveCredits) continue;
+
+    for (const shipId of company.shipIds) {
+      const ship = state.ships.find((item) => item.id === shipId);
+      if (!ship) continue;
+      const plan = findBestAITrade(state, company, ship);
+      if (!plan) continue;
+      ship.routeOrder = {
+        originId: ship.locationId,
+        destinationId: plan.destination.id,
+        manifest: { [plan.commodityId]: plan.quantityT },
+        repeat: false,
+        phase: "outbound"
+      };
+      try {
+        dispatchAutomatedOutbound(state, ship);
+        addActivity(state,
+          `${company.name} dispatched ${ship.name} with ${plan.quantityT.toFixed(1)} t of ${commodityDefinition(plan.commodityId).shortName} for ${plan.destination.name}; forecast round-trip margin ${Math.round(plan.expectedProfit).toLocaleString()} cr.`,
+          "trade");
+      } catch (error) {
+        ship.routeOrder = undefined;
+        addActivity(state, `${company.name} cancelled a planned route: ${error instanceof Error ? error.message : "market or departure constraints changed"}.`, "economy");
+      }
+    }
+  }
+}
+
 function processDailyReview(state: GameState): void {
+  processAICompanyReview(state);
   for (const location of state.locations) {
     if (location.colony) {
       for (const id of ["food", "water", "medicine"] as CommodityId[]) {
