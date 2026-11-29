@@ -1,6 +1,6 @@
 import { COMMODITIES, SHIP_DESIGNS } from "./seed";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "./markets";
-import { FACILITY_DEFINITIONS } from "./economy";
+import { FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy";
 import type { CommodityId, GameState, Location, MarketBidQuote, Ship, ShipDesign } from "./types";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
@@ -387,38 +387,211 @@ function nextRandom(state: GameState): number {
   return state.randomSeed / 0x100000000;
 }
 
-function processSixHourEconomy(state: GameState): void {
-  for (const location of state.locations) {
-    // Physical stock changes in six-hour tranches, while the displayed clock remains minute-accurate.
-    for (const commodity of COMMODITIES) {
-      const id = commodity.id;
-      let production = (location.productionPerDay[id] ?? 0) / 4;
-      const consumption = (location.consumptionPerDay[id] ?? 0) / 4;
-      const matchingDeposits = location.deposits.filter((deposit) => deposit.commodityId === id && deposit.remainingReserveT > 0);
-      if (matchingDeposits.length) {
-        const available = matchingDeposits.reduce((sum, deposit) => sum + deposit.remainingReserveT, 0);
-        production = Math.min(production, available);
-        let remaining = production;
-        for (const deposit of matchingDeposits) {
-          const extracted = Math.min(remaining, deposit.remainingReserveT);
-          deposit.remainingReserveT = round3(deposit.remainingReserveT - extracted);
-          remaining = round3(remaining - extracted);
-          if (remaining <= 0) break;
+const MODE_OUTPUT_FACTOR: Record<FacilityInstance["operatingMode"], number> = {
+  automated: 0.1,
+  maintained: 0.4,
+  staffed: 1
+};
+
+function getFacilityOperatingFactor(facility: FacilityInstance, definition: ReturnType<typeof getFacilityDefinition>): number {
+  if (!facility.productionEnabled || facility.condition <= 0) return 0;
+  if (definition.category === "power") return clamp(facility.condition, 0, 1);
+  const modeFactor = MODE_OUTPUT_FACTOR[facility.operatingMode];
+  const workforceFactor = facility.operatingMode === "staffed" && definition.workforce > 0
+    ? clamp(facility.staffedWorkers / definition.workforce, 0, 1)
+    : 1;
+  return clamp(facility.condition, 0, 1) * modeFactor * workforceFactor;
+}
+
+function facilityPriority(category: FacilityDefinition["category"]): number {
+  switch (category) {
+    case "life-support": return 0;
+    case "extraction": return 1;
+    case "processing": return 2;
+    case "manufacturing": return 3;
+    case "construction": return 4;
+    case "power": return 5;
+  }
+}
+
+/** Allocate actual six-hour MWh, rather than applying one location-wide ratio. */
+function calculateFacilityPowerFactors(location: Location): Map<string, number> {
+  const factors = new Map<string, number>();
+  for (const facility of location.facilities) factors.set(facility.id, 1);
+  const energy = location.energy;
+  if (!energy) return factors;
+
+  const intervalWeeks = 6 / 168;
+  const baseGeneration = energy.baseGenerationMwhPerWeek ?? energy.generationMwhPerWeek;
+  const baseConsumption = energy.baseConsumptionMwhPerWeek ?? energy.consumptionMwhPerWeek;
+  energy.baseGenerationMwhPerWeek = baseGeneration;
+  energy.baseConsumptionMwhPerWeek = baseConsumption;
+
+  const solarFlux = 1 / Math.pow(Math.max(0.2, location.orbitalRadiusAU ?? 1), 2);
+  let solarGenerationPerWeek = 0;
+  let facilityDemandPerWeek = 0;
+  const powered = location.facilities
+    .map((facility) => ({ facility, definition: FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId) }))
+    .filter((item): item is { facility: FacilityInstance; definition: FacilityDefinition } => !!item.definition);
+
+  for (const { facility, definition } of powered) {
+    if (definition.energyMwhPerWeek < 0) {
+      solarGenerationPerWeek += -definition.energyMwhPerWeek * clamp(facility.condition, 0, 1) * solarFlux;
+      continue;
+    }
+    if (!facility.productionEnabled || facility.condition <= 0) continue;
+    const demand = definition.id === "small-mine" && facility.operatingMode === "staffed"
+      ? 10
+      : definition.energyMwhPerWeek;
+    facilityDemandPerWeek += Math.max(0, demand);
+  }
+
+  const generated = Math.max(0, baseGeneration + solarGenerationPerWeek) * intervalWeeks;
+  let available = generated + Math.max(0, energy.storageMwh);
+  const baseDemand = Math.max(0, baseConsumption) * intervalWeeks;
+  const baseUsed = Math.min(available, baseDemand);
+  available -= baseUsed;
+
+  const consumers = powered
+    .filter(({ facility, definition }) => facility.productionEnabled && definition.energyMwhPerWeek > 0 && facility.condition > 0)
+    .sort((a, b) =>
+      facilityPriority(a.definition.category) - facilityPriority(b.definition.category)
+      || a.facility.id.localeCompare(b.facility.id)
+    );
+
+  for (const { facility, definition } of consumers) {
+    const weeklyDemand = definition.id === "small-mine" && facility.operatingMode === "staffed"
+      ? 10
+      : definition.energyMwhPerWeek;
+    const demand = Math.max(0, weeklyDemand) * intervalWeeks;
+    const allocated = Math.min(available, demand);
+    factors.set(facility.id, demand > 0 ? clamp(allocated / demand, 0, 1) : 1);
+    available = Math.max(0, available - allocated);
+  }
+
+  energy.generationMwhPerWeek = Math.max(0, baseGeneration + solarGenerationPerWeek);
+  energy.consumptionMwhPerWeek = Math.max(0, baseConsumption + facilityDemandPerWeek);
+  energy.storageMwh = round3(clamp(available, 0, energy.storageCapacityMwh));
+  return factors;
+}
+
+function processFacilityBatches(
+  state: GameState,
+  location: Location,
+  powerFactors: Map<string, number>
+): void {
+  for (const facility of location.facilities) {
+    const definition = FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId);
+    const recipe = definition?.recipeId
+      ? INDUSTRY_RECIPES.find((item) => item.id === definition.recipeId)
+      : undefined;
+    if (!definition || !recipe || !facility.productionEnabled) continue;
+
+    const operatingFactor = getFacilityOperatingFactor(facility, definition)
+      * (powerFactors.get(facility.id) ?? 1);
+    let startedThisInterval = false;
+
+    if (!facility.activeBatch && operatingFactor > 0) {
+      const hasInputs = Object.entries(recipe.inputs).every(([id, amount]) =>
+        (location.inventory[id as CommodityId] ?? 0) + 0.0001 >= (amount ?? 0)
+      );
+      if (hasInputs) {
+        const reservedInputs: Partial<Record<CommodityId, number>> = {};
+        for (const [id, amount] of Object.entries(recipe.inputs)) {
+          const commodityId = id as CommodityId;
+          const quantity = amount ?? 0;
+          location.inventory[commodityId] = round3(Math.max(0, (location.inventory[commodityId] ?? 0) - quantity));
+          reservedInputs[commodityId] = quantity;
         }
+        facility.activeBatch = {
+          recipeId: recipe.id,
+          remainingHours: recipe.batchHours,
+          totalHours: recipe.batchHours,
+          reservedInputs
+        };
+        startedThisInterval = true;
+        addActivity(state, `${facility.name} at ${location.name} started a ${recipe.batchHours / 24}-day ${recipe.id.replaceAll("-", " ")} batch.`, "economy");
       }
-      let energyFactor = 1;
-      if (location.energy && location.energy.consumptionMwhPerWeek > 0) {
-        const generation = location.energy.generationMwhPerWeek;
-        const demand = location.energy.consumptionMwhPerWeek;
-        energyFactor = clamp(generation / demand, 0, 1);
-        const weeklyBalance = (generation - demand) / 28;
-        location.energy.storageMwh = round3(clamp(location.energy.storageMwh + weeklyBalance, 0, location.energy.storageCapacityMwh));
-      }
-      const produced = production * energyFactor;
-      location.inventory[id] = round3(Math.max(0, (location.inventory[id] ?? 0) + produced - consumption));
     }
 
-    // Facility condition is local to its commissioned/service timer, not the calendar year.
+    // A batch reserves its real inputs at start and pauses when power, workers
+    // or condition prevent progress. A new batch begins progressing next cycle.
+    if (!facility.activeBatch || startedThisInterval || operatingFactor <= 0) continue;
+    facility.activeBatch.remainingHours = round3(facility.activeBatch.remainingHours - 6 * operatingFactor);
+    if (facility.activeBatch.remainingHours > 0) continue;
+
+    for (const [id, amount] of Object.entries(recipe.outputs)) {
+      const commodityId = id as CommodityId;
+      location.inventory[commodityId] = round3((location.inventory[commodityId] ?? 0) + (amount ?? 0));
+    }
+    facility.activeBatch = undefined;
+    addActivity(state, `${facility.name} at ${location.name} completed its ${recipe.id.replaceAll("-", " ")} batch.`, "economy");
+  }
+}
+
+function processSixHourEconomy(state: GameState): void {
+  const intervalWeeks = 6 / 168;
+  const intervalDays = 6 / 24;
+
+  for (const location of state.locations) {
+    const powerFactors = calculateFacilityPowerFactors(location);
+    processFacilityBatches(state, location, powerFactors);
+
+    const facilityProduction: Partial<Record<CommodityId, number>> = {};
+    const facilityProducedIds = new Set<CommodityId>();
+
+    for (const facility of location.facilities) {
+      const definition = FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId);
+      if (!definition?.outputPerWeek || !facility.productionEnabled) continue;
+      const operatingFactor = getFacilityOperatingFactor(facility, definition)
+        * (powerFactors.get(facility.id) ?? 1);
+      if (operatingFactor <= 0) continue;
+
+      const ageDays = (state.simHours - facility.commissionedAtHours) / 24;
+      if (definition.id === "hydroponic-farm-small" && ageDays < 42) continue;
+
+      for (const [id, amount] of Object.entries(definition.outputPerWeek)) {
+        const commodityId = id as CommodityId;
+        if (definition.category === "extraction"
+          && !location.deposits.some((deposit) => deposit.commodityId === commodityId && deposit.remainingReserveT > 0)) continue;
+        facilityProduction[commodityId] = (facilityProduction[commodityId] ?? 0) + (amount ?? 0) * intervalWeeks * operatingFactor;
+        facilityProducedIds.add(commodityId);
+      }
+    }
+
+    for (const commodity of COMMODITIES) {
+      const id = commodity.id;
+      let production = facilityProduction[id] ?? 0;
+      // Seeded external production remains for Earth-scale supply. Where an
+      // operational facility produces the same commodity, it is authoritative.
+      if (!facilityProducedIds.has(id)) production += (location.productionPerDay[id] ?? 0) * intervalDays;
+      const consumption = (location.consumptionPerDay[id] ?? 0) * intervalDays;
+      const matchingDeposits = location.deposits.filter((deposit) => deposit.commodityId === id && deposit.remainingReserveT > 0);
+
+      if (matchingDeposits.length) {
+        const annualRateLimit = matchingDeposits.reduce((sum, deposit) => sum + deposit.baseAnnualExtractionT, 0);
+        const extractionAllowance = annualRateLimit / 365 * intervalDays;
+        const availableReserve = matchingDeposits.reduce((sum, deposit) => sum + deposit.remainingReserveT, 0);
+        production = Math.min(production, extractionAllowance, availableReserve);
+        let remainingExtraction = production;
+        for (const deposit of matchingDeposits) {
+          const extracted = Math.min(remainingExtraction, deposit.remainingReserveT);
+          deposit.remainingReserveT = round3(deposit.remainingReserveT - extracted);
+          remainingExtraction = round3(Math.max(0, remainingExtraction - extracted));
+          if (remainingExtraction <= 0) break;
+        }
+      } else if (facilityProducedIds.has(id) && location.facilities.some((facility) => {
+        const definition = FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId);
+        return definition?.category === "extraction" && (definition.outputPerWeek?.[id] ?? 0) > 0;
+      })) {
+        // Extraction cannot create a resource where no matching deposit exists.
+        production = 0;
+      }
+
+      location.inventory[id] = round3(Math.max(0, (location.inventory[id] ?? 0) + production - consumption));
+    }
+
+    // Facility faults use each installation's own commissioning/service age.
     for (const facility of location.facilities) {
       const ageDays = (state.simHours - facility.commissionedAtHours) / 24;
       if (facility.failureStartedAtHours !== undefined) {
