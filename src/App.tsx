@@ -112,12 +112,46 @@ function App() {
     ? game.worlds.find((world) => world.id === selectedBody.worldProfileId)
     : undefined;
   const selectedBodyLocations = getEconomicLocationsForBody(selectedBody, game.locations);
+  const selectLocationContext = (locationId: string) => {
+    const location = game.locations.find((item) => item.id === locationId);
+    if (!location) return;
+    setSelectedLocationId(location.id);
+    setMarketLocationId(location.id);
+    if (location.worldProfileId) {
+      const body = CELESTIAL_BODIES.find((item) => item.worldProfileId === location.worldProfileId);
+      const world = game.worlds.find((item) => item.id === location.worldProfileId);
+      if (body) setSelectedBodyId(body.id);
+      if (world) setSelectedWorldId(world.id);
+    }
+  };
+  const selectWorldContext = (worldId: string) => {
+    const world = game.worlds.find((item) => item.id === worldId);
+    if (!world) return;
+    setSelectedWorldId(world.id);
+    const body = CELESTIAL_BODIES.find((item) => item.worldProfileId === world.id);
+    if (body) setSelectedBodyId(body.id);
+    const location = game.locations.find((item) => item.worldProfileId === world.id);
+    if (location) {
+      setSelectedLocationId(location.id);
+      setMarketLocationId(location.id);
+    }
+  };
+  const openContextPage = (target: Page, locationId = selectedLocationId) => {
+    selectLocationContext(locationId);
+    setPage(target);
+  };
   const handleSelectBody = (id: string) => {
     const body = CELESTIAL_BODIES.find((candidate) => candidate.id === id);
     if (!body) return;
     setSelectedBodyId(body.id);
+    if (body.worldProfileId) {
+      setSelectedWorldId(body.worldProfileId);
+    }
     const associatedLocation = getEconomicLocationsForBody(body, game.locations)[0];
-    if (associatedLocation) setSelectedLocationId(associatedLocation.id);
+    if (associatedLocation) {
+      setSelectedLocationId(associatedLocation.id);
+      setMarketLocationId(associatedLocation.id);
+    }
   };
   const knownDeposits = selectedLocation.deposits.filter((deposit) => deposit.discovered);
   const undiscoveredDeposits = selectedLocation.deposits.filter((deposit) => !deposit.discovered);
@@ -282,6 +316,20 @@ function App() {
       {notice && <div className="notice-strip"><Info size={15}/><span>{notice}</span><button onClick={() => setNotice("")}><X size={14}/></button></div>}
 
       <main className="main-content">
+        {(page === "worlds" || page === "colonies" || page === "markets") && (
+          <section className="panel context-navigation">
+            <div>
+              <span className="eyebrow">CURRENT OPERATIONAL CONTEXT</span>
+              <strong>{selectedBody.name} <span>·</span> {selectedLocation.name}</strong>
+              <small>{selectedLocation.colony ? `CDL ${selectedLocation.colony.cdl} colony` : "No colony administration recorded"} · {selectedLocation.kind.toUpperCase()}</small>
+            </div>
+            <div className="context-navigation-actions">
+              <button className={page === "worlds" ? "active" : ""} disabled={!selectedBody.worldProfileId} onClick={() => { setSelectedWorldId(selectedBody.worldProfileId!); setPage("worlds"); }}>World dossier</button>
+              <button className={page === "colonies" ? "active" : ""} disabled={!selectedLocation.colony} onClick={() => setPage("colonies")}>Colony administration</button>
+              <button className={page === "markets" ? "active" : ""} onClick={() => { setMarketLocationId(selectedLocation.id); setPage("markets"); }}>Local market</button>
+            </div>
+          </section>
+        )}
         {page === "system" && (
           <div className="system-layout">
             <section className="map-panel">
@@ -320,7 +368,7 @@ function App() {
                     <div className="stock-list">
                       {COMMODITIES.filter((item) => (location.inventory[item.id] ?? 0) > 0 || (location.targetStock[item.id] ?? 0) > 0).slice(0, 8).map((item) => <div className="stock-row" key={item.id}><span>{item.shortName}</span><strong>{tonnes(location.inventory[item.id] ?? 0)}</strong><small>{currency(getMarketPrice(location, item.id))}/t</small></div>)}
                     </div>
-                    <div className="panel-actions"><button onClick={() => { setSelectedLocationId(location.id); setMarketLocationId(location.id); setPage("markets"); }}>Open market <ArrowUpRight size={13}/></button><button onClick={() => { setSelectedLocationId(location.id); setPage("industry"); }}>Industry dossier <ArrowUpRight size={13}/></button></div>
+                    <div className="panel-actions"><button onClick={() => openContextPage("worlds", location.id)} disabled={!selectedBody.worldProfileId}>World dossier <ArrowUpRight size={13}/></button><button onClick={() => openContextPage("colonies", location.id)} disabled={!location.colony}>Colony <ArrowUpRight size={13}/></button><button onClick={() => openContextPage("markets", location.id)}>Open market <ArrowUpRight size={13}/></button><button onClick={() => { selectLocationContext(location.id); setPage("industry"); }}>Industry dossier <ArrowUpRight size={13}/></button></div>
                   </div>
                 ))}
               </section>
@@ -336,9 +384,9 @@ function App() {
         {page === "markets" && (
           <div className="page-grid markets-layout">
             <section className="panel">
-              <div className="panel-top"><div><span className="eyebrow">COMMODITY EXCHANGE</span><h1>Local markets</h1><p>Market prices reflect uncovered needs, reserve levels and local oversupply. Goods remain at their physical location until loaded aboard a ship.</p></div>
+              <div className="panel-top"><div><span className="eyebrow">COMMODITY EXCHANGE · {marketLocation.name.toUpperCase()}</span><h1>Local markets</h1><p>Market prices reflect uncovered needs, reserve levels and local oversupply. Goods remain at their physical location until loaded aboard a ship.</p><div className="panel-actions context-inline-actions"><button onClick={() => { selectLocationContext(marketLocation.id); setPage("worlds"); if (marketLocation.worldProfileId) setSelectedWorldId(marketLocation.worldProfileId); }} disabled={!marketLocation.worldProfileId}>Physical world <ArrowUpRight size={13}/></button><button onClick={() => { selectLocationContext(marketLocation.id); setPage("colonies"); }} disabled={!marketLocation.colony}>Colony administration <ArrowUpRight size={13}/></button></div></div>
                 <div className="market-select-controls">
-                <label className="select-wrap">MARKET<select value={marketLocationId} onChange={(event) => setMarketLocationId(event.target.value)}>{game.locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
+                <label className="select-wrap">MARKET<select value={marketLocationId} onChange={(event) => selectLocationContext(event.target.value)}>{game.locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
                 <label className="select-wrap">PURCHASE QUANTITY (T)<input type="number" min="0.1" max="100000" step="0.1" value={marketPurchaseQuantity} onChange={(event) => setMarketPurchaseQuantity(Math.max(0.1, Number(event.target.value) || 0.1))}/></label>
               </div>
               </div>
@@ -779,13 +827,18 @@ function App() {
               <div className="panel-top"><div><span className="eyebrow">SOL SYSTEM · PHYSICAL ENVIRONMENT</span><h1>World register</h1><p>Intrinsic environmental potential is independent of settlement maturity and terraforming progress.</p></div></div>
               <div className="world-register">
                 <div className="world-list">
-                  {game.worlds.map((world) => <button key={world.id} className={selectedWorld.id === world.id ? "selected" : ""} onClick={() => setSelectedWorldId(world.id)}>
+                  {game.worlds.map((world) => <button key={world.id} className={selectedWorld.id === world.id ? "selected" : ""} onClick={() => selectWorldContext(world.id)}>
                     <span><strong>{world.name}</strong><small>{world.bodyType.replaceAll("-", " ")}</small></span>
                     <b>CLASS {world.intrinsicEnvironmentalClass}</b>
                   </button>)}
                 </div>
                 <div className="world-dossier">
                   <div className="panel-top compact"><div><span className="eyebrow">WORLD DOSSIER · {selectedWorld.bodyType.toUpperCase()}</span><h2>{selectedWorld.name}</h2><p>Intrinsic Class {selectedWorld.intrinsicEnvironmentalClass} · {getEnvironmentalClassName(selectedWorld.intrinsicEnvironmentalClass)}</p></div><span className="cdl-pill">{selectedWorld.terraformingPotential === "none" ? "NO TERRAFORMING" : selectedWorld.terraformingPotential.toUpperCase().replaceAll("-", " ")}</span></div>
+                  <div className="panel-actions context-inline-actions">
+                    <button onClick={() => openContextPage("colonies")} disabled={!selectedLocation.colony}>Open colony administration <ArrowUpRight size={13}/></button>
+                    <button onClick={() => openContextPage("markets")}>Open local market <ArrowUpRight size={13}/></button>
+                    <button onClick={() => setPage("system")}>Return to system map <ArrowUpRight size={13}/></button>
+                  </div>
                   <div className="world-metrics">
                     <div><span>RADIUS</span><strong>{selectedWorld.radiusKm.toLocaleString("en-GB")} km</strong></div>
                     <div><span>SURFACE GRAVITY</span><strong>{selectedWorld.gravityG.toFixed(3)} g</strong></div>
@@ -837,6 +890,11 @@ function App() {
                 const capacity = colony.capacities;
                 return <div className="colony-dossier" key={location.id}>
                   <div className="panel-top compact"><div><span className="eyebrow">{location.kind.toUpperCase()} · ENVIRONMENTAL CLASS {colony.environmentalClass}</span><h2>{location.name}</h2><p>{location.population.toLocaleString("en-GB")} total population · {location.deposits.length} known deposits</p></div><span className="cdl-pill">CDL {colony.cdl}</span></div>
+                  <div className="panel-actions context-inline-actions">
+                    <button onClick={() => { selectLocationContext(location.id); setPage("worlds"); if (location.worldProfileId) setSelectedWorldId(location.worldProfileId); }} disabled={!location.worldProfileId}>Physical world <ArrowUpRight size={13}/></button>
+                    <button onClick={() => openContextPage("markets", location.id)}>Open local market <ArrowUpRight size={13}/></button>
+                    <button onClick={() => { selectLocationContext(location.id); setPage("industry"); }}>Industry dossier <ArrowUpRight size={13}/></button>
+                  </div>
                   <div className="population-groups">
                     <div><strong>{groups.residents.toLocaleString("en-GB")}</strong><span>RESIDENTS</span></div>
                     <div><strong>{groups.contractWorkers.toLocaleString("en-GB")}</strong><span>CONTRACT WORKERS</span></div>
@@ -892,7 +950,7 @@ function App() {
           <div className="industry-layout">
             <section className="panel">
               <div className="panel-top"><div><span className="eyebrow">SETTLEMENTS & RESOURCE BASE</span><h1>Industry and colonies</h1><p>Local development is constrained by environmental potential, deposits, power, workforce, finances and physical supply chains.</p></div></div>
-              <div className="location-switcher">{game.locations.map((location) => <button key={location.id} onClick={() => setSelectedLocationId(location.id)} className={selectedLocation.id === location.id ? "selected" : ""}>{location.name}</button>)}</div>
+              <div className="location-switcher">{game.locations.map((location) => <button key={location.id} onClick={() => selectLocationContext(location.id)} className={selectedLocation.id === location.id ? "selected" : ""}>{location.name}</button>)}</div>
               <div className="industry-dossier">
                 <div className="panel-top compact"><div><span className="eyebrow">{selectedLocation.kind.toUpperCase()} · DEVELOPMENT DOSSIER</span><h2>{selectedLocation.name}</h2><p>{selectedLocation.subtitle}</p></div>{selectedLocation.colony && <span className="cdl-pill">CDL {selectedLocation.colony.cdl}</span>}</div>
                 <LocationFacts location={selectedLocation}/>
