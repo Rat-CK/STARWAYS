@@ -1030,6 +1030,22 @@ test("universal travel calculations distinguish bodies, orbits, mass and propuls
     "off-axis sail orientation reduces effective thrust");
   const departurePosition = getJourneyPosition(lunaSolar.plan, 0, earth);
   const arrivalPosition = getJourneyPosition(lunaSolar.plan, lunaSolar.plan.totalHours, earth);
+  const lunarMidElapsed = lunaSolar.plan.totalHours * 0.5;
+  const lunarMidpoint = getJourneyPosition(lunaSolar.plan, lunarMidElapsed, earth);
+  const lunarOriginNow = getLocationPositionAU(earth, lunaSolar.plan.departureHours + lunarMidElapsed);
+  const lunarDX = lunaSolar.plan.predictedDestinationPositionAU.x - lunaSolar.plan.predictedOriginPositionAU.x;
+  const lunarDY = lunaSolar.plan.predictedDestinationPositionAU.y - lunaSolar.plan.predictedOriginPositionAU.y;
+  const lunarCurve = Math.abs((lunarMidpoint.x - lunarOriginNow.x) * lunarDY
+    - (lunarMidpoint.y - lunarOriginNow.y) * lunarDX) / Math.hypot(lunarDX, lunarDY);
+  assert.ok(lunarCurve > 0, "the plotted lunar transfer follows a curved approach rather than a straight line");
+  const marsMidElapsed = marsSolar.plan.totalHours * 0.5;
+  const marsMidpoint = getJourneyPosition(marsSolar.plan, marsMidElapsed, earth);
+  const marsOriginNow = getLocationPositionAU(earth, marsSolar.plan.departureHours + marsMidElapsed);
+  const marsDX = marsSolar.plan.predictedDestinationPositionAU.x - marsSolar.plan.predictedOriginPositionAU.x;
+  const marsDY = marsSolar.plan.predictedDestinationPositionAU.y - marsSolar.plan.predictedOriginPositionAU.y;
+  const marsCurve = Math.abs((marsMidpoint.x - marsOriginNow.x) * marsDY
+    - (marsMidpoint.y - marsOriginNow.y) * marsDX) / Math.hypot(marsDX, marsDY);
+  assert.ok(marsCurve > lunarCurve, "the orbital arc becomes more pronounced on longer transfers");
   assert.ok(Math.hypot(departurePosition.x - lunaSolar.plan.originPositionAU.x,
     departurePosition.y - lunaSolar.plan.originPositionAU.y) < 1e-8, "the ship starts at its origin's departure position");
   assert.ok(Math.hypot(arrivalPosition.x - predictedLuna.x, arrivalPosition.y - predictedLuna.y) < 1e-5,

@@ -223,14 +223,28 @@ export function getJourneyPosition(plan: ShipJourneyPlan, elapsedHours: number, 
     y: movingOrigin.y + transferY * fraction,
     z: movingOrigin.z + transferZ * fraction
   };
+  const transferLength = Math.hypot(transferX, transferY);
+  if (transferLength < 1e-9 || fraction <= 0 || fraction >= 1) return position;
+
+  // A small, distance-scaled orbital arc makes longer transfers visibly curve.
+  // The arc is a presentation/gameplay path, not a gravity simulation. It
+  // returns exactly to the predicted destination at the end of the journey.
+  const orbitalCross = plan.originPositionAU.x * plan.predictedDestinationPositionAU.y
+    - plan.originPositionAU.y * plan.predictedDestinationPositionAU.x;
+  const curveSide = orbitalCross >= 0 ? 1 : -1;
+  const curveAmountAU = Math.min(plan.distanceAU * 0.12, 0.25);
+  const curveOffsetAU = curveSide * curveAmountAU * Math.sin(Math.PI * fraction);
+
   const orientation = (plan.sailOrientationDeg ?? 0) * Math.PI / 180;
-  if (Math.abs(orientation) < 1e-8) return position;
-  const dx = transferX;
-  const dy = transferY;
-  const distance = Math.hypot(dx, dy);
-  if (distance < 1e-9) return position;
-  const crossTrack = plan.distanceAU * Math.tan(orientation) * 0.05 * Math.sin(Math.PI * fraction);
-  return { ...position, x: position.x - (dy / distance) * crossTrack, y: position.y + (dx / distance) * crossTrack };
+  const sailOffsetAU = Math.abs(orientation) < 1e-8
+    ? 0 : plan.distanceAU * Math.tan(orientation) * 0.025 * Math.sin(Math.PI * fraction);
+  const crossTrackAU = curveOffsetAU + sailOffsetAU;
+
+  return {
+    ...position,
+    x: position.x - (transferY / transferLength) * crossTrackAU,
+    y: position.y + (transferX / transferLength) * crossTrackAU
+  };
 }
 
 export function calculateShipTravel(
