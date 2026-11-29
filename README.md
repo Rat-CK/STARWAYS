@@ -1,5 +1,9 @@
 # STARWAYS 0.5
 
+## 0.5.5 development baseline
+
+The 0.5 prototype is a stepping stone, not a playable release. Work toward the bundled 0.5.5 Alpha overhaul is governed by the [STARWAYS Master Design Document](docs/MASTER_DESIGN_DOCUMENT.md). The project remains **Pre-Alpha** until the integrated simulation, economic loop, independent colonies, local markets, industry, logistics and persistence meet the document's acceptance criteria.
+
 A continuous Solar System transport and economic simulation beginning in 2080. The player operates an independent interplanetary carrier in a developing commercial system.
 
 ## Design direction
