@@ -17,7 +17,7 @@ export function transferCommodity<TSource extends object, TDestination extends o
   if (!Number.isFinite(quantity) || quantity <= 0) {
     throw new Error("Physical stock transfer quantity must be greater than zero.");
   }
-  if (source === destination) {
+  if ((source as object) === (destination as object)) {
     throw new Error("Physical stock cannot be transferred to the same inventory account.");
   }
 
