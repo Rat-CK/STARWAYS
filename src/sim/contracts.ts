@@ -1,0 +1,126 @@
+import type { CargoTransportContract, CommodityId, GameState } from "./types";
+
+interface ContractCommoditySeed {
+  commodityId: CommodityId;
+  quantityT: number;
+  rewardCredits: number;
+}
+
+const CONTRACT_COMMODITIES: ContractCommoditySeed[] = [
+  { commodityId: "food", quantityT: 4, rewardCredits: 12_500 },
+  { commodityId: "water", quantityT: 4, rewardCredits: 12_000 },
+  { commodityId: "medicine", quantityT: 1, rewardCredits: 9_500 },
+  { commodityId: "machinery", quantityT: 1, rewardCredits: 16_000 },
+  { commodityId: "metals", quantityT: 2, rewardCredits: 13_500 }
+];
+
+const MAX_OPEN_CONTRACTS = 4;
+const PICKUP_WINDOW_HOURS = 5 * 24;
+const DELIVERY_WINDOW_HOURS = 18 * 24;
+
+export function isOpenCargoContract(status: CargoTransportContract["status"]): boolean {
+  return status === "available" || status === "accepted" || status === "picked_up";
+}
+
+/** Physical receiving capacity promised to already accepted freight contracts. */
+export function getContractReservedInboundT(
+  state: GameState,
+  destinationId: string,
+  commodityId: CommodityId,
+  excludingContractId?: string
+): number {
+  return state.contracts.reduce((total, contract) => {
+    if (contract.id === excludingContractId) return total;
+    if (contract.destinationId !== destinationId || contract.commodityId !== commodityId) return total;
+    if (contract.status !== "accepted" && contract.status !== "picked_up") return total;
+    return total + contract.quantityT;
+  }, 0);
+}
+
+/**
+ * Publish a small number of physically supportable freight opportunities.
+ * The colony escrows its reward at publication; offers do not reserve cargo
+ * until the player accepts one.
+ */
+export function refreshCargoContractBoard(state: GameState): void {
+  if (!Array.isArray(state.contracts)) state.contracts = [];
+  let openCount = state.contracts.filter((contract) => isOpenCargoContract(contract.status)).length;
+  if (openCount >= MAX_OPEN_CONTRACTS) return;
+
+  for (const destination of state.locations) {
+    const colony = destination.colony;
+    if (!colony) continue;
+    const origin = state.locations.find((location) => location.id === colony.originLocationId);
+    if (!origin || origin.id === destination.id) continue;
+
+    for (const offerSeed of CONTRACT_COMMODITIES) {
+      if (openCount >= MAX_OPEN_CONTRACTS) return;
+      const alreadyOffered = state.contracts.some((contract) =>
+        isOpenCargoContract(contract.status)
+        && contract.destinationId === destination.id
+        && contract.commodityId === offerSeed.commodityId
+      );
+      if (alreadyOffered) continue;
+
+      const commodityId = offerSeed.commodityId;
+      const localStock = Math.max(0, destination.inventory[commodityId] ?? 0);
+      const targetStock = Math.max(0, destination.targetStock[commodityId] ?? 0);
+      const capacity = destination.marketCapacity[commodityId]
+        ?? Math.max(targetStock * 1.75, targetStock + 1);
+      const reservedInbound = getContractReservedInboundT(state, destination.id, commodityId);
+      const need = Math.max(0, targetStock - localStock);
+      const freeCapacity = Math.max(0, capacity - localStock - reservedInbound);
+      const originStock = Math.max(0, origin.inventory[commodityId] ?? 0);
+      const quantityT = Math.floor(Math.min(
+        offerSeed.quantityT,
+        need,
+        freeCapacity,
+        originStock
+      ));
+      if (quantityT < 1) continue;
+
+      const rewardCredits = Math.round(offerSeed.rewardCredits * quantityT / offerSeed.quantityT);
+      if (colony.finances.availableCapital + 0.0001 < rewardCredits) continue;
+
+      colony.finances.availableCapital = Math.max(0, colony.finances.availableCapital - rewardCredits);
+      colony.finances.committedFunds += rewardCredits;
+
+      const number = state.nextContractNumber ?? 1;
+      const contract: CargoTransportContract = {
+        id: `FRT-${String(number).padStart(3, "0")}`,
+        issuerName: `${destination.name} Colonial Logistics Office`,
+        issuerLocationId: destination.id,
+        originId: origin.id,
+        destinationId: destination.id,
+        commodityId,
+        quantityT,
+        rewardCredits,
+        createdAtHours: state.simHours,
+        pickupDeadlineHours: state.simHours + PICKUP_WINDOW_HOURS,
+        deliveryDeadlineHours: state.simHours + DELIVERY_WINDOW_HOURS,
+        status: "available",
+        escrowedCredits: rewardCredits
+      };
+      state.contracts.push(contract);
+      state.nextContractNumber = number + 1;
+      openCount += 1;
+    }
+  }
+}
+
+/** Release a contract's reserved payment. Completed work pays the carrier; a
+ * cancelled, expired or breached job returns the escrow to the issuer. */
+export function releaseCargoContractEscrow(
+  state: GameState,
+  contract: CargoTransportContract,
+  refundToIssuer: boolean
+): number {
+  const amount = Math.max(0, contract.escrowedCredits);
+  const issuer = state.locations.find((location) => location.id === contract.issuerLocationId);
+  if (issuer?.colony) {
+    issuer.colony.finances.committedFunds = Math.max(0, issuer.colony.finances.committedFunds - amount);
+    if (refundToIssuer) issuer.colony.finances.availableCapital += amount;
+  }
+  contract.escrowedCredits = 0;
+  return amount;
+}
