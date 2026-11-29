@@ -1091,3 +1091,41 @@ select, input { min-height: 31px; padding: 5px 8px; border: 1px solid var(--line
 .ship-market-sale-row strong { font-size: 10px; }
 .ship-market-sale-row small { color: var(--muted); font-size: 8px; }
 .ship-market-sale-row button { padding: 6px 9px; border: 1px solid var(--line); background: var(--panel-2); color: var(--accent); font-size: 9px; cursor: pointer; }
+
+
+/* System workspace fleet tab: ship operations stay beside the planetary dossier. */
+.system-fleet-list { display: grid; gap: 5px; margin: 8px 0 12px; }
+.system-fleet-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+  padding: 8px; border: 1px solid var(--line); background: rgba(8,16,27,.62); color: var(--text);
+  text-align: left; cursor: pointer;
+}
+.system-fleet-row.selected { border-color: var(--accent); background: rgba(180,145,84,.10); }
+.system-fleet-row > span { display: grid; gap: 3px; min-width: 0; }
+.system-fleet-row strong { font-size: 10px; }
+.system-fleet-row small { color: var(--muted); font-size: 8px; overflow-wrap: anywhere; }
+.system-fleet-row b { flex: 0 0 auto; color: var(--accent); font-size: 9px; }
+.system-ship-config { padding-top: 9px; border-top: 1px solid var(--line); }
+.system-ship-config-head { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; }
+.system-ship-config-head > div { display:grid; gap:3px; }
+.system-ship-config-head strong { font-size: 12px; }
+.system-ship-config-head small { color:var(--muted); font-size:8px; }
+.system-ship-actions { display:flex; gap:6px; margin:8px 0; }
+.system-ship-actions button { flex:1; padding:7px; border:1px solid var(--line); background:var(--panel-2); color:var(--text); font-size:8px; cursor:pointer; }
+.system-ship-actions button:disabled { opacity:.4; cursor:not-allowed; }
+.system-route-editor { display:grid; gap:8px; margin-top:10px; padding-top:9px; border-top:1px solid var(--line-soft); }
+.system-route-legs { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:end; gap:7px; }
+.system-route-legs > span { color:var(--accent); padding-bottom:9px; font-size:12px; }
+.system-route-legs label,.system-route-manifest label { display:grid; gap:4px; min-width:0; color:var(--muted); font-size:8px; }
+.system-route-legs select,.system-route-manifest input { min-width:0; width:100%; }
+.system-route-manifest { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; padding:8px; border:1px solid var(--line); background:rgba(8,16,27,.45); }
+.system-route-manifest > div { grid-column:1/-1; display:grid; gap:3px; padding-bottom:5px; border-bottom:1px solid var(--line-soft); }
+.system-route-manifest > div strong { color:var(--text); font-size:8px; letter-spacing:.04em; }
+.system-route-manifest > div small { color:var(--muted); font-size:8px; }
+.system-route-manifest label { grid-template-columns:minmax(0,1fr) 62px; align-items:center; }
+.system-route-manifest input { padding:5px 4px; font-size:9px; }
+.system-route-manifest.return { border-color:rgba(104,186,240,.35); }
+@media(max-width:640px) {
+  .system-route-manifest { grid-template-columns:1fr; }
+  .system-route-manifest > div { grid-column:auto; }
+}
