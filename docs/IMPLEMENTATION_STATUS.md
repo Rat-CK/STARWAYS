@@ -71,7 +71,7 @@ The current simulation suite has **14 passing tests**. The GitHub Actions workfl
 | AI-04 | Partial | Two rival commercial actors use physical markets and ships; broader competition, contracts and same-rule verification remain. |
 | SHP-01 | Partial | Ship design, capacity, cargo, fuel costs, location and transit state exist; full compatibility and fuel invariants need wider tests. |
 | SHP-02 | Partial | Manual load, dispatch and freight-contract control exist; full manual playtest and exception handling remain. |
-| SHP-03 | Implemented slice | Ordered multi-waypoint legs now purchase at each origin, deliver through the local market and return to base; explicit waits, refuelling actions and structured blocked-step queues remain. |
+| SHP-03 | Implemented slice | Ordered multi-waypoint legs purchase at each origin, deliver through the local market and can explicitly include the base as the final stop; waits, refuelling actions and structured blocked-step queues remain. |
 | CON-01 | Implemented slice | One-off colony-funded physical cargo contracts, escrow, pickup, delivery, deadline and expiry are tested; recurring, bilateral and AI-carried contracts remain. |
 | CON-02 | Not implemented | Passenger contracts, passenger capacity and physical passenger movement are not implemented. |
 | YRD-01 | Partial | Ship purchase and material/time-based commissioning exist; construction progression and completion tests remain. |
