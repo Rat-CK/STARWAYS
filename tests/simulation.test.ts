@@ -7,6 +7,7 @@ import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worl
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
 import { WORLD_PROFILES } from "../src/sim/worlds";
 import { deserializeGameState, serializeGameState } from "../src/sim/persistence";
+import { consumePopulationStock, consumeDevelopmentStock, getMarketAvailableStock, getStockBuckets, releaseDevelopmentStock, reserveDevelopmentStock } from "../src/sim/inventory";
 import type { GameState } from "../src/sim/types";
 
 test("world catalogue obeys body-type environmental class limits", () => {
@@ -171,6 +172,7 @@ test("save/load round-trip preserves dynamic world, colony, industry, fleet, fin
   state.credits = 487_250;
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
   luna.inventory.food = 17.25;
+  luna.stockAllocations = { metals: { developmentCommittedT: 1.25 } };
   luna.companyInventory.machinery = 2.5;
   luna.deposits[0].remainingReserveT = 1_234.5;
   luna.facilities[0].condition = 0.42;
@@ -229,6 +231,7 @@ test("save/load round-trip preserves dynamic world, colony, industry, fleet, fin
   assert.equal(restored.simHours, 96.5);
   assert.equal(restored.credits, 487_250);
   assert.equal(restoredLuna.inventory.food, 17.25);
+  assert.deepEqual(restoredLuna.stockAllocations, luna.stockAllocations);
   assert.equal(restoredLuna.companyInventory.machinery, 2.5);
   assert.equal(restoredLuna.deposits[0].remainingReserveT, 1_234.5);
   assert.equal(restoredLuna.facilities[0].condition, 0.42);
@@ -1028,6 +1031,68 @@ test("rival carrier evaluates and physically fulfils a funded colony procurement
   assert.equal(deliveredShip.destinationId, earth.id);
   assert.ok(finalCompany.credits > companyAfterPurchase.credits, "the rival is paid only after physical goods arrive");
   assert.ok(delivered.activities.some((activity) => activity.message.includes(order.id) && activity.message.includes("received")));
+});
+
+
+test("physical stock is allocated between essential reserves, development commitments and surplus", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  const food = getStockBuckets(luna, "food");
+  assert.equal(food.physicalT, luna.inventory.food);
+  assert.equal(food.essentialReserveTargetT, luna.consumptionPerDay.food! * 4 * 30);
+  assert.equal(food.essentialReserveT, food.essentialReserveTargetT);
+  assert.equal(food.developmentCommittedT, 0);
+  assert.equal(food.surplusT, luna.inventory.food - food.essentialReserveTargetT);
+
+  assert.ok(getMarketAvailableStock(luna, "food") < luna.inventory.food);
+  assert.equal(getMarketAvailableStock(luna, "raw-metals"), luna.inventory["raw-metals"],
+    "non-essential industrial stock is surplus unless committed to a project");
+
+  reserveDevelopmentStock(luna, "metals", 2);
+  let metalBuckets = getStockBuckets(luna, "metals");
+  assert.equal(metalBuckets.developmentCommittedT, 2);
+  assert.equal(metalBuckets.surplusT, luna.inventory.metals - 2);
+  assert.equal(releaseDevelopmentStock(luna, "metals", 0.5), 0.5);
+  metalBuckets = getStockBuckets(luna, "metals");
+  assert.equal(metalBuckets.developmentCommittedT, 1.5);
+  consumeDevelopmentStock(luna, "metals", 1);
+  metalBuckets = getStockBuckets(luna, "metals");
+  assert.equal(metalBuckets.developmentCommittedT, 0.5);
+  assert.equal(metalBuckets.physicalT, 21);
+});
+
+test("player purchases and freight contracts cannot strip essential reserves or project commitments", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  const foodAvailable = getMarketAvailableStock(luna, "food");
+  assert.ok(foodAvailable > 0);
+  assert.throws(
+    () => purchaseGoods(state, luna.id, "food", foodAvailable + 0.1),
+    /surplus stock/
+  );
+  const smallPurchase = purchaseGoods(state, luna.id, "food", 1);
+  assert.equal(smallPurchase.locations.find((location) => location.id === luna.id)!.inventory.food, luna.inventory.food - 1);
+
+  const contract = state.contracts.find((item) => item.originId === "earth-surface" && item.commodityId === "food")!;
+  const origin = state.locations.find((location) => location.id === contract.originId)!;
+  origin.inventory.food = getStockBuckets(origin, "food").essentialReserveTargetT + 2;
+  contract.quantityT = 3;
+  assert.throws(
+    () => acceptCargoContract(state, contract.id, "SW-001"),
+    /surplus stock/
+  );
+});
+
+test("population consumption can use essential reserves and reallocate development stock during a crisis", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.inventory.food = 22.4;
+  reserveDevelopmentStock(luna, "food", 0.8);
+  const crisis = consumePopulationStock(luna, "food", 22);
+  assert.equal(crisis.consumedT, 22);
+  assert.equal(crisis.reallocatedDevelopmentT, 0.4);
+  assert.equal(luna.inventory.food, 0.4);
+  assert.equal(getStockBuckets(luna, "food").developmentCommittedT, 0.4);
 });
 
 test("one-year simulation preserves physical inventory, deposit, fleet and contract invariants", () => {
