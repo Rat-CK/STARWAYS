@@ -1001,7 +1001,7 @@ test("universal travel calculations distinguish bodies, orbits, mass and propuls
   const lunaChemical = calculateTravel({ origin: earth, destination: luna, design: chemical, departureHours: 0 });
   const lunaNuclear = calculateTravel({ origin: earth, destination: luna, design: nuclear, departureHours: 0 });
   const loadedSolar = calculateTravel({ origin: earth, destination: luna, design: solar, departureHours: 0, cargoMassT: solar.capacityT });
-  const ion = { ...solar, id: "ion-test", propulsion: "Ion" as const, accelerationMps2: 0.00035, maximumVelocityMps: 50000, propellantBaseT: 0.08, propellantPerAUT: 0.45, fuelCapacityT: 8 };
+  const ion = { ...solar, id: "ion-test", propulsion: "Ion" as const, solarSail: false, accelerationMps2: 0.00035, maximumVelocityMps: 50000, propellantBaseT: 0.08, propellantPerAUT: 0.45, fuelCapacityT: 8 };
   const lunaIon = calculateTravel({ origin: earth, destination: luna, design: ion, departureHours: 0 });
 
   assert.ok(lunaSolar.plan.totalHours > 0);
