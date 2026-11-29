@@ -22,7 +22,7 @@ Implemented slice:
 - Market purchases from ship loading transfer goods directly from local market inventory to the docked vessel and debit funds at pickup. Player buy orders and AI buy orders only settle when a compatible, assigned buyer vessel is physically docked at that market; fills go directly into ship cargo rather than company warehouse stock.
 - World and celestial-body records now display short flavour descriptions below their names. These are presentation text only and do not alter physical simulation data.
 - The tab strip remains in a fixed position above a vertically scrollable content area, so changing tabs does not navigate away from the map or lose the selected body.
-- Market selling still uses the existing company-stock / sell-order flow. Direct sale of cargo from a vessel into the general market on arrival is a separate remaining logistics change; do not treat that behaviour as complete.
+- A docked vessel can sell cargo directly into the local general market. The market accepts only the quantity supported by its demand and storage quote, credits the company, and leaves rejected goods aboard the ship.
 - The tabbed summaries use existing simulation state and do not create placeholder colonies, markets, demand or pricing behaviour. Celestial identity, world profile and economic location remain separate model entities.
 
 Verification: implementation and regression tests are committed; branch CI and browser playtesting are pending.
