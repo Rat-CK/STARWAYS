@@ -5,6 +5,8 @@
 **Design authority:** [Master Design Document v1.0](MASTER_DESIGN_DOCUMENT.md)  
 **Current state:** Pre-Alpha — the §48 Alpha quality gate is not met.
 
+**Latest verification:** GitHub Actions run #167 passed at commit `77b8134a76933c0c72db6811dfd4de4394800553`: 33/33 simulation tests, TypeScript type-check and Vite production build.
+
 This is the implementation checklist required by §50 of the Master Design Document. Status describes verified behaviour, not the presence of a type, data field or screen. “Implemented slice” is deliberately bounded to the behaviour listed; it does not mean the whole requirement or Alpha scope is complete.
 
 ## Verified evidence in the current branch
@@ -38,6 +40,7 @@ The current simulation suite contains 33 tests. GitHub Actions run #164 passed t
 - A player physically purchases and ships cargo to a colony buy order; accepted quantities consume escrow, pay the carrier and enter the destination inventory, while the next six-hour population consumption remains simulated.
 - Two simultaneous carriers share a scarce colony buy order proportionally; unfilled demand stays funded and open, and order expiry returns unspent escrow to operating funds.
 - Rival freight AI considers funded colony procurement bids in its delivery quote, checks a real purchase and departure costs, transports its own cargo and receives the buy-order payment only after arrival.
+- The player Company view provides a consolidated account, assets, operating costs, committed obligations, fleet assignments, warehouse stock and recent company activity; it remains an information surface over the current account model, not a full accounting ledger.
 
 ## Requirements traceability
 
