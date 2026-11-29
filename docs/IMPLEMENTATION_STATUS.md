@@ -6,13 +6,13 @@
 **Design authority:** [Master Design Document v1.0](MASTER_DESIGN_DOCUMENT.md)  
 **Current state:** Pre-Alpha — the §48 Alpha quality gate is not met.
 
-**Latest completed verification:** GitHub Actions run #243 passed at commit `fefde651c6d759bafc403c17147cef5fd798e5e6`: 45/45 simulation tests, TypeScript type-check and Vite production build.
+**Latest completed verification:** GitHub Actions run #283 passed at commit `cecb33e48fd48266f1f481d847876c723d33ced8`: 46/46 simulation tests, TypeScript type-check and Vite production build.
 
 This is the implementation checklist required by §50 of the Master Design Document. Status describes verified behaviour, not the presence of a type, data field or screen. “Implemented slice” is deliberately bounded to the behaviour listed; it does not mean the whole requirement or Alpha scope is complete.
 
 ## Verified evidence in the current branch
 
-The current simulation suite contains 45 tests. The latest fully verified build is run #243 at commit `fefde651c6d759bafc403c17147cef5fd798e5e6`.
+The current simulation suite contains 46 tests. The latest fully verified build is run #283 at commit `cecb33e48fd48266f1f481d847876c723d33ced8`.
 
 - World catalogue validation rejects environmental classes above the asteroid and moon limits.
 - Marginal market purchases are limited by physical stock and price progressively as stock coverage falls.
@@ -45,7 +45,8 @@ The current simulation suite contains 45 tests. The latest fully verified build 
 - Rival freight AI considers funded colony procurement bids in its delivery quote, checks a real purchase and departure costs, transports its own cargo and receives the buy-order payment only after arrival.
 - The player Company view provides a consolidated account, assets, operating costs, committed obligations, fleet assignments, warehouse stock and recent company activity; it remains an information surface over the current account model, not a full accounting ledger.
 - Physical stock movement now passes through a shared atomic transaction service for player purchases, player cargo loading, automated-route purchases, player and rival contract pickup, contract delivery/expiry returns, and market/procurement arrival settlement. Transfers reject invalid quantities and overdrafts without partial mutation; account zero balances are preserved while depleted ship-manifest entries are pruned. Regression tests cover mass conservation, rejected transfers and invalid operations.\n- Daily market demand profiles are calculated by a separate procurement policy module, partitioning one shortage into emergency and operational demand while respecting storage capacity and colony expansion eligibility. The policy has a direct regression test.
-- Local market price history records daily physical stock, reference price, marginal buy price and marginal sell price separately for each location and commodity. Histories are bounded to 180 observations, survive save/load, and the Markets screen displays the latest seven observations for the selected commodity.\n- Location inventory is still one physical pool, now allocated into derived essential reserve, explicit development commitment and surplus buckets. Market withdrawals and industrial inputs use surplus only; essential consumption can use reserves and release project commitments when required for continuity. Three new regression tests cover the bucket calculation, protected withdrawals, development allocation and save/load.
+- Local market price history records daily physical stock, reference price, marginal buy price and marginal sell price separately for each location and commodity. Histories are bounded to 180 observations, survive save/load, and the Markets screen displays the latest seven observations for the selected commodity.
+- Rival companies publish funded local buy-side limit orders from their own operating capital. A player sell order can cross a rival bid at the resting order price; physical goods transfer into the rival’s location-specific warehouse, the player receives the payment, and unused escrow remains reserved or is released. Rival order ownership and warehouse stock persist through save/load; market expiry checks use a cached next-expiry checkpoint and terminal order history is bounded.\n- Location inventory is still one physical pool, now allocated into derived essential reserve, explicit development commitment and surplus buckets. Market withdrawals and industrial inputs use surplus only; essential consumption can use reserves and release project commitments when required for continuity. Three new regression tests cover the bucket calculation, protected withdrawals, development allocation and save/load.
 
 ## Requirements traceability
 
@@ -76,7 +77,7 @@ The current simulation suite contains 45 tests. The latest fully verified build 
 | IND-03 | Partial | Machine Parts, Habitation Parts and Ship Parts use separate executable mass-accounted recipes; demand allocation, technology and chain tests remain. |
 | IND-04 | Partial | Hydroponic and water facilities are represented; essential production/consumption integration tests remain. |
 | IND-05 | Partial | Facility energy profiles exist; local generation/load priority and curtailment tests remain. |
-| MKT-01 | Implemented slice | Player buy/sell limit orders reserve funds or physical stock, partially match against the local market, support price priority, cancellation and expiry; AI resting orders and inter-company order crossing remain. |
+| MKT-01 | Implemented slice | Player buy/sell limit orders reserve funds or physical stock, partially match against local market demand, and support price priority, cancellation and expiry. Rival companies now post funded buy-side resting orders that cross with player sell orders and settle physical goods and funds; AI sell-side orders and broader multi-firm crossing remain. |
 | MKT-02 | Partial | Buy/sell limit prices filter marginal price tiers and deliveries consume emergency/expansion/operational/reserve/surplus tiers; broader tier-boundary and price-history tests remain. |
 | MKT-03 | Implemented slice | Same-minute scarce delivery is allocated proportionally and covered by a regression test. |
 | MKT-04 | Implemented slice | Daily local price observations are stored separately by location and commodity, bounded to 180 points, validated on load and preserved in saves; the Markets screen shows the latest seven observations for the selected commodity. Cross-location comparison and longer-term analysis remain. |
@@ -85,7 +86,7 @@ The current simulation suite contains 45 tests. The latest fully verified build 
 | AI-01 | Partial | Rule-based colony reviews exist; complete survival, future-security and growth priority scenarios remain. |
 | AI-02 | Partial | Colony finance buckets and limited development commitments exist; project viability, payback and solvency testing remain. |
 | AI-03 | Partial | Player survey missions consume funds and time, with deterministic success/failure against pre-existing deposits; autonomous survey and replacement-supply planning remain. |
-| AI-04 | Implemented slice | Rival carriers pay their own stock purchases, fuel and overhead, fulfil colony freight contracts, evaluate funded colony procurement bids and settle against physical inventory; broader strategic competition and multi-firm market-crossing remain. |
+| AI-04 | Implemented slice | Rival carriers pay their own stock purchases, fuel and overhead, fulfil colony freight contracts and evaluate funded colony procurement bids. Rival firms also post escrow-backed market buy orders and acquire player-sold physical stock into their own local warehouses; autonomous sell-side trading and broader strategic competition remain. |
 | SHP-01 | Implemented slice | Design-specific tank capacity and per-leg propellant consumption are physical ship state; launch consumes fuel, capacity is enforced and schema migration preserves or safely defaults tank state. Hull condition, broader engine/performance and maintenance/refit state remain. |
 | SHP-02 | Implemented slice | Manual controls expose tank level and per-leg propellant requirement, allow local-market refuelling and prevent unfuelled departures; manual playtesting and broader operational controls remain. |
 | SHP-03 | In progress | Ordered multi-waypoint legs consume physical propellant and retain a blocked reason when the next step cannot execute. Player and rival refuelling can resume blocked route legs; explicit waypoint action queues and wait conditions remain. |
