@@ -119,6 +119,7 @@ export interface ColonyIndicators {
 export interface ColonyFinances {
   operatingFunds: number;
   committedFunds: number;
+  escrowedFunds?: number;
   availableCapital: number;
   annualOperatingCosts: number;
   expectedAnnualRevenue: number;
