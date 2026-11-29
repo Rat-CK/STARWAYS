@@ -974,6 +974,33 @@ test("a fuel-starved automated route stays blocked and resumes after physical re
   assert.equal(returningShip.fuelT, 0, "the refuelled propellant is consumed immediately by the resumed return leg");
 });
 
+test("repeat trade route buys separate cargo at destination for the return journey", () => {
+  const initial = createInitialState();
+  initial.companies.forEach((company) => { company.active = false; });
+  const ship = initial.ships.find((item) => item.id === "SW-001")!;
+  const luna = initial.locations.find((item) => item.id === "luna-surface")!;
+  luna.inventory.water = 20;
+  luna.targetStock.water = 0;
+  luna.consumptionPerDay.water = 0;
+  luna.productionPerDay.water = 0;
+  luna.marketNeeds.water = { emergencyDemandT: 0, expansionDemandT: 0, operationalDemandT: 0, reserveTargetT: 0, storageCapacityT: 100 };
+  const started = startAutomatedRoute(initial, ship.id, "luna-surface", { food: 1 }, true, [], { water: 1 });
+  const atLuna = advanceHours(started, getDesign(ship.designId).travelHours);
+  const returning = atLuna.ships.find((item) => item.id === ship.id)!;
+  assert.equal(returning.status, "in_transit");
+  assert.equal(returning.destinationId, "earth-surface");
+  assert.equal(returning.routeOrder?.phase, "returning");
+  assert.equal(returning.cargo.water, 1, "destination cargo is bought and loaded before the return flight");
+  assert.equal(returning.cargo.food ?? 0, 0, "outbound cargo is sold at destination");
+  const atEarth = advanceHours(atLuna, getDesign(ship.designId).travelHours);
+  const home = atEarth.ships.find((item) => item.id === ship.id)!;
+  assert.equal(home.locationId, "earth-surface");
+  assert.equal(home.status, "in_transit", "a repeating route immediately begins its next outbound cycle");
+  assert.equal(home.destinationId, "luna-surface");
+  assert.equal(home.cargo.food, 1);
+  assert.equal(home.cargo.water ?? 0, 0);
+});
+
 test("automated routes execute ordered physical purchases and deliveries across multiple waypoints", () => {
   const initial = createInitialState();
   initial.companies.forEach((company) => { company.active = false; });
