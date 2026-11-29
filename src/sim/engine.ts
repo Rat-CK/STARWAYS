@@ -154,6 +154,7 @@ function matchBuyMarketOrder(state: GameState, order: MarketOrder, location: Loc
   order.escrowedFundsCredits = newEscrow;
   changeCompanyCredits(state, order.ownerCompanyId, Math.max(0, refund));
   order.status = newRemaining <= 0.0001 ? "filled" : "partial";
+  recordMarketTrade(state, location.id, order.commodityId, order.ownerCompanyId, "local-market", filledT, spent);
   addActivity(state,
     (buyer?.name ?? "STARWAYS") + " buy order " + order.id + " at " + location.name + " filled "
       + filledT.toFixed(3) + " t " + commodity.shortName + " for "
@@ -178,6 +179,7 @@ function matchSellMarketOrder(state: GameState, order: MarketOrder, location: Lo
   order.remainingT = round3(Math.max(0, order.remainingT - filledT));
   changeCompanyCredits(state, order.ownerCompanyId, revenue);
   order.status = order.remainingT <= 0.0001 ? "filled" : "partial";
+  recordMarketTrade(state, location.id, order.commodityId, "local-market", order.ownerCompanyId, filledT, revenue);
   addActivity(state,
     "Sell order " + order.id + " at " + location.name + " filled " + filledT.toFixed(3) + " t " + commodityDefinition(order.commodityId).shortName + " for " + Math.round(revenue).toLocaleString("en-GB") + " cr.",
     "trade");
@@ -225,6 +227,7 @@ function matchIntercompanyOrders(state: GameState, location: Location, commodity
 
     const buyerName = buyer?.name ?? "STARWAYS";
     const sellerName = seller?.name ?? "STARWAYS";
+    recordMarketTrade(state, location.id, commodityId, buy.ownerCompanyId, sell.ownerCompanyId, filledT, spent);
     addActivity(state,
       buyerName + " bought " + filledT.toFixed(3) + " t of " + commodityDefinition(commodityId).shortName
         + " from " + sellerName + " at " + location.name + " for "
@@ -378,6 +381,32 @@ export function getFacilityDefinition(definitionId: string) {
   return definition;
 }
 
+function recordMarketTrade(
+  state: GameState,
+  locationId: string,
+  commodityId: CommodityId,
+  buyerCompanyId: string,
+  sellerCompanyId: string,
+  quantityT: number,
+  totalValueCredits: number
+): void {
+  if (quantityT <= 0 || totalValueCredits < 0) return;
+  const number = state.nextMarketTradeNumber ?? 1;
+  state.marketTrades.push({
+    id: "TRD-" + String(number).padStart(5, "0"),
+    simHours: state.simHours,
+    locationId,
+    commodityId,
+    buyerCompanyId,
+    sellerCompanyId,
+    quantityT: round3(quantityT),
+    priceCreditsPerT: round3(totalValueCredits / quantityT),
+    totalValueCredits: round3(totalValueCredits)
+  });
+  state.nextMarketTradeNumber = number + 1;
+  if (state.marketTrades.length > 300) state.marketTrades.splice(0, state.marketTrades.length - 300);
+}
+
 function addActivity(state: GameState, message: string, kind: GameState["activities"][number]["kind"]): void {
   state.activities.unshift({
     id: `event-${state.simHours.toFixed(4)}-${state.activities.length}-${state.nextOrderNumber}`,
@@ -405,6 +434,7 @@ export function purchaseGoods(state: GameState, locationId: string, commodityId:
   if (next.credits + 0.0001 < total) throw new Error("Your company does not have enough credits.");
   transferCommodity(location.inventory, location.companyInventory, commodityId, quantity);
   next.credits = round3(next.credits - total);
+  recordMarketTrade(next, location.id, commodityId, "player", "local-market", quantity, total);
   addActivity(next, `Purchased ${quantity.toFixed(1)} t of ${commodityDefinition(commodityId).shortName} at ${location.name} for ${Math.round(total).toLocaleString()} cr. (average ${Math.round(quote.averagePrice).toLocaleString()} cr/t).`, "trade");
   return next;
 }
