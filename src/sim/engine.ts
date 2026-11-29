@@ -2116,10 +2116,6 @@ function refreshAICompanyMarketOrders(state: GameState): void {
 }
 
 function processAICompanyReview(state: GameState): void {
-  // Publish and match funded local orders before autonomous route planning.
-  // A docked vessel that collects a buy order must not be dispatched elsewhere
-  // earlier in the same daily review.
-  refreshAICompanyMarketOrders(state);
   for (const company of state.companies) {
     if (!company.active) continue;
     const elapsedDays = Math.max(0, (state.simHours - company.lastMarketReviewHours) / 24);
@@ -2140,6 +2136,18 @@ function processAICompanyReview(state: GameState): void {
       const resumedRoute = refuelAICompanyShip(state, company, ship);
       if (resumedRoute || ship.routeOrder) continue;
       if (dispatchAICompanyCargoContract(state, company, ship)) continue;
+      // A player sell order is an immediate local opportunity. Keep one
+      // compatible vessel docked for the funded AI buy order published after
+      // higher-priority freight and procurement dispatch decisions.
+      const waitingPlayerOffer = state.marketOrders.some((order) =>
+        order.locationId === company.homeLocationId
+        && order.ownerCompanyId === "player"
+        && order.side === "sell"
+        && (order.status === "open" || order.status === "partial")
+        && company.preferredCommodities.includes(order.commodityId)
+        && order.limitPriceCreditsPerT <= Math.round(commodityDefinition(order.commodityId).basePrice * 1.25)
+      );
+      if (waitingPlayerOffer) continue;
       const plan = findBestAITrade(state, company, ship);
       if (!plan) continue;
       ship.routeOrder = {
@@ -2160,6 +2168,7 @@ function processAICompanyReview(state: GameState): void {
       }
     }
   }
+  refreshAICompanyMarketOrders(state);
 }
 
 
