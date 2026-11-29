@@ -86,6 +86,8 @@ export interface EnergyProfile {
   consumptionMwhPerWeek: number;
   storageMwh: number;
   storageCapacityMwh: number;
+  baseGenerationMwhPerWeek?: number;
+  baseConsumptionMwhPerWeek?: number;
 }
 export interface Location {
   id: string;
