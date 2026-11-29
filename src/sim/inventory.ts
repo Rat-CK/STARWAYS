@@ -119,19 +119,20 @@ export function consumeDevelopmentStock(
  * Development stock is protected first; if consumption would otherwise break
  * continuity, the required project commitment is released and reported.
  */
-export function consumePopulationStock(
+export function consumeLocalDemandStock(
   location: Location,
   commodityId: CommodityId,
   requestedT: number
 ): { consumedT: number; reallocatedDevelopmentT: number } {
   const requested = round3(nonNegative(requestedT));
   const buckets = getStockBuckets(location, commodityId);
-  const consumedT = round3(Math.min(requested, buckets.physicalT));
   const uncommittedT = Math.max(0, buckets.physicalT - buckets.developmentCommittedT);
-  const reallocatedDevelopmentT = round3(Math.min(
-    buckets.developmentCommittedT,
-    Math.max(0, consumedT - uncommittedT)
-  ));
+  const canReallocateForContinuity = ESSENTIAL_COMMODITIES.has(commodityId);
+  const consumableT = canReallocateForContinuity ? buckets.physicalT : uncommittedT;
+  const consumedT = round3(Math.min(requested, consumableT));
+  const reallocatedDevelopmentT = canReallocateForContinuity
+    ? round3(Math.min(buckets.developmentCommittedT, Math.max(0, consumedT - uncommittedT)))
+    : 0;
 
   if (reallocatedDevelopmentT > 0) {
     releaseDevelopmentStock(location, commodityId, reallocatedDevelopmentT);
