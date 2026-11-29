@@ -10,6 +10,7 @@ import {
   startAutomatedRoute, startFacilityRepair, startResourceSurvey, stopAutomatedRoute
 } from "./sim/engine";
 import { COMMODITIES, SHIP_DESIGNS } from "./sim/seed";
+import { CELESTIAL_BODIES, getEconomicLocationsForBody } from "./sim/celestialBodies";
 import { deserializeGameState, SAVE_KEY, serializeGameState } from "./sim/persistence";
 import { FACILITY_DEFINITIONS, getDepositLifeYears } from "./sim/economy";
 import { quoteMarketPurchase } from "./sim/markets";
@@ -76,6 +77,7 @@ function App() {
   const [marketOrderLimitPrice, setMarketOrderLimitPrice] = useState(0);
   const [selectedWorldId, setSelectedWorldId] = useState("mars");
   const [selectedLocationId, setSelectedLocationId] = useState("luna-surface");
+  const [selectedBodyId, setSelectedBodyId] = useState("luna");
   const [selectedShipId, setSelectedShipId] = useState("");
   const [contractShipId, setContractShipId] = useState("SW-001");
   const [destinationId, setDestinationId] = useState("luna-surface");
@@ -102,6 +104,21 @@ function App() {
   const currentClock = formatGameClock(game.simHours);
   const currentYear = new Date(Date.UTC(2080, 0, 1) + game.simHours * 3600000).getUTCFullYear();
   const selectedLocation = game.locations.find((location) => location.id === selectedLocationId) ?? game.locations[0];
+  const selectedBody = CELESTIAL_BODIES.find((body) => body.id === selectedBodyId) ?? CELESTIAL_BODIES[0];
+  const selectedBodyParent = selectedBody.parentBodyId
+    ? CELESTIAL_BODIES.find((body) => body.id === selectedBody.parentBodyId)
+    : undefined;
+  const selectedBodyProfile = selectedBody.worldProfileId
+    ? game.worlds.find((world) => world.id === selectedBody.worldProfileId)
+    : undefined;
+  const selectedBodyLocations = getEconomicLocationsForBody(selectedBody, game.locations);
+  const handleSelectBody = (id: string) => {
+    const body = CELESTIAL_BODIES.find((candidate) => candidate.id === id);
+    if (!body) return;
+    setSelectedBodyId(body.id);
+    const associatedLocation = getEconomicLocationsForBody(body, game.locations)[0];
+    if (associatedLocation) setSelectedLocationId(associatedLocation.id);
+  };
   const knownDeposits = selectedLocation.deposits.filter((deposit) => deposit.discovered);
   const undiscoveredDeposits = selectedLocation.deposits.filter((deposit) => !deposit.discovered);
   const activeSurvey = game.surveyMissions.find((mission) => mission.locationId === selectedLocation.id && mission.status === "active");
@@ -270,23 +287,42 @@ function App() {
             <section className="map-panel">
               <div className="panel-top"><div><span className="eyebrow">SOL SYSTEM · STRATEGIC PLOT</span><h1>System overview</h1></div><div className="map-tools"><span><i className="legend-dot planet"/>PLANETS</span><span><i className="legend-dot ship"/>VESSELS</span><span><i className="legend-dot orbit"/>ORBITAL PATHS</span></div></div>
               <div className="map-frame">
-                <SolarSystemView ships={playerShips} locations={game.locations} simHours={game.simHours} speed={speed} paused={paused}
-                  selectedShipId={selectedShip?.id ?? ""} hoveredShipId="" selectedLocationId={selectedLocation?.id ?? ""}
-                  onSelectLocation={setSelectedLocationId} onSelectShip={setSelectedShipId} onHoverShip={() => undefined}
+                <SolarSystemView ships={playerShips} locations={game.locations} bodies={CELESTIAL_BODIES} simHours={game.simHours} speed={speed} paused={paused}
+                  selectedShipId={selectedShip?.id ?? ""} hoveredShipId="" selectedBodyId={selectedBody.id}
+                  onSelectBody={handleSelectBody} onSelectShip={setSelectedShipId} onHoverShip={() => undefined
                   onOpenShip={(id) => { setSelectedShipId(id); setPage("fleet"); }}/>
               </div>
               <div className="map-footer"><span>DRAG TO PAN · SCROLL TO ZOOM · SELECT A BODY OR VESSEL</span><span>SIMULATION RESOLUTION: 1 MINUTE</span></div>
             </section>
             <aside className="side-column">
               <section className="panel location-panel">
-                <div className="panel-top compact"><div><span className="eyebrow">LOCATION DOSSIER</span><h2>{selectedLocation.name}</h2><p>{selectedLocation.subtitle}</p></div><span className="location-type">{selectedLocation.kind.toUpperCase()}</span></div>
-                <LocationFacts location={selectedLocation}/>
-                {selectedLocation.logistics?.perk && <div className="infrastructure-note"><RadioTower size={15}/><span>{selectedLocation.logistics.perk.name} · {selectedLocation.logistics.cargoHandlingLimitT} t handling</span></div>}
-                <div className="section-line"><span>LOCAL PHYSICAL STOCK</span><strong>TONNES</strong></div>
-                <div className="stock-list">
-                  {COMMODITIES.filter((item) => (selectedLocation.inventory[item.id] ?? 0) > 0 || (selectedLocation.targetStock[item.id] ?? 0) > 0).slice(0, 8).map((item) => <div className="stock-row" key={item.id}><span>{item.shortName}</span><strong>{tonnes(selectedLocation.inventory[item.id] ?? 0)}</strong><small>{currency(getMarketPrice(selectedLocation, item.id))}/t</small></div>)}
+                <div className="panel-top compact">
+                  <div><span className="eyebrow">CELESTIAL BODY RECORD</span><h2>{selectedBody.name}</h2>
+                    <p>{selectedBody.kind.toUpperCase().replace("-", " ")}{selectedBodyParent ? ` · Orbits ${selectedBodyParent.name}` : " · Primary system body"}</p>
+                  </div>
+                  <span className="location-type">{selectedBody.kind.toUpperCase().replace("-", " ")}</span>
                 </div>
-                <div className="panel-actions"><button onClick={() => { setMarketLocationId(selectedLocation.id); setPage("markets"); }}>Open market <ArrowUpRight size={13}/></button><button onClick={() => setPage("industry")}>Industry dossier <ArrowUpRight size={13}/></button></div>
+                <div className="dossier-facts">
+                  <div><span>PARENT BODY</span><strong>{selectedBodyParent?.name ?? "PRIMARY"}</strong></div>
+                  <div><span>WORLD PROFILE</span><strong>{selectedBodyProfile ? `CLASS ${selectedBodyProfile.intrinsicEnvironmentalClass}` : "NOT RECORDED"}</strong></div>
+                  <div><span>ECONOMIC LOCATIONS</span><strong>{selectedBodyLocations.length}</strong></div>
+                  <div><span>IDENTITY</span><strong>REGISTERED</strong></div>
+                </div>
+                {selectedBodyLocations.length === 0 ? (
+                  <div className="infrastructure-note"><Info size={15}/><span>No active economic location is associated with this object. Its celestial identity remains independently selectable without a colony, market or player operation.</span></div>
+                ) : selectedBodyLocations.map((location) => (
+                  <div key={location.id}>
+                    <div className="section-line"><span>ECONOMIC LOCATION · {location.name.toUpperCase()}</span><strong>{location.kind.toUpperCase()}</strong></div>
+                    <p>{location.subtitle}</p>
+                    <LocationFacts location={location}/>
+                    {location.logistics?.perk && <div className="infrastructure-note"><RadioTower size={15}/><span>{location.logistics.perk.name} · {location.logistics.cargoHandlingLimitT} t handling</span></div>}
+                    <div className="section-line"><span>LOCAL PHYSICAL STOCK</span><strong>TONNES</strong></div>
+                    <div className="stock-list">
+                      {COMMODITIES.filter((item) => (location.inventory[item.id] ?? 0) > 0 || (location.targetStock[item.id] ?? 0) > 0).slice(0, 8).map((item) => <div className="stock-row" key={item.id}><span>{item.shortName}</span><strong>{tonnes(location.inventory[item.id] ?? 0)}</strong><small>{currency(getMarketPrice(location, item.id))}/t</small></div>)}
+                    </div>
+                    <div className="panel-actions"><button onClick={() => { setSelectedLocationId(location.id); setMarketLocationId(location.id); setPage("markets"); }}>Open market <ArrowUpRight size={13}/></button><button onClick={() => { setSelectedLocationId(location.id); setPage("industry"); }}>Industry dossier <ArrowUpRight size={13}/></button></div>
+                  </div>
+                ))}
               </section>
               <section className="panel fleet-summary">
                 <div className="section-line"><span>COMPANY FLEET</span><strong>{playerShips.length} REGISTERED</strong></div>

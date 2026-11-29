@@ -1,6 +1,7 @@
 import type { CommodityDefinition, CommodityId, CommodityStock, GameState, Location, ShipDesign } from "./types";
 import { createDeposit } from "./economy";
 import { assertWorldCatalogueValid, WORLD_PROFILES } from "./worlds";
+import { assertCelestialCatalogueValid } from "./celestialBodies";
 import { refreshCargoContractBoard, refreshPeopleContractBoard } from "./contracts";
 
 export const COMMODITIES: CommodityDefinition[] = [
@@ -130,6 +131,7 @@ const ASTEROID_SITES: Location[] = [
 
 export function createInitialState(): GameState {
   assertWorldCatalogueValid();
+  assertCelestialCatalogueValid();
   const earthInventory = blankStock();
   Object.assign(earthInventory, {
     food: 2438, water: 4262, medicine: 680,

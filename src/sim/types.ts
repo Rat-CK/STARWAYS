@@ -97,6 +97,20 @@ export interface WorldProfile {
   terrainAndSites: string[];
 }
 
+export type CelestialBodyKind = "star" | "planet" | "moon" | "asteroid" | "orbital-infrastructure";
+
+/**
+ * Stable identity for a physical body or system-level infrastructure object.
+ * Economic locations are associated separately through worldProfileId.
+ */
+export interface CelestialBody {
+  id: string;
+  name: string;
+  kind: CelestialBodyKind;
+  parentBodyId?: string;
+  worldProfileId?: string;
+}
+
 export interface PopulationGroups {
   residents: number;
   contractWorkers: number;

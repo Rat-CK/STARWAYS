@@ -1,14 +1,27 @@
-# STARWAYS 0.5.3 Update — Implementation Status
+# STARWAYS 0.6.1 — Implementation Status
 
 **Snapshot:** 29 November 2026  
 **Application package version:** `0.5.3`  
-**Working branch:** `rebuild/0.5.5-master-design`  
+**Working branch:** `rebuild/0.6.1-celestial-body-foundation`  
 **Design authority:** [Master Design Document v1.0](MASTER_DESIGN_DOCUMENT.md)  
 **Current state:** Pre-Alpha — the §48 Alpha quality gate is not met.
 
 **Latest completed verification:** GitHub Actions run #349 passed at commit `22faefbfa978d0de88ca86e4a610e47d5ea219d9`: 51/51 simulation tests, TypeScript type-check and Vite production build.
 
 This is the implementation checklist required by §50 of the Master Design Document. Status describes verified behaviour, not the presence of a type, data field or screen. “Implemented slice” is deliberately bounded to the behaviour listed; it does not mean the whole requirement or Alpha scope is complete.
+
+## 0.6.1 — Celestial Body Foundation
+
+Implemented slice:
+- A canonical, static celestial-object catalogue registers Sol, Mercury, Venus, Earth, Luna, Mars, the four existing asteroid prospects and the Earth orbital station.
+- Stable object IDs and parent-body relationships are separate from economic Location IDs.
+- Earth, Luna, Mars and asteroid identities link to their existing physical WorldProfile records; Mercury and Venus remain selectable without fabricated physical profiles.
+- Economic locations resolve through the optional WorldProfile link, allowing zero, one or multiple economic locations per body.
+- System-map hit targets select celestial identities. The selected-body panel reports identity, parent, profile availability and associated economic locations; bodies without an economic location receive an explicit unavailable state.
+- The catalogue is static application data, not duplicated in GameState or persisted saves; no save-schema migration is required.
+- Regression coverage is added for identity uniqueness, parent/profile associations and bodies without economic locations.
+
+Branch CI verification is recorded after the first complete run.
 
 ## Verified evidence in the current branch
 

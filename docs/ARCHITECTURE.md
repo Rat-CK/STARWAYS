@@ -6,7 +6,8 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 
 ## Main modules
 
-- `src/sim/types.ts` — shared simulation, commodity, market, deposit, facility, colony, ship and freight-contract types.
+- `src/sim/types.ts` — shared simulation, commodity, market, deposit, facility, colony, ship, celestial-body and freight-contract types.
+- `src/sim/celestialBodies.ts` — canonical system-object identities, parent relationships, physical-profile links and economic-location resolution.
 - `src/sim/seed.ts` — commodity catalogue, vessel designs, Earth and Luna markets, initial facilities, asteroid feeder depots, rival companies and initial scenario.
 - `src/sim/worlds.ts` — physical body profiles, environmental class validation and terraformability metadata.
 - `src/sim/colonies.ts` — aggregate population updates, six colony-capability indicators and CDL evaluation.

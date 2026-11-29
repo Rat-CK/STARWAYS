@@ -4,6 +4,7 @@ import { allocateConcurrentDeliveries, quoteMarketPurchase } from "../src/sim/ma
 import { COMMODITIES, createInitialState } from "../src/sim/seed";
 import { acceptCargoContract, acceptPeopleContract, advanceHours, boardPeopleContract, cancelMarketOrder, getDepartureFuelCost, getDepartureFuelRequirement, getShipFuelCapacity, getDesign, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, purchaseGoods, refuelShip, startAutomatedRoute, startFacilityRepair, startResourceSurvey } from "../src/sim/engine";
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
+import { assertCelestialCatalogueValid, CELESTIAL_BODIES, getCelestialBody, getEconomicLocationsForBody } from "../src/sim/celestialBodies";
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
 import { WORLD_PROFILES } from "../src/sim/worlds";
 import { deserializeGameState, serializeGameState } from "../src/sim/persistence";
@@ -14,6 +15,52 @@ import { marketHistoryKey, recordMarketPricePoint } from "../src/sim/marketHisto
 import { findCrossCompanyMatches } from "../src/sim/marketOrderMatching";
 import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, reserveCompanyWarehouseStock } from "../src/sim/companyWarehouse";
 import type { GameState } from "../src/sim/types";
+
+test("celestial body identities exist independently of economic locations", () => {
+  assertCelestialCatalogueValid();
+  const state = createInitialState();
+  const ids = CELESTIAL_BODIES.map((body) => body.id);
+  assert.equal(ids.length, new Set(ids).size, "body ids are unique");
+
+  const earth = getCelestialBody("earth");
+  assert.equal(earth.parentBodyId, "sol");
+  assert.deepEqual(getEconomicLocationsForBody(earth, state.locations).map((location) => location.id), ["earth-surface"]);
+
+  const luna = getCelestialBody("luna");
+  assert.equal(luna.parentBodyId, "earth");
+  assert.deepEqual(getEconomicLocationsForBody(luna, state.locations).map((location) => location.id), ["luna-surface"]);
+
+  const mars = getCelestialBody("mars");
+  assert.equal(mars.worldProfileId, "mars");
+  assert.deepEqual(getEconomicLocationsForBody(mars, state.locations), [], "Mars is registered despite having no active market or colony");
+
+  const mercury = getCelestialBody("mercury");
+  assert.equal(mercury.kind, "planet");
+  assert.equal(mercury.worldProfileId, undefined, "no unsupported physical profile is fabricated");
+  assert.deepEqual(getEconomicLocationsForBody(mercury, state.locations), []);
+
+  const station = getCelestialBody("earth-orbit-station");
+  assert.equal(station.kind, "orbital-infrastructure");
+  assert.equal(station.parentBodyId, "earth");
+  assert.deepEqual(getEconomicLocationsForBody(station, state.locations), []);
+
+  for (const profile of state.worlds) {
+    assert.equal(CELESTIAL_BODIES.filter((body) => body.worldProfileId === profile.id).length, 1,
+      `world profile ${profile.id} has one owning body identity`);
+  }
+});
+
+test("celestial catalogue rejects broken parent and physical-profile links", () => {
+  const valid = [...CELESTIAL_BODIES];
+  assert.throws(
+    () => assertCelestialCatalogueValid([...valid, { id: "broken-child", name: "Broken Child", kind: "moon", parentBodyId: "missing-parent" }]),
+    /unknown parent body/
+  );
+  assert.throws(
+    () => assertCelestialCatalogueValid([...valid, { id: "broken-profile", name: "Broken Profile", kind: "planet", worldProfileId: "missing-profile" }]),
+    /unknown world profile/
+  );
+});
 
 test("local market price history is isolated by location, ordered and bounded", () => {
   const history: import("../src/sim/marketHistory").MarketPriceHistory = {};

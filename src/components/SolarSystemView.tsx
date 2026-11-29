@@ -2,18 +2,19 @@ import { useEffect, useRef } from "react";
 import { ArrowUpRight, Rocket } from "lucide-react";
 import { COMMODITIES } from "../sim/seed";
 import { formatDuration, formatGameDate, getDesign } from "../sim/engine";
-import type { GameState } from "../sim/types";
+import type { CelestialBody, GameState } from "../sim/types";
 
 type Props = {
   ships: GameState["ships"];
   locations: GameState["locations"];
+  bodies: readonly CelestialBody[];
   simHours: number;
   speed: number;
   paused: boolean;
   selectedShipId: string;
   hoveredShipId: string;
-  selectedLocationId: string;
-  onSelectLocation: (id: string) => void;
+  selectedBodyId: string;
+  onSelectBody: (id: string) => void;
   onSelectShip: (id: string) => void;
   onHoverShip: (id: string) => void;
   onOpenShip: (id: string) => void;
@@ -55,7 +56,7 @@ type SystemPositions = {
   asteroids: Record<string, Point>;
 };
 
-type HitTarget = { kind: "location" | "ship"; id: string; x: number; y: number; radius: number };
+type HitTarget = { kind: "body" | "ship"; id: string; x: number; y: number; radius: number };
 
 const GAME_EPOCH_DAYS_FROM_J2000 = 29219.5;
 const MOON_VISUAL_STRETCH = 8; // Small display-only exaggeration; lunar orbital period and position calculations remain unchanged.
@@ -233,7 +234,7 @@ function interpolateQuadratic(start: Point, control: Point, end: Point, t: numbe
   };
 }
 
-function drawPlanet(ctx: CanvasRenderingContext2D, point: Point, radius: number, color: string, label: string, scale: number, selected: boolean, hitTargets: HitTarget[], locationId?: string, centerX = 0, centerY = 0): void {
+function drawPlanet(ctx: CanvasRenderingContext2D, point: Point, radius: number, color: string, label: string, scale: number, selected: boolean, hitTargets: HitTarget[], bodyId: string, centerX = 0, centerY = 0): void {
   ctx.beginPath();
   ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
   ctx.fillStyle = color;
@@ -249,7 +250,7 @@ function drawPlanet(ctx: CanvasRenderingContext2D, point: Point, radius: number,
   ctx.font = (11 / scale) + "px monospace";
   ctx.textBaseline = "middle";
   ctx.fillText(label, point.x + radius + 7 / scale, point.y - radius - 5 / scale);
-  if (locationId) hitTargets.push({ kind: "location", id: locationId, x: centerX + point.x * scale, y: centerY + point.y * scale, radius: Math.max(radius * scale + 7, 10) });
+  hitTargets.push({ kind: "body", id: bodyId, x: centerX + point.x * scale, y: centerY + point.y * scale, radius: Math.max(radius * scale + 7, 10) });
 }
 
 function drawShipMarker(ctx: CanvasRenderingContext2D, point: Point, color: string, scale: number, selected: boolean): void {
@@ -363,10 +364,10 @@ export default function SolarSystemView(props: Props) {
       ctx.scale(scale, scale);
 
       const planets = [
-        { key: "mercury" as const, name: "Mercury", color: "#a7adb4", radius: 3.0 },
-        { key: "venus" as const, name: "Venus", color: "#d8bf91", radius: 3.5 },
-        { key: "earth" as const, name: "Earth", color: "#68baf0", radius: 5.2 },
-        { key: "mars" as const, name: "Mars", color: "#dc9876", radius: 4.1 }
+        { key: "mercury" as const, bodyId: "mercury", name: "Mercury", color: "#a7adb4", radius: 3.0 },
+        { key: "venus" as const, bodyId: "venus", name: "Venus", color: "#d8bf91", radius: 3.5 },
+        { key: "earth" as const, bodyId: "earth", name: "Earth", color: "#68baf0", radius: 5.2 },
+        { key: "mars" as const, bodyId: "mars", name: "Mars", color: "#dc9876", radius: 4.1 }
       ];
 
       // Thin Keplerian orbit tracks, matching the Aurora-style information map.
@@ -405,24 +406,31 @@ export default function SolarSystemView(props: Props) {
       ctx.fillStyle = "#d7cf92";
       ctx.font = (10 / scale) + "px monospace";
       ctx.fillText("SOL", 10 / scale, 3 / scale);
+      if (current.selectedBodyId === "sol") {
+        ctx.beginPath();
+        ctx.arc(0, 0, 11 / scale, 0, Math.PI * 2);
+        ctx.strokeStyle = "#d4f5ff";
+        ctx.lineWidth = 1 / scale;
+        ctx.stroke();
+      }
+      hitTargets.push({ kind: "body", id: "sol", x: centerX, y: centerY, radius: 12 });
 
       for (const planet of planets) {
         const point = positions[planet.key];
         drawPlanet(ctx, point, planet.radius / scale, planet.color, planet.name, scale,
-          current.selectedLocationId === (planet.key === "earth" ? "earth-surface" : "none"), hitTargets,
-          planet.key === "earth" ? "earth-surface" : undefined, centerX, centerY);
+          current.selectedBodyId === planet.bodyId, hitTargets, planet.bodyId, centerX, centerY);
       }
 
       const moonPoint = positions.moon;
       drawPlanet(ctx, moonPoint, 2.5 / scale, "#d7dde2", "Luna", scale,
-        current.selectedLocationId === "luna-surface", hitTargets, "luna-surface", centerX, centerY);
+        current.selectedBodyId === "luna", hitTargets, "luna", centerX, centerY);
 
-      // Small, distributed asteroid extraction sites act as local feeder markets.
-      for (const location of current.locations.filter((item) => item.kind === "asteroid")) {
-        const point = positions.asteroids[location.id];
+      // Asteroid identities come from the body catalogue, not the economic-location list.
+      for (const body of current.bodies.filter((item) => item.kind === "asteroid")) {
+        const point = positions.asteroids[body.id];
         if (!point) continue;
-        drawPlanet(ctx, point, 2.0 / scale, "#c5a27b", location.name.replace("Belt Prospect ", "Belt "), scale,
-          current.selectedLocationId === location.id, hitTargets, location.id, centerX, centerY);
+        drawPlanet(ctx, point, 2.0 / scale, "#c5a27b", body.name.replace("Belt Prospect ", "Belt "), scale,
+          current.selectedBodyId === body.id, hitTargets, body.id, centerX, centerY);
       }
 
       // Earth orbital station is an infrastructure icon linked to the single Earth market.
@@ -434,7 +442,12 @@ export default function SolarSystemView(props: Props) {
       ctx.fillStyle = "#83cfff";
       ctx.font = (8 / scale) + "px monospace";
       ctx.fillText("STN", stationPoint.x + stationSize + 4 / scale, stationPoint.y - 3 / scale);
-      hitTargets.push({ kind: "location", id: "earth-surface", x: centerX + stationPoint.x * scale, y: centerY + stationPoint.y * scale, radius: Math.max(10, stationSize * scale + 3) });
+      if (current.selectedBodyId === "earth-orbit-station") {
+        ctx.strokeStyle = "#d4f5ff";
+        ctx.lineWidth = 1 / scale;
+        ctx.strokeRect(stationPoint.x - stationSize - 3 / scale, stationPoint.y - stationSize - 3 / scale, (stationSize + 3 / scale) * 2, (stationSize + 3 / scale) * 2);
+      }
+      hitTargets.push({ kind: "body", id: "earth-orbit-station", x: centerX + stationPoint.x * scale, y: centerY + stationPoint.y * scale, radius: Math.max(10, stationSize * scale + 3) });
 
       // Settlement / survey markers and moving company vessels.
       const dockedCounts = new Map<string, number>();
@@ -549,7 +562,7 @@ export default function SolarSystemView(props: Props) {
       const target = findHit(event.clientX - rect.left, event.clientY - rect.top);
       if (!target) { propsRef.current.onSelectShip(""); return; }
       if (target.kind === "ship") propsRef.current.onSelectShip(target.id);
-      else { propsRef.current.onSelectShip(""); propsRef.current.onSelectLocation(target.id); }
+      else { propsRef.current.onSelectShip(""); propsRef.current.onSelectBody(target.id); }
     };
 
     canvas.addEventListener("pointerdown", handlePointerDown);
