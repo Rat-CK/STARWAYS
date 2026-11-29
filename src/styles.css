@@ -779,3 +779,45 @@ select, input { min-height: 31px; padding: 5px 8px; border: 1px solid var(--line
   .aurora-map-legend { left: 9px; bottom: 9px; gap: 9px; font-size: 8px; }
   .map-ship-inspector { top: 118px; right: 8px; width: min(320px, calc(100% - 16px)); }
 }
+
+
+/* 0.6.3 — linked physical-world, colony and market context */
+.context-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 16px;
+  padding: 13px 16px;
+  border-left: 3px solid var(--accent);
+}
+.context-navigation > div:first-child { display: grid; gap: 4px; min-width: 0; }
+.context-navigation > div:first-child strong { font-size: 14px; font-weight: 650; }
+.context-navigation > div:first-child strong span { color: var(--dim); padding: 0 5px; }
+.context-navigation > div:first-child small { color: var(--muted); font-size: 10px; }
+.context-navigation-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.context-navigation-actions button,
+.context-inline-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 10px;
+  cursor: pointer;
+}
+.context-navigation-actions button:hover,
+.context-inline-actions button:hover { border-color: var(--accent); color: var(--text); }
+.context-navigation-actions button.active { border-color: var(--accent); color: var(--accent); }
+.context-navigation-actions button:disabled,
+.context-inline-actions button:disabled { opacity: .38; cursor: not-allowed; }
+.context-inline-actions { margin: 10px 0 14px; }
+@media (max-width: 760px) {
+  .context-navigation { align-items: stretch; flex-direction: column; }
+  .context-navigation-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .context-navigation-actions button { justify-content: center; min-height: 36px; }
+}
