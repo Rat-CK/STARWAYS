@@ -325,7 +325,8 @@ export function placeMarketOrder(
 export function cancelMarketOrder(state: GameState, orderId: string): GameState {
   const next = structuredClone(state);
   const order = next.marketOrders.find((item) => item.id === orderId);
-  if (!order || !isActiveMarketOrder(order) || order.ownerCompanyId !== "player") throw new Error("This market order is not an active player order.");
+  if (!order || !isActiveMarketOrder(order)) throw new Error("This market order is no longer active.");
+  if (order.ownerCompanyId !== "player") throw new Error("Only player-owned market orders can be withdrawn.");
   const location = getLocation(next, order.locationId);
   if (order.side === "buy") {
     changeCompanyCredits(next, order.ownerCompanyId, order.escrowedFundsCredits);
