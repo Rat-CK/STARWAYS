@@ -2116,6 +2116,10 @@ function refreshAICompanyMarketOrders(state: GameState): void {
 }
 
 function processAICompanyReview(state: GameState): void {
+  // Publish and match funded local orders before autonomous route planning.
+  // A docked vessel that collects a buy order must not be dispatched elsewhere
+  // earlier in the same daily review.
+  refreshAICompanyMarketOrders(state);
   for (const company of state.companies) {
     if (!company.active) continue;
     const elapsedDays = Math.max(0, (state.simHours - company.lastMarketReviewHours) / 24);
@@ -2156,7 +2160,6 @@ function processAICompanyReview(state: GameState): void {
       }
     }
   }
-  refreshAICompanyMarketOrders(state);
 }
 
 
