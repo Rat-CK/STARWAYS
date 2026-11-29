@@ -10,10 +10,10 @@ import {
 } from "./sim/engine";
 import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./sim/seed";
 import { FACILITY_DEFINITIONS, getDepositLifeYears } from "./sim/economy";
-import type { CommodityId, GameState, Location, Ship } from "./sim/types";
+import type { CommodityId, GameState, Location } from "./sim/types";
 import SolarSystemView from "./components/SolarSystemView";
 
-type Page = "system" | "markets" | "fleet" | "industry";
+type Page = "system" | "markets" | "fleet" | "shipyard" | "industry";
 const currency = (value: number) => `₡ ${Math.round(value).toLocaleString("en-GB")}`;
 const tonnes = (value: number) => `${value.toLocaleString("en-GB", { maximumFractionDigits: 1 })} t`;
 const minutesPerDay = 1440;
@@ -162,7 +162,7 @@ function App() {
   function stopRoute() { if (selectedShip) perform(() => stopAutomatedRoute(game, selectedShip.id)); }
   const tabs: Array<{ id: Page; label: string }> = [
     { id: "system", label: "System" }, { id: "markets", label: "Markets" },
-    { id: "fleet", label: "Fleet" }, { id: "industry", label: "Industry" }
+    { id: "fleet", label: "Fleet" }, { id: "shipyard", label: "Shipyard" }, { id: "industry", label: "Industry" }
   ];
 
   return (
@@ -300,6 +300,51 @@ function App() {
                 </>
               )}
             </section>
+          </div>
+        )}
+
+
+        {page === "shipyard" && (
+          <div className="shipyard-layout">
+            <section className="panel">
+              <div className="panel-top"><div><span className="eyebrow">EARTH INDUSTRIAL AUTHORITY</span><h1>Government shipyard</h1><p>Purchase completed ships or commission construction using physical shipyard materials and production time.</p></div></div>
+              <div className="shipyard-cards">
+                {SHIP_DESIGNS.map((design) => {
+                  const stock = game.shipyardStock[design.id] ?? 0;
+                  const canAfford = game.credits >= design.price;
+                  const enoughMaterials = game.shipyardMaterials.metals >= design.metalRequirementT && game.shipyardMaterials.machinery >= design.machineryRequirementT;
+                  return (
+                    <article className="shipyard-card" key={design.id}>
+                      <div className="shipyard-card-head"><span className="vessel-icon"><Rocket size={18}/></span><span className="location-type">{stock > 0 ? "IN STOCK" : "BUILD TO ORDER"}</span></div>
+                      <span className="eyebrow">{design.family.toUpperCase()} · {design.propulsion.toUpperCase()}</span>
+                      <h2>{design.name}</h2><p>{design.description}</p>
+                      <div className="shipyard-specs">
+                        <div><span>CAPACITY</span><strong>{design.capacityT} t</strong></div>
+                        <div><span>TRAVEL</span><strong>{formatDuration(design.travelHours)}</strong></div>
+                        <div><span>BUILD TIME</span><strong>{formatDuration(design.productionHours)}</strong></div>
+                      </div>
+                      <div className="shipyard-stock"><span>COMPLETED STOCK</span><strong>{stock} vessels</strong></div>
+                      <div className="shipyard-price"><span>UNIT PRICE</span><strong>{currency(design.price)}</strong></div>
+                      <button className="action-button primary" disabled={!canAfford || stock < 1} onClick={() => perform(() => buyShip(game, design.id))}><ShoppingCart size={14}/> Purchase completed ship</button>
+                      <button className="action-button secondary" disabled={!canAfford || !enoughMaterials} onClick={() => perform(() => commissionShip(game, design.id))}><Factory size={14}/> Commission construction</button>
+                      {!enoughMaterials && <small className="material-warning">Insufficient shipyard materials for another build.</small>}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+            <aside className="panel shipyard-side">
+              <span className="eyebrow">INDUSTRIAL INVENTORY</span><h2>Shipyard materials</h2>
+              <div className="account-row"><span>Refined metals</span><strong>{tonnes(game.shipyardMaterials.metals)}</strong></div>
+              <div className="account-row"><span>Machine parts</span><strong>{tonnes(game.shipyardMaterials.machinery)}</strong></div>
+              <div className="section-line"><span>PRODUCTION QUEUE</span><strong>{game.productionOrders.length} ORDERS</strong></div>
+              {game.productionOrders.map((order) => {
+                const design = getDesign(order.designId);
+                const progress = 100 - order.remainingHours / order.totalHours * 100;
+                return <div className="production-order" key={order.id}><strong>{order.id} · {design.name}</strong><span>{formatDuration(order.remainingHours)} remaining</span><div className="progress-track"><i style={{ width: progress + "%" }}/></div></div>;
+              })}
+              {game.productionOrders.length === 0 && <p className="empty-note">No active shipyard orders.</p>}
+            </aside>
           </div>
         )}
 

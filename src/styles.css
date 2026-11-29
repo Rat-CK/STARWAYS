@@ -328,3 +328,35 @@ select, input { min-height: 31px; padding: 5px 8px; border: 1px solid var(--line
   .status-footer span:nth-child(2) { display: none; }
   .map-inspector-route { grid-template-columns: 1fr; }
 }
+
+.shipyard-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(250px, .7fr); gap: 14px; align-items: start; }
+.shipyard-layout > .panel:first-child { padding-bottom: 15px; }
+.shipyard-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 14px; }
+.shipyard-card { min-width: 0; display: flex; flex-direction: column; gap: 9px; padding: 13px; border: 1px solid var(--line); background: #131c22; }
+.shipyard-card-head { display: flex; align-items: center; justify-content: space-between; }
+.shipyard-card h2 { margin: 0; font-size: 14px; }
+.shipyard-card p { min-height: 32px; margin: 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
+.shipyard-specs { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line-soft); }
+.shipyard-specs div { padding: 7px; border-right: 1px solid var(--line-soft); }
+.shipyard-specs div:last-child { border-right: 0; }
+.shipyard-specs span, .shipyard-specs strong { display: block; }
+.shipyard-specs span, .shipyard-stock span, .shipyard-price span { color: var(--dim); font-size: 8px; letter-spacing: .08em; }
+.shipyard-specs strong { margin-top: 4px; font-size: 10px; }
+.shipyard-stock, .shipyard-price { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
+.shipyard-stock strong { font-size: 10px; }
+.shipyard-price strong { color: var(--accent); font-size: 13px; }
+.shipyard-card .action-button { width: 100%; }
+.shipyard-card .material-warning { color: var(--amber); font-size: 9px; }
+.shipyard-side { padding: 15px; }
+.shipyard-side h2 { margin: 5px 0 14px; font-size: 15px; }
+.production-order { padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.production-order strong, .production-order span { display: block; }
+.production-order strong { font-size: 10px; }
+.production-order span { margin-top: 4px; color: var(--muted); font-size: 9px; }
+.production-order .progress-track { margin-top: 8px; }
+@media (max-width: 820px) {
+  .shipyard-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+  .shipyard-cards { grid-template-columns: 1fr; padding: 9px; }
+}

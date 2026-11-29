@@ -430,7 +430,7 @@ function tickMinute(state: GameState): void {
   }
   for (const ship of state.ships) {
     if (ship.status !== "in_transit") continue;
-    ship.journeyRemainingHours = round3(ship.journeyRemainingHours - 1 / 60);
+    ship.journeyRemainingHours -= 1 / 60;
     if (ship.journeyRemainingHours <= 0) completeArrival(state, ship);
   }
   const elapsedMinute = Math.floor(state.simHours * 60 + 1e-7);
