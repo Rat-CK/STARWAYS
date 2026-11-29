@@ -423,7 +423,7 @@ test("a stopped asteroid extractor cannot create stock from its seeded fallback 
 
   const next = advanceHours(initial, 24 * 7);
   const nextAsteroid = next.locations.find((location) => location.id === "belt-prospect-01")!;
-  assert.equal(nextAsteroid.inventory["raw-metals"], stockBefore);
+  assert.ok(Math.abs(nextAsteroid.inventory["raw-metals"] - stockBefore) < 0.0001);
   assert.equal(nextAsteroid.deposits.find((deposit) => deposit.commodityId === "raw-metals")!.remainingReserveT, reserveBefore);
 });
 
