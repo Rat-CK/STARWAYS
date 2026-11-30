@@ -11,7 +11,7 @@ import { marketHistoryKey, recordMarketPricePoint } from "./marketHistory";
 import { findCrossCompanyMatches } from "./marketOrderMatching";
 import { calculateShipTravel, calculateTravel, getJourneyPhase, getJourneyPosition, getJourneyVelocity, journeyFuelBurnBetween } from "./travel";
 import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, getCompanyWarehouseTotalT, reserveCompanyWarehouseStock } from "./companyWarehouse";
-import { tickToHours, durationHoursToTicks, addTicks, assertValidSimTick, SIM_TICK_MINUTES, SIM_TICKS_PER_DAY, SIM_TICKS_PER_WEEK } from "./time";
+import { tickToHours, durationHoursToTicks, addTicks, assertValidSimTick, SIM_TICK_MINUTES, SIM_TICKS_PER_DAY, SIM_TICKS_PER_SIX_HOURS, SIM_TICKS_PER_WEEK } from "./time";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const round6 = (value: number) => Math.round((value + Number.EPSILON) * 1_000_000) / 1_000_000;
@@ -1796,7 +1796,9 @@ function processFacilityBatches(
     addActivity(state, `${facility.name} at ${location.name} completed its ${recipe.id.replaceAll("-", " ")} batch.`, "economy");
   }
 }
-function processQuarterHourEconomy(state: GameState, elapsedHours: number): void {
+function processSixHourEconomy(state: GameState): void {
+  // Economic production, consumption and extraction retain mainline's six-hour cadence.
+  const elapsedHours = 6;
   const intervalWeeks = elapsedHours / 168;
   const intervalDays = elapsedHours / 24;
 
@@ -2618,10 +2620,13 @@ function tickSimulation(state: GameState): void {
   }
   if (arrivingShips.length > 0) completeArrivalBatch(state, arrivingShips);
 
-  // All economic production, consumption, extraction and market matching
-  // advances from the same elapsed simulation interval.
-  processQuarterHourEconomy(state, elapsedHours);
-  processMarketOrders(state);
+  // The 15-minute SimTick remains authoritative for clock and physical
+  // deadlines. Economic processing and market matching retain the established
+  // six-hour schedule and account for one complete six-hour interval.
+  if (state.simTick % SIM_TICKS_PER_SIX_HOURS === 0) {
+    processSixHourEconomy(state);
+    processMarketOrders(state);
+  }
 
   if (state.simTick % SIM_TICKS_PER_DAY === 0) processDailyReview(state);
   if (state.simTick % SIM_TICKS_PER_WEEK === 0) processWeeklyReview(state);
