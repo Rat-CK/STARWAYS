@@ -63,7 +63,7 @@ export function calculateColonyIndicators(
   // own housing/life-support/service envelope, not a universal population tier.
   const populationCapability = clamp(safeRatio(people, effectiveCapacity) * 100);
   const occupancy = safeRatio(people, effectiveCapacity);
-  const housingCapability = occupancy <= 1 ? 100 : clamp(100 - (occupancy - 1) * 150);
+  const housingCapability = occupancy <= 1 ? 100 : clamp(100 - (occupancy - 1) * policy.indicatorWeights.housingOverCapacityPenalty);
   // CDL evaluates aggregate installed capability, not legacy facility counts.
   const productiveCapacities = location.productiveCapacities ?? [];
   const requiredWorkforce = productiveCapacities.reduce(
