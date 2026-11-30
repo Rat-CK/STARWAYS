@@ -57,6 +57,45 @@ export interface DevelopmentReadinessInputs {
   logisticsSupportFactor: number;
 }
 
+export interface LocationDevelopmentSupport {
+  /** Only workers actually made available to development, not the whole population. */
+  workforcePersons: number;
+  infrastructureCapacityUnits: number;
+  environmentalSupportFactor: number;
+  technologySupportFactor: number;
+  logisticsSupportFactor: number;
+}
+
+/**
+ * Resolve population and service provision from the live economic location.
+ * Workforce and non-colony support remain explicit inputs to avoid assuming
+ * every resident is unassigned labour or that missing services exist.
+ */
+export function calculateLocationDevelopmentReadiness(
+  location: Location,
+  parameters: DevelopmentParameters,
+  support: LocationDevelopmentSupport
+): DevelopmentReadinessReport {
+  if (!location.development) throw new Error(`${location.name} has no settlement development state.`);
+  const capacities = location.colony?.capacities;
+  const serviceCapacityPersons = capacities
+    ? Math.min(
+      capacities.housingPersons,
+      capacities.lifeSupportPersons,
+      capacities.servicesPersons
+    )
+    : 0;
+  return calculateDevelopmentReadiness(parameters, location.development, {
+    populationPersons: location.population,
+    serviceCapacityPersons,
+    workforcePersons: support.workforcePersons,
+    infrastructureCapacityUnits: support.infrastructureCapacityUnits,
+    environmentalSupportFactor: support.environmentalSupportFactor,
+    technologySupportFactor: support.technologySupportFactor,
+    logisticsSupportFactor: support.logisticsSupportFactor
+  });
+}
+
 export interface DevelopmentReadinessReport {
   machinery: number;
   population: number;
