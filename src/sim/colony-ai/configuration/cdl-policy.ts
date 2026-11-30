@@ -12,6 +12,7 @@ export interface ColonyCdlPolicy {
     populationCapability: number;
     housingCapability: number;
     workforceCoverage: number;
+    housingOverCapacityPenalty: number;
     capacityPerformance: number;
     functioningShare: number;
     powerCoverage: number;
@@ -50,6 +51,7 @@ export const DEFAULT_COLONY_CDL_POLICY: ColonyCdlPolicy = {
     populationCapability: 0.35,
     housingCapability: 0.25,
     workforceCoverage: 0.4,
+    housingOverCapacityPenalty: 150,
     capacityPerformance: 0.65,
     functioningShare: 0.15,
     powerCoverage: 0.2,
