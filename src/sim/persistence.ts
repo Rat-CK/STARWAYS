@@ -92,8 +92,12 @@ function restoreLegacyBatchInputs(facilities: FacilityInstance[], inventory: Loc
   }
 }
 function restoreProductiveCapacities(old: PlainRecord, inventory: Location["inventory"]): ProductiveCapacity[] {
-  if (Array.isArray(old.productiveCapacities)) return old.productiveCapacities.filter(isProductiveCapacity);
+  const savedCapacities = Array.isArray(old.productiveCapacities)
+    ? old.productiveCapacities.filter(isProductiveCapacity)
+    : [];
+  if (savedCapacities.length > 0) return savedCapacities;
   const facilities = Array.isArray(old.facilities) ? old.facilities.filter(isLegacyFacilityInstance) : [];
+  if (facilities.length === 0) return savedCapacities;
   // Abandon partial batch progress and return the reserved physical inputs once.
   restoreLegacyBatchInputs(facilities, inventory);
   return migrateFacilitiesToProductiveCapacities(facilities, FACILITY_DEFINITIONS, INDUSTRY_RECIPES);

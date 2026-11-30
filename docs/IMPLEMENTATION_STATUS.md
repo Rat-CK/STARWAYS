@@ -1,42 +1,77 @@
+## Stage 8 — Integrated verification
+
+**Branch:** `feature/0.8-aggregate-productive-capacity`  
+**Status:** Regression coverage updated; integrated Node 24 CI and browser checks pending.
+
+Implemented coverage:
+- Legacy facility-only save conversion, one-time recovery of reserved batch input stock, and aggregate capacity round-trip.
+- Weekly controller review, priority/plan persistence and deterministic repeat evaluation.
+- CDL administration/research indicator independence from current CDL.
+- Aggregate capability runtime state, capacity project and settlement development save/load.
+- Existing tests continue to cover physical market settlement, freight, passengers, deposits, workforce, six-hour production and the long-run Luna shortage scenario.
+
+Still required:
+- Run the complete Node.js 24 simulation suite, strict TypeScript check and Vite production build on this exact commit.
+- Run seeded multi-year conservation tests and the workbook's Earth, Mars, Luna, specialist-asteroid, constrained-workforce and input-starved scenarios.
+- Exercise world selection, colony inspection, capability/project display, freight and passenger movement, and save/reload in the browser.
+- Review balancing against the workbook's OPEN decisions; do not change numerical values solely to make tests pass.
+
+## Stage 7 — Persistence and legacy cleanup
+
+**Branch:** `feature/0.8-aggregate-productive-capacity`  
+**Status:** Schema-19 migration and runtime facility retirement implemented; integrated CI verification pending.
+
+Implemented:
+- Bumped the save schema to version 19 and persist aggregate productive capacities, capacity projects, settlement development assets and the last colony-controller review.
+- Older facility-only saves are converted once through the capability adapter. Facility identities, operating condition and active batch state do not survive into the live simulation.
+- Inputs reserved by an unfinished legacy production batch are returned to the location's physical stockpile when that batch is retired. No incomplete output is created, and a subsequent load cannot return the same inputs twice.
+- Existing locations retain inventories, deposits, market stock, reservations, population and finance; additional saved locations use the same migration boundary.
+- New campaigns convert authored starting installations into aggregate capability records and enter runtime with an empty legacy facility list.
+- The active engine no longer executes per-facility production, power, repair or maintenance state. Colony and industry panels display aggregate capabilities and capacity projects.
+- Retained facility definitions are compatibility/migration input only; cargo-handling limits remain separate location logistics data.
+
+Remaining:
+- Validate real schema-17/18 campaign fixtures, including mid-project and in-transit campaigns, rather than assuming synthetic migration fixtures cover every historic save.
+- Persist the world-generator configuration version once the physical generator's versioned output is integrated into campaign state.
+- Remove the empty legacy `facilities` type/property only after the one-time migration window and compatibility requirements are formally closed.
+
 ## Stage 6 — Autonomous Colony Controller rebuild
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Status:** Controller observation, assessment, goal evaluation, planning and bounded proposal execution rebuilt around aggregate capacities; verified under Node.js 24.
+**Status:** Aggregate observation, assessment, goal evaluation and planning are integrated into the scheduled weekly review and persisted. Controller decisions remain advisory; automatic investment execution is bounded by the workbook's unresolved financial/cost policy.
 
 Implemented:
-- Observation snapshots aggregate productive capacities, in-progress capacity projects and settlement development assets; it no longer snapshots facility instances.
-- Forecasting reports effective versus rated output by aggregate capability and combined workforce requirement.
-- Assessment and goal evaluation identify stopped/degraded capability records, not failed individual buildings.
-- The survival → security → growth hierarchy and deterministic configured priority ordering are retained. Capacity continuity is a survival-class goal.
-- Planner checks local input surplus, workforce, energy, storage, finite resources and in-progress project status before recommending a capacity review or development project.
-- Execution rejects stale plans and records only planning-state aggregate capacity proposals from explicit blueprints. It does not spend capital, reserve stock, advance construction or dispatch freight. Funding and construction remain explicit project lifecycle actions.
-
-**Verification:** GitHub Actions run #740 at commit `57cc95cfe45ebf917028dd8a77b65695a5ce30ca` passed all 112/112 simulation tests, TypeScript type-check and Vite production build under Node.js 24.
+- The observer reads population groups, workforce, essential stocks and coverage, inbound shipments, aggregate productive capacities, energy, deposits, local prices, colony finances, development assets and active projects.
+- Assessment and goal evaluation diagnose actual supply, capacity, workforce, energy, finance and finite-resource constraints.
+- Survival → future security → growth remains the strict priority order; scoring ranks goals only within the same priority.
+- Weekly review stores status, highest priority, primary goal, explanations and proposed plan in the colony save state. Unchanged reviews do not flood the activity log.
+- Planning and execution revalidate submitted observations and plans against authoritative state. A supplied capacity blueprint may create a planning-only project proposal; it does not spend funds, reserve stock, dispatch freight or start construction.
+- Existing procurement, market, freight and capacity-project systems retain their shared validation and physical settlement paths. No direct inter-location transfer or free stock is introduced.
 
 Remaining:
-- Integrate controller decisions with a configurable investment/budget policy only after capital reserve thresholds and class cost values are agreed.
-- Add controller evaluation to the intended strategic-review cadence after verifying no duplicate autonomous procurement/repair actions remain.
-- Stage 7 save migration must convert older facility-only saves before removing the legacy facility repair/data compatibility layer.
+- A complete autonomous investment/import execution policy still needs agreed capital-reserve, cost, lead-time, reliability and payback thresholds. The workbook marks relevant values OPEN, so this implementation does not invent them.
+- Browser inspection of the persisted controller report and integrated colony behaviour remains part of Stage 8 verification.
+
+**Verification:** Pending on the post-integration commit; previous CI results predate this weekly controller integration.
 
 ## Stage 5 — Colony Development Level rebuild
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Status:** CDL indicators and progression workforce gates consume aggregate productive-capacity data. Follow-up correction removes universal population headcount gates so specialist colonies are assessed against their own configured support scale. Verification of this follow-up commit is pending.
+**Status:** Six-indicator CDL evaluation uses aggregate capabilities and scale-relative civic capacity; a circular administration/research score has been removed. Numeric balancing remains provisional.
 
 Implemented:
 - Preserved the six separate minimum-gate indicators and next-level eligibility requirements.
-- Removed universal absolute-population progression thresholds. Population/civic capability is assessed against the location's own housing, life-support and service capacity; this allows specialised small settlements to progress without Earth-scale headcounts.
-- Replaced facility-condition and facility-count production reliability with aggregate rated/effective output performance plus location energy coverage.
-- Replaced facility-definition staffing demand with the installed capacities' workforce requirements and available contract/rotational workforce.
-- Research capability is read from the aggregate capability catalogue, not legacy facility identifiers or names.
-- Essential-stock resilience, finite-deposit longevity, population, housing, life-support and service capacity remain separate measures.
-
-**Verification:** GitHub Actions run #714 at commit `b613f52c2985586b4650ce43391eaf8ac221ef9f` passed all 112/112 simulation tests, TypeScript type-check and Vite production build under Node.js 24.
+- Removed universal absolute-population progression thresholds. Population/civic capability is assessed against local housing, life-support and service capacity.
+- Production reliability uses aggregate rated/effective output and location energy coverage; staffing demand uses productive-capacity workforce requirements.
+- Research presence comes from the configured research capability. Essential-stock resilience and finite-deposit longevity remain separate indicators.
+- Administration/research now uses observable founding-grant status, recorded capacity-project execution and research capability, not the current CDL value. Raising CDL alone cannot improve the indicator used to qualify for the next level.
+- Added a regression assertion for the non-circular administration/research score.
 
 Remaining:
-- Revisit numeric CDL class targets and development potential only after the workbook's explicit OPEN decisions are resolved.
-- Stage 6 must migrate autonomous repairs, procurement, capacity investment and strategic choices to this aggregate model.
-- Stage 7 save migration must ensure legacy facilities cannot remain the only CDL/production source in an older saved game.
+- Numeric CDL thresholds and class-specific development potential remain OPEN in Workbook v1.0; no new balance constants are claimed as final.
+- Robotics scope, lifecycle, modifiers and funded settlement-development progression remain subject to the workbook's OPEN decisions and integrated verification.
+
+**Verification:** Pending on the post-integration commit; previous Stage 5 CI predates this correction.
 
 ## Stage 4 — Market and logistics integration
 

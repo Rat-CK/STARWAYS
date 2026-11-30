@@ -1262,7 +1262,7 @@ function App() {
                   <div className="section-line"><span>CAPACITY PROJECTS</span><strong>{selectedLocation.productiveCapacityProjects!.length} RECORDED</strong></div>
                   {selectedLocation.productiveCapacityProjects!.map((project) => <div className="colony-facility-row" key={project.id}><div><strong>{project.capacity.capability.toUpperCase()}</strong><small>{project.id} · {project.status.replaceAll("-", " ")}</small></div><span>{project.constructionWorkerDaysRequired > 0 ? `${(project.constructionWorkerDaysCompleted / project.constructionWorkerDaysRequired * 100).toFixed(0)}% WORK COMPLETED` : project.status.toUpperCase()}</span></div>)}
                 </>}
-                <div className="energy-line"><Gauge size={15}/><span>POWER BALANCE</span><strong>{selectedLocation.energy.generationMwhPerWeek - selectedLocation.energy.consumptionMwhPerWeek >= 0 ? "+" : ""}{(selectedLocation.energy.generationMwhPerWeek - selectedLocation.energy.consumptionMwhPerWeek).toFixed(1)} MWh / week</strong><small>{selectedLocation.energy.storageMwh.toFixed(0)} / {selectedLocation.energy.storageCapacityMwh} MWh stored</small></div>}
+                {selectedLocation.energy && <div className="energy-line"><Gauge size={15}/><span>POWER BALANCE</span><strong>{selectedLocation.energy.generationMwhPerWeek - selectedLocation.energy.consumptionMwhPerWeek >= 0 ? "+" : ""}{(selectedLocation.energy.generationMwhPerWeek - selectedLocation.energy.consumptionMwhPerWeek).toFixed(1)} MWh / week</strong><small>{selectedLocation.energy.storageMwh.toFixed(0)} / {selectedLocation.energy.storageCapacityMwh} MWh stored</small></div>}
               </div>
             </section>
             <aside className="panel event-panel">

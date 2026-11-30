@@ -10,9 +10,10 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 - `src/sim/celestialBodies.ts` — canonical system-object identities, parent relationships, physical-profile links and economic-location resolution; validates family/body-kind/orbit compatibility.
 - `src/sim/bodyArchetypes.ts` — data-driven body-family and I–X class-band definitions, environmental eligibility, productive-capability eligibility, legacy-family inference and deterministic seeded family/class selection. Physical parameter ranges and weights remain explicitly provisional/open.
 - `src/sim/development.ts` — relative development-potential/readiness calculations, funded-work progression, labour-limited installation of physically committed machinery, and distinct delivered-robotics installation.
-- `src/sim/seed.ts` — commodity catalogue, vessel designs, Earth and Luna markets, initial facilities, asteroid feeder depots, rival companies and initial scenario; seeds an aggregate capacity compatibility mirror from existing installations.
+- `src/sim/seed.ts` — commodity catalogue, vessels, Earth/Luna markets, asteroid depots and rival companies; converts authored starting installations into aggregate capability records before runtime.
 - `src/sim/worlds.ts` — authored physical body instances, explicit archetype/class assignments, environmental class validation and terraformability metadata. Environmental class remains independent from body family/class.
 - `src/sim/colonies.ts` — aggregate population updates, six colony-capability indicators and CDL evaluation.
+- `src/sim/colony-ai/` — deterministic observation, forecasting, risk assessment, survival/security/growth goal ranking and validated advisory plans. Weekly reports are persisted; investment proposals do not spend capital or move goods.
 - `src/sim/economy.ts` — legacy facility definitions/recipes (migration source), deposit life profiles and resource-lifespan helpers.
 - `src/sim/productiveCapacity.ts` — one-time conversion of legacy installations into aggregate productive-capacity records; the source adapter for seeded and saved capability catalogues.
 - `src/sim/capacityProduction.ts` — deterministic six-hour aggregate production: capability priority, maturation, labour/energy/input/storage limits, and per-deposit extraction allowances. The active path does not execute legacy facility records.
@@ -24,8 +25,8 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 - `src/sim/transactions.ts` — atomic physical commodity transfers.
 - `src/sim/procurement.ts` — extracted local market demand-profile policy.
 - `src/sim/contracts.ts` — colony-funded freight-board generation, inbound-capacity reservations and escrow release.
-- `src/sim/persistence.ts` — whole-state JSON serialization, seeded-default migration, and validation of saved contracts, market orders, local price history and market trade history, including migration of legacy stock accounts into the shared location stockpile.
-- `src/sim/engine.ts` — physical inventory operations, market transactions, ship control, freight-contract transitions, integer tick clock and scheduled processing.
+- `src/sim/persistence.ts` — schema-19 save/load, aggregate capacity/project/development/controller validation, one-time legacy facility conversion, and existing contract/market/freight/inventory migrations.
+- `src/sim/engine.ts` — aggregate six-hour production, scheduled daily/weekly reviews, persisted colony-controller assessment/planning, physical inventory, market transactions, ship control, freight transitions and integer tick clock.
 - `src/components/mapNavigation.ts` — pure cursor-anchored zoom and viewport-centering transforms used by the strategic system map.
 - `src/components/SolarSystemView.tsx` — orbital plotting, planetary positions, asteroid depots, ship tracks and selection.
 - `src/App.tsx` — command interface, screen navigation, player actions, contract board and browser save integration.
@@ -45,15 +46,15 @@ This is a domain/calculation foundation, not yet the scheduled project execution
 
 A proposed aggregate capability is stored as a `ProductiveCapacityProject`, not an individual building. Project creation only records the proposal. Capital is explicitly funded from either player credits or the colony's available-capital account. Materials are reserved from the destination location's already-present unreserved physical stock; this workflow never sends goods between locations. Construction advances only from explicitly allocated worker-days. Commissioning consumes the project's reserved tonnes and creates the aggregate `ProductiveCapacity` record with its installation tick, installed material mass and committed capital. Cancellation releases reserved stock and refunds committed capital.
 
-Seed creation currently produces a one-time aggregate mirror of the existing legacy installations. This is a compatibility bridge only: legacy facility instances remain present and the six-hour simulation still executes their existing production path. Do not execute both representations. Stage 3 will move production over to the aggregate capacities before legacy facility records are removed in Stage 7.
+Seed creation converts authored installation data into aggregate capability records and discards facility instances before runtime. The save loader performs the same one-time conversion for older facility-only campaigns; the live engine has no facility-production fallback.
 
-## Aggregate production and population demand — Stage 3
+## Aggregate production and population demand — Stage 3## Aggregate production and population demand — Stage 3
 
 Locations with a `productiveCapacities` catalogue execute the aggregate production path on the existing six-hour economic cadence. The engine sorts capabilities deterministically by configured priority and stable capacity ID; it shares available contract/rotational workforce and energy across capacities, applies maturation, and constrains production by unreserved physical inputs, discovered deposit reserves and per-interval annual extraction limits, and output storage. Feedstock consumption is debited only after the capacity's operating constraints are resolved. A capacity that cannot run does not consume its allocated workforce, leaving those workers available to later priorities.
 
 Population demand is refreshed from explicit per-person rates when present. Earth rates preserve the authored aggregate baseline at the starting population. Luna's configured food, water and medicine rates scale with its population; commodities without agreed per-person rates retain their authored daily demand. Population consumption is fulfilled before production and can reallocate development-committed stock under the existing essential-reserve protection rule. Industrial production inputs, by contrast, can only consume unreserved surplus.
 
-Energy generation is location-level `EnergyProfile` data. Luna's existing 50 MWh/week solar supply is carried by its energy profile rather than executed from a solar-farm facility. The seeded legacy facility mirror remains data during migration only. Locations with an absent `productiveCapacities` property still use the pre-migration facility engine until Stage 7 save migration; do not remove that compatibility path before saved states are upgraded. Seeded `productionPerDay` remains an external/baseline supply only for commodities without an aggregate capacity output; it cannot override a stopped capacity for a commodity that has one.
+Energy generation is location-level `EnergyProfile` data. Luna's existing 50 MWh/week solar supply is carried by its energy profile rather than executed from a solar-farm facility. All runtime locations use the aggregate capacity path; legacy facility records are migration input only and are not simulated. Seeded `productionPerDay` remains an external/baseline supply only for commodities without an aggregate capacity output; it cannot override a stopped capacity for a commodity that has one.
 
 The handover's long-run behaviour is now a regression: advancing the initial scenario 696 days to 27 November 2081 leaves Luna below seven days of food and water demand and with a declining population. This is an intentional shortage, not a test failure.
 
@@ -69,27 +70,27 @@ A location does not satisfy another location's input requirement by itself. The 
 
 CDL continues to use six separate capability indicators and a minimum-gate progression rule: a high score in one area cannot compensate for a critical shortfall in another. The source of production reliability, staffing demand and research presence is now the aggregate productive-capacity catalogue rather than individual facility records. Production reliability compares rated and effective aggregate output and includes location energy coverage; workforce coverage compares available contracted/rotational workers with the combined workforce requirement of installed capabilities. Research presence is identified by the configured research capability. Essential-stock coverage and remaining finite-deposit longevity continue to inform resilience.
 
-The next-CDL gates remain explicit requirements for population, workforce coverage and all six minimum indicators. This change removes facility-centred measurement; it does not introduce new numeric CDL targets beyond the existing configured progression thresholds. Population, housing, life-support and service capacity continue to be assessed separately.
+The next-CDL gates remain explicit requirements for population, workforce coverage and all six minimum indicators. The administration/research indicator uses observable institutional foundations, project execution and research capability; it does not reference current CDL. Numeric thresholds remain provisional/open and are not recalibrated by this migration. Population, housing, life-support and service capacity continue to be assessed separately.
 
 ## Autonomous Colony Controller — Stage 6
 
 The colony controller now observes aggregate productive capacities, active capacity projects, location development assets, workforce, local stock and financial state. Its forecast compares rated/effective output by capability and its risk assessment identifies stopped or degraded capacities; it no longer reads legacy facility health, operating mode or per-building repair state.
 
-Goal evaluation retains the configured survival → security → growth hierarchy and deterministic priority ordering. Capability continuity goals are survival-class goals, with the affected capability and capacity ID retained in their explanation. Planning inspects local unreserved inputs, workforce, energy, storage and finite deposits and reviews any existing capacity projects before suggesting investment.
+Goal evaluation retains the configured survival → security → growth hierarchy and deterministic priority ordering. Capability continuity goals are survival-class goals, with the affected capability and capacity ID retained in their explanation. Planning inspects local unreserved inputs, workforce, energy, storage and finite deposits and reviews existing capacity projects before suggesting investment.
 
-The controller revalidates the submitted evaluation and plan against the current simulation state before any action. With an explicit capacity blueprint it can record a planning-only aggregate capacity project. This action spends no colony capital, reserves no materials, advances no construction and dispatches no freight. Project funding, local material reservation and worker-day construction remain explicit operations in the Stage 2 project lifecycle. The controller cannot move goods between planets; the player/logistics workflow must deliver them.
+Weekly strategic review persists the colony's assessment, highest-priority goal, explanations and proposed plans. The planning/execution boundary revalidates submitted plans against authoritative state. With an explicit capacity blueprint it can record a planning-only aggregate-capacity proposal. This action spends no capital, reserves no materials, advances no construction and dispatches no freight. Automatic investment/import execution remains blocked on open cost, capital-reserve, lead-time and payback policy. Existing procurement, local market and physical freight systems remain the only routes for acquiring and moving goods.
 
 ## Time model
 
 **Authoritative clock:** `GameState.simTick` is an integer count of 15-minute simulation intervals. `simHours` is a derived compatibility and presentation value; it must not be independently advanced. The conversion boundary is centralised in `src/sim/time.ts`. Playback speed changes how many ticks the UI submits per real second, never the duration or rules of a tick. Current playback controls expose 1×, 2×, 3×, 4×, 8× and 16×.
 
-The engine clock advances only from `simTick`. All gameplay deadlines and completion schedules are resolved against integer due ticks: surveys, repairs, market and colony procurement expiry, cargo and people-contract deadlines, workforce term completion, ship arrival and shipyard production. AI freight feasibility, people-offer cooldowns, workforce return retries, colony expansion cooldowns and strategic review intervals also use tick comparisons. Longer recurring intervals are represented as exact calendar tick counts (672 ticks per week; 2,880 ticks per 30 days), never as separately advancing hour clocks. Legacy hour fields remain only as migration/display/physical-history compatibility where needed. Tick arithmetic is guarded by safe-integer validation and checked addition.
+The engine clock advances only from `simTick`. All gameplay deadlines and completion schedules are resolved against integer due ticks: surveys, market and colony procurement expiry, cargo and people-contract deadlines, workforce term completion, ship arrival and shipyard production. AI freight feasibility, people-offer cooldowns, workforce return retries, colony expansion cooldowns and strategic review intervals also use tick comparisons. Longer recurring intervals are represented as exact calendar tick counts (672 ticks per week; 2,880 ticks per 30 days), never as separately advancing hour clocks. Legacy hour fields remain only as migration/display/physical-history compatibility where needed. Tick arithmetic is guarded by safe-integer validation and checked addition.
 
 The engine owns one authoritative simulation clock with a fixed **15-minute tick**. At Speed ×1 the application processes one tick per real-world second; higher speed settings process the corresponding number of 15-minute ticks per second. Every tick is processed, including quiet ticks. The engine never skips to a future event timestamp.
 
 Each tick:
 1. Advances simulation time to the next 15-minute boundary.
-2. Resolves due events (market-order expiry, surveys, repairs, shipyard completion and arrivals) against that timestamp.
+2. Resolves due events (market-order expiry, surveys, shipyard completion and arrivals) against that timestamp.
 3. Advances continuously timed physical movement, including ship trajectory, fuel burn and arrival checks.
 4. At each 24-tick boundary (six simulation hours: 00:00, 06:00, 12:00 and 18:00), runs one complete economic interval: production batches, inputs and outputs, population/workforce consumption, power, extraction, inventory updates and market-order matching.
 5. Runs daily or weekly reviews when the tick lands on those calendar boundaries.
@@ -100,7 +101,7 @@ The public engine advancement API accepts a requested duration and processes eve
 
 Daily reviews remain aligned to midnight; weekly strategic reviews remain aligned to the seven-day boundary. Market price history remains a daily observation. These are scheduled jobs on the central clock, not separate clocks.
 
-Facility maintenance design: commissioning establishes a 30-day due interval; subsequent intervals run from the previous completed maintenance. The requirement is deterministic and configured per facility definition. Mine 1's agreed baseline example is one maintenance part per interval. Exact requirements for other facility types, technology interval modifiers, and the response to unavailable maintenance stock remain design/configuration work.
+Legacy facility maintenance is no longer an active runtime system. Aggregate productive capacities and infrastructure reliability are represented at capability/location level; machinery and robotics replacement rules remain open configuration work.
 
 ## Physical inventory and market settlement
 
