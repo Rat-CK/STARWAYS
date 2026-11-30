@@ -231,6 +231,11 @@ export function deserializeGameState(raw: string | null): GameState {
   fresh.locations = restoredLocations;
 
   if (isFiniteNumber(saved.simHours) && saved.simHours >= 0) fresh.simHours = saved.simHours;
+  // Older saves retain their exact displayed time; the first new tick advances
+  // to the next quarter-hour boundary without inventing elapsed work.
+  fresh.simTick = isFiniteNumber(saved.simTick) && saved.simTick >= 0
+    ? Math.floor(saved.simTick)
+    : Math.floor(fresh.simHours * 4 + 1e-7);
   if (isFiniteNumber(saved.credits)) fresh.credits = saved.credits;
 
   if (Array.isArray(saved.companies)) {
