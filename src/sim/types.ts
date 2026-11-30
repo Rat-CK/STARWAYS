@@ -68,6 +68,8 @@ export interface FacilityInstance {
   lastBlockedReason?: FacilityBlockedReason;
   repairStartedAtHours?: number;
   repairCompletesAtHours?: number;
+  /** Authoritative repair completion deadline. */
+  repairCompletesAtTick?: number;
   repairPartsReservedT?: number;
 }
 export interface WorldAtmosphereComponent {
@@ -336,9 +338,12 @@ export interface ResourceSurveyMission {
   depositId: string;
   startedAtHours: number;
   completesAtHours: number;
+  /** Authoritative survey completion deadline. */
+  completesAtTick?: number;
   costCredits: number;
   status: "active" | "revealed" | "failed";
   resolvedAtHours?: number;
+  resolvedAtTick?: number;
 }
 export type CargoTransportContractStatus = "available" | "accepted" | "picked_up" | "completed" | "expired" | "breached";
 
@@ -455,7 +460,7 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 14;
+  schemaVersion: 15;
   marketPriceHistory: import("./marketHistory").MarketPriceHistory;
   marketTrades: MarketTrade[];
   nextMarketTradeNumber: number;
