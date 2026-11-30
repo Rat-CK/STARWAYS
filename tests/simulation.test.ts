@@ -2383,6 +2383,11 @@ test("colony executor records only aggregate capacity proposals and rejects stal
   luna.colony!.finances.committedFunds = 0;
   luna.colony!.finances.annualOperatingCosts = 365_000;
 
+  for (const capacity of luna.productiveCapacities ?? []) {
+    for (const id of Object.keys(capacity.baseOutputPerDay) as CommodityId[]) {
+      capacity.effectiveOutputPerDay[id] = capacity.baseOutputPerDay[id] ?? 0;
+    }
+  }
   const target = luna.productiveCapacities!.find((item) => item.capability === "agriculture")!;
   for (const id of Object.keys(target.effectiveOutputPerDay) as CommodityId[]) {
     target.effectiveOutputPerDay[id] = 0;
