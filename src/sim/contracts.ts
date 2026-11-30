@@ -1,6 +1,7 @@
 import type { CargoTransportContract, CommodityId, GameState, PeopleTransportContract, PeopleTransportPurpose, ShipDesign } from "./types";
 import { getMarketAvailableStock } from "./inventory";
 import { calculateTravel } from "./travel";
+import { addTicks, durationHoursToTicks } from "./time";
 
 interface ContractCommoditySeed {
   commodityId: CommodityId;
@@ -123,6 +124,8 @@ export function refreshCargoContractBoard(state: GameState, shipDesigns: ShipDes
         createdAtHours: state.simHours,
         pickupDeadlineHours: state.simHours + pickupWindowHours,
         deliveryDeadlineHours: state.simHours + pickupWindowHours + deliveryWindowHours,
+        pickupDeadlineTick: addTicks(state.simTick, durationHoursToTicks(pickupWindowHours)),
+        deliveryDeadlineTick: addTicks(state.simTick, durationHoursToTicks(pickupWindowHours + deliveryWindowHours)),
         status: "available",
         escrowedCredits: rewardCredits
       };
@@ -216,6 +219,8 @@ export function refreshPeopleContractBoard(state: GameState): void {
         createdAtHours: state.simHours,
         departureDeadlineHours: state.simHours + 5 * 24,
         arrivalDeadlineHours: state.simHours + 18 * 24,
+        departureDeadlineTick: addTicks(state.simTick, durationHoursToTicks(5 * 24)),
+        arrivalDeadlineTick: addTicks(state.simTick, durationHoursToTicks(18 * 24)),
         employmentTermHours: seed.purpose === "workforce"
           ? (colony.contractTermMonths ?? 18) * 30 * 24
           : undefined,
