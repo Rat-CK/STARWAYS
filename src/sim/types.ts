@@ -88,6 +88,28 @@ export interface BodyClassBand {
 }
 
 /** Reusable, data-only classification rules; numerical body parameters remain configuration work. */
+export interface DevelopmentParameters {
+  /** Absolute settlement development potential, independent of realised percentage. */
+  potentialScaleUnits: number;
+  machineryRequirementT: number;
+  populationRequirementPersons: number;
+  serviceCapacityRequirementPersons: number;
+  workforceRequirementPersons: number;
+  infrastructureRequirementUnits: number;
+  /** Delivered and funded development work required for one percentage point. */
+  investmentWorkUnitsPerPercent: number;
+  machineryInstallationTPerWorkerDay: number;
+  roboticsMaximumUnits: number;
+  roboticsInstallationUnitsPerWorkerDay: number;
+}
+
+/** Settlement-level state; installed machinery and robotics are distinct assets. */
+export interface SettlementDevelopment {
+  levelPercent: number;
+  installedMachineryT: number;
+  installedRoboticsUnits: number;
+}
+
 export interface BodyArchetypeDefinition {
   id: string;
   family: BodyFamily;
@@ -101,6 +123,8 @@ export interface BodyArchetypeDefinition {
   generationWeightStatus: "provisional" | "agreed";
   parameterStatus: "open" | "configured";
   classBands: readonly BodyClassBand[];
+  /** Optional class-level development parameters; unset until workbook OPEN values are calibrated. */
+  developmentByClass?: Partial<Record<BodyClass, DevelopmentParameters>>;
 }
 
 export interface WorldProfile {
@@ -263,6 +287,8 @@ export interface Location {
   deposits: ResourceDeposit[];
   /** Aggregate productive capability; legacy facilities are migration input only. */
   productiveCapacities?: ProductiveCapacity[];
+  /** Optional relative development and installed planetary assets. */
+  development?: SettlementDevelopment;
   facilities: FacilityInstance[];
   energy?: EnergyProfile;
   orbitalRadiusAU?: number;
