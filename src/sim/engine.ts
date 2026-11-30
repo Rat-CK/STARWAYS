@@ -2501,7 +2501,7 @@ function processDailyReview(state: GameState): void {
       colony.finances.availableCapital = round3(colony.finances.availableCapital - 250);
       colony.finances.committedFunds = round3(colony.finances.committedFunds + 250);
     }
-    if (colony.finances.operatingFunds <= 0 && colony.cdl > 0 && state.simTick - (colony.lastStrategicReviewTick ?? hoursToTicks(colony.lastStrategicReviewHours)) >= SIM_TICKS_PER_WEEK) {
+    if (colony.finances.operatingFunds <= 0 && colony.cdl > 0 && state.simTick - (colony.lastStrategicReviewTick ?? Math.ceil(colony.lastStrategicReviewHours * 4 - 1e-9)) >= SIM_TICKS_PER_WEEK) {
       colony.cdl = Math.max(0, colony.cdl - 1) as 0 | 1 | 2 | 3 | 4 | 5;
       colony.lastStrategicReviewHours = state.simHours;
       colony.lastStrategicReviewTick = state.simTick;
