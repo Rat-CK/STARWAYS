@@ -1,5 +1,4 @@
-import type { ColonyIndicators, Location, PopulationGroups } from "./types";
-import { FACILITY_DEFINITIONS } from "./economy";
+import type { ColonyIndicators, Location, PopulationGroups, ProductiveCapacity } from "./types";
 
 const clamp = (value: number, minimum = 0, maximum = 100) =>
   Math.min(maximum, Math.max(minimum, Number.isFinite(value) ? value : 0));
@@ -68,29 +67,43 @@ export function calculateColonyIndicators(location: Location, simHours: number):
   const populationCapability = clamp(safeRatio(people, populationTarget) * 100);
   const occupancy = safeRatio(people, effectiveCapacity);
   const housingCapability = occupancy <= 1 ? 100 : clamp(100 - (occupancy - 1) * 150);
-  const staffedNeed = location.facilities.reduce((sum, facility) => {
-    const definition = FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId);
-    return sum + (facility.operatingMode === "staffed" ? definition?.workforce ?? 0 : 0);
-  }, 0);
+  // CDL evaluates aggregate installed capability, not legacy facility counts.
+  const productiveCapacities = location.productiveCapacities ?? [];
+  const requiredWorkforce = productiveCapacities.reduce(
+    (sum, capacity) => sum + Math.max(0, capacity.workforceRequired), 0
+  );
   const workforceAvailable = groups.contractWorkers + groups.rotationalWorkers;
-  const workforceCoverage = staffedNeed > 0
-    ? clamp(safeRatio(workforceAvailable, staffedNeed) * 100)
+  const workforceCoverage = requiredWorkforce > 0
+    ? clamp(safeRatio(workforceAvailable, requiredWorkforce) * 100)
     : 100;
   const populationAndCivic = clamp(
     populationCapability * 0.35 + housingCapability * 0.25 + workforceCoverage * 0.4
   );
 
-  const facilityReliability = location.facilities.length
-    ? location.facilities.reduce((sum, facility) => sum + clamp(facility.condition, 0, 1) * 100, 0) / location.facilities.length
-    : 0;
-  const functioningShare = location.facilities.length
-    ? location.facilities.filter((facility) => facility.productionEnabled && facility.condition > 0).length / location.facilities.length * 100
+  const ratedOutput = productiveCapacities.reduce(
+    (sum, capacity) => sum + Object.values(capacity.baseOutputPerDay)
+      .reduce((subtotal, rate) => subtotal + Math.max(0, rate ?? 0), 0),
+    0
+  );
+  const effectiveOutput = productiveCapacities.reduce(
+    (sum, capacity) => sum + Object.values(capacity.effectiveOutputPerDay)
+      .reduce((subtotal, rate) => subtotal + Math.max(0, rate ?? 0), 0),
+    0
+  );
+  const capacityPerformance = ratedOutput > 0
+    ? clamp(effectiveOutput / ratedOutput * 100)
+    : productiveCapacities.some((capacity) => capacity.capability === "research") ? 100 : 0;
+  const functioningShare = productiveCapacities.length > 0
+    ? productiveCapacities.filter((capacity) =>
+      Object.values(capacity.effectiveOutputPerDay).some((rate) => (rate ?? 0) > 0)
+      || capacity.capability === "research"
+    ).length / productiveCapacities.length * 100
     : 0;
   const powerCoverage = location.energy && location.energy.consumptionMwhPerWeek > 0
     ? clamp(location.energy.generationMwhPerWeek / location.energy.consumptionMwhPerWeek * 100)
     : 100;
   const productionReliability = clamp(
-    facilityReliability * 0.45 + functioningShare * 0.35 + powerCoverage * 0.2
+    capacityPerformance * 0.65 + functioningShare * 0.15 + powerCoverage * 0.2
   );
 
   const finance = colony.finances;
@@ -122,16 +135,14 @@ export function calculateColonyIndicators(location: Location, simHours: number):
     .filter((deposit) => deposit.remainingReserveT > 0 && deposit.baseAnnualExtractionT > 0)
     .map((deposit) => deposit.remainingReserveT / deposit.baseAnnualExtractionT);
   const resourceLongevity = depositYears.length ? clamp(Math.min(...depositYears) / 5 * 100) : 100;
-  const logisticsResilience = location.facilities.length
+  const logisticsResilience = productiveCapacities.length > 0
     ? clamp((essentialResilience * 0.65) + (resourceLongevity * 0.35))
     : essentialResilience;
   const resilienceAndLogistics = logisticsResilience;
 
   const adminBaseline = (colony.cdl / 5) * 65;
-  const researchFacilities = location.facilities.some((facility) =>
-    /research|survey|laboratory/i.test(facility.definitionId + " " + facility.name)
-  );
-  const administrationAndResearch = clamp(adminBaseline + (researchFacilities ? 20 : 0) + (finance.availableCapital > 50000 ? 15 : 0));
+  const researchCapacity = productiveCapacities.some((capacity) => capacity.capability === "research");
+  const administrationAndResearch = clamp(adminBaseline + (researchCapacity ? 20 : 0) + (finance.availableCapital > 50000 ? 15 : 0));
 
   return {
     populationAndCivic: round3(populationAndCivic),
@@ -187,12 +198,14 @@ export function evaluateColonyCdl(location: Location, indicators: ColonyIndicato
   };
   const population = totalPopulation(groups);
   if (population < requirement.population) unmetRequirements.push(`Population target is ${requirement.population.toLocaleString()}.`);
-  const staffedNeed = location.facilities.reduce((sum, facility) => {
-    const definition = FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId);
-    return sum + (facility.operatingMode === "staffed" ? definition?.workforce ?? 0 : 0);
-  }, 0);
-  const workerCoverage = staffedNeed > 0 ? safeRatio(groups.contractWorkers + groups.rotationalWorkers, staffedNeed) : 1;
-  if (workerCoverage < requirement.workforce) unmetRequirements.push(`Staffed workforce coverage must reach ${Math.round(requirement.workforce * 100)}%.`);
+  const requiredWorkforce = (location.productiveCapacities ?? []).reduce(
+    (sum, capacity) => sum + Math.max(0, capacity.workforceRequired), 0
+  );
+  const workforceAvailable = groups.contractWorkers + groups.rotationalWorkers;
+  const workerCoverage = requiredWorkforce > 0 ? safeRatio(workforceAvailable, requiredWorkforce) : 1;
+  if (workerCoverage < requirement.workforce) {
+    unmetRequirements.push(`Available workforce must cover at least ${Math.round(requirement.workforce * 100)}% of installed productive-capacity requirements.`);
+  }
   const nextCdlReadiness = clamp(Math.min(
     minimumIndicator / requirement.minimum * 100,
     population / requirement.population * 100,
