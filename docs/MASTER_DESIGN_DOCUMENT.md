@@ -137,6 +137,10 @@ Political evolution is a much later civilisational process, not an automatic rew
 
 Players, colonies and AI competitors interact through these markets. Trade opportunities emerge from local differences in price, supply and demand. A mining location may produce more metal than its nearest refinery can process; another, more distant moon may expand refining capacity and import the surplus if the economics justify it.
 
+Each economic location has one physical stockpile shared by local production, population consumption, market trading and ship loading. Every ship has a separate physical cargo inventory. Goods in transit remain aboard their assigned vessel and cannot be consumed by a destination, another ship or a local market before arrival. Population and industry consume only goods physically present in the local stockpile.
+
+Market sell orders and accepted freight contracts reserve quantities within that stockpile without moving them. Reservations prevent the same goods being committed twice; they do not create a second physical account. Goods leave the stockpile only when a market settlement or ship pickup actually occurs. Player and AI competitors use the same order book, reservation rules and physical transfer process.
+
 Markets are open in principle, not frictionless. Goods and people must move through actual logistics. Trade depends on available capital, ships, cargo capacity, infrastructure, loading and unloading, travel time, fuel, operating cost and supply reliability. A distant market is accessible, not automatically reachable.
 
 Infrastructure increases economic capacity: more production and storage can create more trade, requiring more ships, services and people. In turn, growing traffic creates incentives for further infrastructure. Players and AI competitors use the same market and transport rules; the AI receives no privileged stock, prices, information or free logistics.
