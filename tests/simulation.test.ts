@@ -1862,3 +1862,109 @@ test("colony assessment explains critical supply, cash, deposit and facility ris
   assert.ok(assessment.risks.some((risk) => risk.id.startsWith("deposit-critical-")));
   assert.ok(assessment.risks.some((risk) => risk.id.startsWith("facility-") && risk.severity === "critical"));
 });
+
+
+import { evaluateColonyGoals } from "../src/sim/colony-ai/goalEvaluation";
+import { DEFAULT_COLONY_GOAL_POLICY } from "../src/sim/colony-ai/configuration/goal-policy";
+
+test("colony goal evaluation is deterministic and read-only", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.inventory.food = 2;
+  luna.consumptionPerDay.food = 1;
+  luna.colony!.finances.operatingFunds = 100;
+  luna.colony!.finances.annualOperatingCosts = 36500;
+  const before = serializeGameState(state);
+  const observation = observeColony(state, luna.id)!;
+  const first = evaluateColonyGoals(observation);
+  const second = evaluateColonyGoals(observation);
+  assert.deepEqual(first, second);
+  assert.equal(serializeGameState(state), before, "goal evaluation must not mutate game state");
+  assert.equal(first.locationId, luna.id);
+  assert.equal(first.highestPriority, "survival");
+  assert.ok(first.goals.some((goal) => goal.id === "survival-essential-food"));
+  assert.ok(first.goals.some((goal) => goal.id === "survival-operating-cash"));
+});
+
+test("colony goal evaluation preserves the MDD priority order regardless of utility weights", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.inventory.food = 1;
+  luna.consumptionPerDay.food = 1;
+  luna.colony!.finances.operatingFunds = 100;
+  luna.colony!.finances.annualOperatingCosts = 36500;
+  luna.deposits[0].discovered = true;
+  luna.deposits[0].remainingReserveT = 50;
+  luna.deposits[0].baseAnnualExtractionT = 100;
+  luna.colony!.indicators = {
+    populationAndCivic: 95,
+    productionReliability: 95,
+    economicSurplus: 95,
+    financialHealth: 95,
+    resilienceAndLogistics: 95,
+    administrationAndResearch: 95,
+    updatedAtHours: state.simHours
+  };
+  const policy = {
+    ...DEFAULT_COLONY_GOAL_POLICY,
+    weights: {
+      essentialSupply: 0.01,
+      operatingCash: 0.01,
+      facilityContinuity: 0.01,
+      energyContinuity: 0.01,
+      capacityPressure: 0.01,
+      resourceSecurity: 0.01,
+      growthReadiness: 1000
+    }
+  };
+  const result = evaluateColonyGoals(observeColony(state, luna.id)!, policy);
+  const priorities = result.goals.map((goal) => goal.priority);
+  const firstSecurity = priorities.indexOf("future-security");
+  const firstGrowth = priorities.indexOf("growth");
+  assert.ok(priorities[0] === "survival", "survival goals must remain first");
+  assert.ok(firstSecurity > 0, "future security follows survival");
+  assert.ok(firstGrowth > firstSecurity, "growth follows future security even with a much larger weight");
+  assert.equal(result.primaryGoalId, "survival-essential-food");
+});
+
+test("colony goal weights rank goals within a priority and thresholds remain configurable", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.inventory.food = 1;
+  luna.consumptionPerDay.food = 1;
+  luna.inventory.water = 8;
+  luna.consumptionPerDay.water = 1;
+  const policy = {
+    ...DEFAULT_COLONY_GOAL_POLICY,
+    thresholds: { ...DEFAULT_COLONY_GOAL_POLICY.thresholds, essentialCoverageTargetDays: 14 },
+    weights: { ...DEFAULT_COLONY_GOAL_POLICY.weights, essentialSupply: 1 }
+  };
+  const result = evaluateColonyGoals(observeColony(state, luna.id)!, policy);
+  const essentialGoals = result.goals.filter((goal) => goal.kind === "essential-supply");
+  assert.deepEqual(essentialGoals.slice(0, 2).map((goal) => goal.subject), ["food supply", "water supply"]);
+  assert.ok(essentialGoals[0].utilityScore > essentialGoals[1].utilityScore);
+  const stricter = evaluateColonyGoals(observeColony(state, luna.id)!, {
+    ...policy,
+    thresholds: { ...policy.thresholds, essentialCoverageTargetDays: 30 }
+  });
+  assert.ok(stricter.goals.find((goal) => goal.id === "survival-essential-food")!.utilityScore
+    > result.goals.find((goal) => goal.id === "survival-essential-food")!.utilityScore);
+});
+
+test("growth goal is only a review signal when readiness indicators meet policy", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.colony!.indicators = {
+    populationAndCivic: 95,
+    productionReliability: 95,
+    economicSurplus: 95,
+    financialHealth: 95,
+    resilienceAndLogistics: 95,
+    administrationAndResearch: 95,
+    updatedAtHours: state.simHours
+  };
+  const result = evaluateColonyGoals(observeColony(state, luna.id)!);
+  const growth = result.goals.find((goal) => goal.kind === "growth-readiness");
+  assert.ok(growth);
+  assert.ok(growth!.reasons.some((reason) => reason.includes("no project viability")));
+});
