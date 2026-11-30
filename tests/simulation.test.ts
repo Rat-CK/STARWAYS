@@ -315,6 +315,7 @@ test("AI sell orders reserve the shared local stockpile and expire without movin
   const earth = initial.locations.find((item) => item.id === "earth-surface")!;
   earth.inventory.food = 1.5;
   earth.consumptionPerDay.food = 0;
+  delete earth.consumptionPerPersonPerDay;
   earth.productionPerDay.food = 0;
   earth.marketNeeds.food = { emergencyDemandT: 0, expansionDemandT: 0, operationalDemandT: 0, reserveTargetT: 0, storageCapacityT: 10 };
   initial.companies.filter((company) => company.id !== helios.id).forEach((company) => { company.active = false; });
@@ -1412,6 +1413,7 @@ test("market orders use price priority, expire on time and refund reserved funds
   const expiryEarth = expiryStart.locations.find((location) => location.id === "earth-surface")!;
   expiryEarth.inventory.food = 0;
   expiryEarth.consumptionPerDay.food = 0;
+  delete expiryEarth.consumptionPerPersonPerDay;
   expiryEarth.productionPerDay.food = 0;
   const beforeExpiry = expiryStart.credits;
   const resting = placeMarketOrder(expiryStart, expiryEarth.id, "food", "buy", 1, 1, 1);
@@ -1821,6 +1823,7 @@ test("rival carrier evaluates and physically fulfils a funded colony procurement
   // Isolate carrier purchasing from Earth's background industrial consumption.
   earth.productionPerDay.machinery = 0;
   earth.consumptionPerDay.machinery = 0;
+  delete earth.consumptionPerPersonPerDay;
   luna.inventory.machinery = 0;
   luna.colony!.finances.operatingFunds += 600_000;
   const quantityT = 18;
@@ -2834,6 +2837,7 @@ test("aggregate capacity inputs, workforce and energy constrain output without c
     installedAtTick: 0
   }];
   protectedLuna.inventory["raw-metals"] = 1;
+  protectedLuna.productionPerDay["raw-metals"] = 0;
   protectedLuna.stockAllocations = {};
   reserveDevelopmentStock(protectedLuna, "raw-metals", 1);
   const protectedResult = processProductiveCapacityTick(protectedLuna, 6, 0);
@@ -2870,7 +2874,7 @@ test("population demand scales only configured per-person commodities", () => {
   const earth = state.locations.find((location) => location.id === "earth-surface")!;
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
   const earthRawMetalDemand = earth.consumptionPerDay["raw-metals"]!;
-  earth.population += 1000;
+  earth.population += 1_000_000_000;
   luna.population = 200;
 
   refreshPopulationDemand(earth);
