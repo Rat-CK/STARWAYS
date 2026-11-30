@@ -1,3 +1,27 @@
+## Stage 3 — Production and population-driven demand
+
+**Branch:** `feature/0.8-aggregate-productive-capacity`  
+**Status:** Aggregate production engine connected to the six-hour simulation cadence and verified under Node.js 24.
+
+Implemented:
+- New aggregate production execution for any location carrying a productive-capacity catalogue. Pre-migration saves without that property retain the old facility engine pending Stage 7 migration.
+- Deterministic priority order across water, agriculture, medicine, extraction, refining, manufacturing and research capability records, with stable capacity-ID tie-breaks.
+- Shared contract/rotational workforce and energy budget; workers are committed only when a capacity actually produces output.
+- Six-hour production constrained by capacity maturation, unreserved inputs, energy, output storage and discovered finite deposits. Extraction is bounded by each deposit's remaining reserve and annual extraction rate.
+- Industrial process inputs consume only unreserved local surplus. Market, freight and development allocations remain physical reservation metadata; no automatic transport is introduced.
+- Population demand scales from explicit per-person rates. Earth retains the exact authored starting demand baseline; Luna food, water and medicine rates track population. Other commodity rates remain static until configured.
+- Luna solar generation is represented in the location energy profile, not executed from a facility instance.
+- Added aggregate production, extraction, workforce, input-reservation, energy and population-demand regression tests.
+- Added the 696-day Luna acceptance test: at 27 November 2081, food and water are both below seven days of current essential demand and population has declined.
+
+**Verification:** GitHub Actions run #690 at commit `07b9e89a9ae960b09e89d1fce9f892fd7975d5e4` passed all 108/108 simulation tests, TypeScript type-check and Vite production build under Node.js 24.
+
+Remaining:
+- Add explicit technology and infrastructure requirement parameters when their configuration is agreed and the relevant location research/infrastructure model is rebuilt.
+- Extend the aggregate engine to non-commodity research output when the workbook defines its units and conversion.
+- Convert all pre-migration saves to the aggregate catalogue in Stage 7 before retiring the legacy execution path.
+- Continue with market/logistics integration and full inventory/production accounting in Stage 4.
+
 ## Stage 2 — Productive capacities
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
