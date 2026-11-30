@@ -76,10 +76,41 @@ export interface WorldAtmosphereComponent {
   species: string;
   fraction: number;
 }
+export type BodyFamily = "asteroid" | "moon" | "planetoid" | "planet" | "gas-giant" | "asteroid-ring";
+export type BodyClass = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+export type WorldPhysicalType = "terrestrial" | "rocky-moon" | "metallic-asteroid" | "carbonaceous-asteroid" | "icy-body" | "gas-giant" | "asteroid-ring";
+
+export interface BodyClassBand {
+  id: string;
+  minimumClass: BodyClass;
+  maximumClass: BodyClass;
+  generationWeight: number;
+}
+
+/** Reusable, data-only classification rules; numerical body parameters remain configuration work. */
+export interface BodyArchetypeDefinition {
+  id: string;
+  family: BodyFamily;
+  displayName: string;
+  physicalTypes: readonly WorldPhysicalType[];
+  validCelestialKinds: readonly CelestialBodyKind[];
+  validParentKinds: readonly CelestialBodyKind[];
+  environmentalClasses: readonly (0 | 1 | 2 | 3 | 4 | 5)[];
+  capabilityEligibility: readonly ProductiveCapability[];
+  generationWeight: number;
+  generationWeightStatus: "provisional" | "agreed";
+  parameterStatus: "open" | "configured";
+  classBands: readonly BodyClassBand[];
+}
+
 export interface WorldProfile {
   id: string;
   name: string;
-  bodyType: "terrestrial" | "rocky-moon" | "metallic-asteroid" | "carbonaceous-asteroid" | "icy-body" | "gas-giant";
+  /** Omitted only for legacy saves; inferred from bodyType during compatibility reads. */
+  archetypeId?: string;
+  /** Physical I–X class. Optional while the authored scenario assignment remains open. */
+  bodyClass?: BodyClass;
+  bodyType: WorldPhysicalType;
   intrinsicEnvironmentalClass: 0 | 1 | 2 | 3 | 4 | 5;
   radiusKm: number;
   gravityG: number;
