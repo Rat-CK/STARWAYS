@@ -308,3 +308,11 @@ Implemented slice:
 - Manual stepping now starts at +15 minutes; hour/day steps remain composed of 15-minute ticks.
 - **Maintenance design recorded:** deterministic 30-day interval from commissioning and from the previous completed maintenance; Mine 1 baseline example requires one maintenance part per interval. Other facility requirements, technology modifiers and unavailable-stock behaviour remain to be configured.
 - **Verification pending:** Node.js 24 simulation suite, TypeScript check, production build and boundary/event regression tests. CI will run against the combined stack on PR #10. No merge.
+
+
+## 0.7.6 — SimTick regression corrections
+
+- Tick-level local consumption now retains gram-level internal stock precision. The previous 0.001 t rounding at every 15-minute tick could accumulate systematic consumption error; market and cargo transactions retain their existing tonne/0.001 t transaction precision.
+- Survey save migration now omits `resolvedAtTick` when a mission is still active, preserving the optional-field shape. Completed missions retain or migrate their actual resolution tick; survey duration remains the existing seven-day provisional mechanic, not an arbitrary one-year delay.
+- Freight boundary audit: player freight remains player-directed. The player selects/loads cargo, chooses a destination and launches the vessel; arrival performs physical market/procurement settlement. Player-programmed automated routes are explicit player orders. Autonomous route/contract dispatch is restricted to AI-owned company vessels. Colony procurement creates funded demand but does not dispatch player vessels.
+- **Verification pending:** rerun the full Node.js 24 simulation suite, type-check and production build after these corrections. PR #11 remains draft and unmerged.
