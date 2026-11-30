@@ -13,6 +13,7 @@ import { advanceProductiveCapacityProjectConstruction, cancelProductiveCapacityP
 import { assertCelestialCatalogueValid, CELESTIAL_BODIES, getCelestialBody, getEconomicLocationsForBody } from "../src/sim/celestialBodies";
 import { centerMapOnPoint, MAX_MAP_ZOOM, MIN_MAP_ZOOM, zoomMapAtPoint } from "../src/components/mapNavigation";
 import { calculateColonyIndicators, evaluateColonyCdl, refreshPopulationDemand } from "../src/sim/colonies";
+import { DEFAULT_COLONY_CDL_POLICY } from "../src/sim/colony-ai/configuration/cdl-policy";
 import { processProductiveCapacityTick } from "../src/sim/capacityProduction";
 import { WORLD_PROFILES } from "../src/sim/worlds";
 import { deserializeGameState, serializeGameState } from "../src/sim/persistence";
@@ -3084,4 +3085,27 @@ test("daily colony review advances a funded controller project through the simul
   assert.equal(reviewedProject.constructionWorkerDaysCompleted, 1);
   assert.ok(reviewed.activities.some((activity) => activity.message.includes("colony controller construction advanced")),
     "the controller's actual execution is visible in the activity history");
+});
+
+
+test("CDL scoring and progression gates are supplied by editable provisional policy", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.colony!.cdl = 1;
+  const indicators: ColonyIndicators = {
+    populationAndCivic: 100,
+    productionReliability: 100,
+    economicSurplus: 100,
+    financialHealth: 100,
+    resilienceAndLogistics: 100,
+    administrationAndResearch: 100,
+    updatedAtHours: state.simHours
+  };
+  const policy = structuredClone(DEFAULT_COLONY_CDL_POLICY);
+  policy.levelRequirements[2].minimumIndicator = 101;
+  const report = evaluateColonyCdl(luna, indicators, policy);
+  assert.equal(policy.status, "provisional");
+  assert.equal(report.nextCdlEligible, false,
+    "the injected configuration, rather than a calculation-code constant, controls the gate");
+  assert.ok(report.unmetRequirements.some((item) => item.includes("at least 101")));
 });
