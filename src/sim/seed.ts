@@ -335,6 +335,7 @@ export function createInitialState(): GameState {
     marketTrades: [],
     nextMarketTradeNumber: 1,
     nextMarketOrderExpiryTick: -1,
+    nextCargoContractDeadlineTick: -1,
     contracts: [],
     peopleContracts: [],
     colonyProcurementOrders: [],
