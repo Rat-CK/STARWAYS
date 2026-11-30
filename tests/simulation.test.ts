@@ -1767,3 +1767,98 @@ test("five- and ten-year simulation checkpoints preserve core economy invariants
     if (year === 5 || year === 10) assertLongRunInvariants(state, year);
   }
 });
+
+
+import { observeColony } from "../src/sim/colony-ai/observer";
+import { forecastColony } from "../src/sim/colony-ai/forecasting";
+import { assessColony } from "../src/sim/colony-ai/assessment";
+
+test("colony observer is read-only and reports the current colony state", () => {
+  const state = createInitialState();
+  const before = serializeGameState(state);
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  const observation = observeColony(state, luna.id);
+  assert.ok(observation);
+  assert.equal(observation!.locationId, luna.id);
+  assert.equal(observation!.population, luna.population);
+  assert.equal(observation!.cdl, luna.colony!.cdl);
+  assert.equal(observation!.finances.operatingFunds, luna.colony!.finances.operatingFunds);
+  assert.equal(observation!.commodities.length, COMMODITIES.length);
+  assert.equal(serializeGameState(state), before, "observation must not mutate game state");
+  assert.equal(observeColony(state, "mars"), null, "locations without a colony are not observed");
+});
+
+test("colony observer includes physical inbound cargo and funded procurement obligations", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  const ship = state.ships[0];
+  ship.status = "in_transit";
+  ship.destinationId = luna.id;
+  ship.journeyRemainingHours = 36;
+  ship.cargo = { food: 8 };
+  state.colonyProcurementOrders.push({
+    id: "BUY-TEST",
+    locationId: luna.id,
+    commodityId: "water",
+    quantityT: 12,
+    remainingT: 7,
+    priority: "emergency",
+    limitPriceCreditsPerT: 100,
+    createdAtHours: state.simHours,
+    expiresAtHours: state.simHours + 168,
+    status: "partial",
+    escrowedFundsCredits: 700
+  });
+  const observation = observeColony(state, luna.id)!;
+  assert.deepEqual(observation.inboundShipments, [{
+    shipId: ship.id, commodityId: "food", quantityT: 8, arrivalInHours: 36
+  }]);
+  assert.deepEqual(observation.procurementOrders, [{
+    commodityId: "water", remainingT: 7, priority: "emergency", expiresInHours: 168
+  }]);
+});
+
+test("colony forecasts report cash runway, stock coverage, inbound stock and deposit longevity", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.colony!.finances.operatingFunds = 1400;
+  luna.colony!.finances.annualOperatingCosts = 36500;
+  luna.inventory.food = 6;
+  luna.consumptionPerDay.food = 2;
+  luna.targetStock.food = 20;
+  luna.deposits[0].discovered = true;
+  luna.deposits[0].remainingReserveT = 500;
+  luna.deposits[0].baseAnnualExtractionT = 100;
+  const ship = state.ships[0];
+  ship.status = "in_transit";
+  ship.destinationId = luna.id;
+  ship.journeyRemainingHours = 24;
+  ship.cargo = { food: 4 };
+  const observation = observeColony(state, luna.id)!;
+  const forecast = forecastColony(observation);
+  assert.equal(forecast.operatingCashRunwayDays, 14);
+  const food = forecast.commodities.find((item) => item.commodityId === "food")!;
+  assert.equal(food.currentCoverageDays, 3);
+  assert.equal(food.coverageWithInboundDays, 5);
+  assert.equal(food.stockGapT, 10);
+  assert.equal(forecast.deposits.find((item) => item.depositId === luna.deposits[0].id)!.remainingYears, 5);
+});
+
+test("colony assessment explains critical supply, cash, deposit and facility risks", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.colony!.finances.operatingFunds = 100;
+  luna.colony!.finances.annualOperatingCosts = 36500;
+  luna.inventory.food = 2;
+  luna.consumptionPerDay.food = 1;
+  luna.deposits[0].discovered = true;
+  luna.deposits[0].remainingReserveT = 50;
+  luna.deposits[0].baseAnnualExtractionT = 100;
+  luna.facilities[0].condition = 0;
+  const assessment = assessColony(observeColony(state, luna.id)!);
+  assert.equal(assessment.overallStatus, "critical");
+  assert.ok(assessment.risks.some((risk) => risk.id === "essential-critical-food"));
+  assert.ok(assessment.risks.some((risk) => risk.id === "finance-cash-critical"));
+  assert.ok(assessment.risks.some((risk) => risk.id.startsWith("deposit-critical-")));
+  assert.ok(assessment.risks.some((risk) => risk.id.startsWith("facility-") && risk.severity === "critical"));
+});
