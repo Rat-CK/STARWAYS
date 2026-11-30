@@ -2061,9 +2061,6 @@ function processDailyReview(state: GameState): void {
       // Survival and continuity outrank expansion; no automatic new settlement is created.
       colony.expansionCooldownUntilHours = Math.max(colony.expansionCooldownUntilHours, state.simHours + 365 * 24);
       colony.expansionCooldownUntilTick = addTicks(state.simTick, 365 * SIM_TICKS_PER_DAY);
-    } else if (lowestYears >= 5 && colony.cdl < 5 && colony.finances.availableCapital > 100000) {
-      colony.finances.availableCapital = round3(colony.finances.availableCapital - 250);
-      colony.finances.committedFunds = round3(colony.finances.committedFunds + 250);
     }
     if (colony.finances.operatingFunds <= 0 && colony.cdl > 0 && state.simTick - (colony.lastStrategicReviewTick ?? Math.ceil(colony.lastStrategicReviewHours * 4 - 1e-9)) >= SIM_TICKS_PER_WEEK) {
       colony.cdl = Math.max(0, colony.cdl - 1) as 0 | 1 | 2 | 3 | 4 | 5;
