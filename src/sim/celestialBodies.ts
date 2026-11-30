@@ -1,5 +1,6 @@
 import type { CelestialBody, Location, WorldProfile } from "./types";
 import { WORLD_PROFILES } from "./worlds";
+import { validateBodyArchetypeForCelestialBody } from "./bodyArchetypes";
 
 /**
  * Canonical identities shown on the Solar System map.
@@ -67,6 +68,17 @@ export function assertCelestialCatalogueValid(
         failures.push(`World profile ${body.worldProfileId} is linked to more than one celestial body.`);
       }
       profileIds.add(body.worldProfileId);
+    }
+  }
+
+  const profilesById = new Map(worldProfiles.map((profile) => [profile.id, profile]));
+  for (const body of bodies) {
+    if (body.worldProfileId) {
+      const profile = profilesById.get(body.worldProfileId);
+      const parent = body.parentBodyId ? byId.get(body.parentBodyId) : undefined;
+      if (profile) {
+        failures.push(...validateBodyArchetypeForCelestialBody(profile, body, parent));
+      }
     }
   }
 
