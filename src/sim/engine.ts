@@ -11,7 +11,7 @@ import { marketHistoryKey, recordMarketPricePoint } from "./marketHistory";
 import { findCrossCompanyMatches } from "./marketOrderMatching";
 import { calculateShipTravel, calculateTravel, getJourneyPhase, getJourneyPosition, getJourneyVelocity, journeyFuelBurnBetween } from "./travel";
 import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, getCompanyWarehouseTotalT, reserveCompanyWarehouseStock } from "./companyWarehouse";
-import { tickToHours, SIM_TICK_MINUTES } from "./time";
+import { tickToHours, durationHoursToTicks, SIM_TICK_MINUTES } from "./time";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -1451,6 +1451,7 @@ export function startResourceSurvey(state: GameState, locationId: string, shipId
     depositId: target.id,
     startedAtHours: next.simHours,
     completesAtHours: next.simHours + parameters.durationHours,
+    completesAtTick: next.simTick + durationHoursToTicks(parameters.durationHours),
     costCredits: parameters.costCredits,
     status: "active"
   });
@@ -1484,6 +1485,7 @@ export function startFacilityRepair(state: GameState, locationId: string, facili
   next.credits = round3(next.credits - labourFee);
   facility.repairStartedAtHours = next.simHours;
   facility.repairCompletesAtHours = next.simHours + requiredParts * FACILITY_REPAIR_HOURS_PER_PART;
+  facility.repairCompletesAtTick = next.simTick + durationHoursToTicks(requiredParts * FACILITY_REPAIR_HOURS_PER_PART);
   facility.repairPartsReservedT = requiredParts;
   facility.lastBlockedReason = "repairing";
   addActivity(next,
@@ -1519,6 +1521,7 @@ export function startColonyFacilityRepair(state: GameState, locationId: string, 
   colony.finances.operatingFunds = round3(colony.finances.operatingFunds - labourFee);
   facility.repairStartedAtHours = next.simHours;
   facility.repairCompletesAtHours = next.simHours + requiredParts * FACILITY_REPAIR_HOURS_PER_PART;
+  facility.repairCompletesAtTick = next.simTick + durationHoursToTicks(requiredParts * FACILITY_REPAIR_HOURS_PER_PART);
   facility.repairPartsReservedT = requiredParts;
   facility.lastBlockedReason = "repairing";
   addActivity(next,
@@ -1532,13 +1535,14 @@ export function startColonyFacilityRepair(state: GameState, locationId: string, 
 function processFacilityRepairs(state: GameState): void {
   for (const location of state.locations) {
     for (const facility of location.facilities) {
-      if (facility.repairCompletesAtHours === undefined || state.simHours + 1e-8 < facility.repairCompletesAtHours) continue;
+      if (facility.repairCompletesAtTick === undefined || state.simTick < facility.repairCompletesAtTick) continue;
       const partsUsed = facility.repairPartsReservedT ?? facility.replacementPartsRequiredT ?? 1;
       facility.condition = Math.max(facility.condition, 0.85);
       facility.failureStartedAtHours = undefined;
       facility.replacementPartsRequiredT = undefined;
       facility.repairStartedAtHours = undefined;
       facility.repairCompletesAtHours = undefined;
+      facility.repairCompletesAtTick = undefined;
       facility.repairPartsReservedT = undefined;
       facility.lastServicedAtHours = state.simHours;
       facility.lastBlockedReason = undefined;
@@ -1551,13 +1555,14 @@ function processFacilityRepairs(state: GameState): void {
 
 function processResourceSurveys(state: GameState): void {
   for (const mission of state.surveyMissions) {
-    if (mission.status !== "active" || state.simHours + 1e-8 < mission.completesAtHours) continue;
+    if (mission.status !== "active" || mission.completesAtTick === undefined || state.simTick < mission.completesAtTick) continue;
     const location = state.locations.find((item) => item.id === mission.locationId);
     const deposit = location?.deposits.find((item) => item.id === mission.depositId);
     const difficulty = deposit?.extractionDifficulty ?? "extreme";
     const chance = difficulty === "low" ? 0.85 : difficulty === "moderate" ? 0.7 : difficulty === "high" ? 0.5 : 0.3;
     const success = !!deposit && !deposit.discovered && nextRandom(state) < chance;
     mission.resolvedAtHours = state.simHours;
+    mission.resolvedAtTick = state.simTick;
     if (success && deposit) {
       deposit.discovered = true;
       mission.status = "revealed";
