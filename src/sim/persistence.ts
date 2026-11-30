@@ -123,7 +123,6 @@ function mergeLocation(seed: Location, value: unknown): Location {
   // to the active simulation or written back into the current save schema.
   delete (merged as unknown as Record<string, unknown>).facilities;
   delete (merged as unknown as Record<string, unknown>).legacyFacilitiesForMigration;
-  delete (merged as unknown as Record<string, unknown>).legacyFacilitiesForMigration;
 
   if (isRecord(old.energy)) {
     const energy = merged.energy;
@@ -322,13 +321,7 @@ export function deserializeGameState(raw: string | null): GameState {
   }
   // Backfill active repair deadlines for saves created before tick scheduling.
   for (const location of fresh.locations) {
-    for (const facility of location.legacyFacilitiesForMigration ?? []) {
-      if (!Number.isSafeInteger(facility.repairCompletesAtTick) || (facility.repairCompletesAtTick ?? -1) < 0) {
-        facility.repairCompletesAtTick = isFiniteNumber(facility.repairCompletesAtHours)
-          ? Math.max(fresh.simTick, Math.ceil(facility.repairCompletesAtHours * 4 - 1e-9))
-          : undefined;
-      }
-    }
+
   }
   if (isFiniteNumber(saved.credits)) fresh.credits = saved.credits;
 
