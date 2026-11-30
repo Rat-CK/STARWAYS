@@ -36,15 +36,19 @@ export function getEssentialReserveTargetT(location: Location, commodityId: Comm
 export function getStockBuckets(location: Location, commodityId: CommodityId): LocationStockBuckets {
   const physicalT = nonNegative(location.inventory[commodityId]);
   const essentialReserveTargetT = getEssentialReserveTargetT(location, commodityId);
-  const essentialReserveT = Math.min(physicalT, essentialReserveTargetT);
   const recordedCommitment = nonNegative(location.stockAllocations?.[commodityId]?.developmentCommittedT);
+  // Operational reservations are hard commitments. A later increase in the
+  // essential reserve target cannot make already-reserved goods consumable.
+  const marketReservedT = Math.min(physicalT, nonNegative(location.stockAllocations?.[commodityId]?.marketReservedT));
+  const freightReservedT = Math.min(Math.max(0, physicalT - marketReservedT),
+    nonNegative(location.stockAllocations?.[commodityId]?.freightReservedT));
+  const unreservedPhysicalT = Math.max(0, physicalT - marketReservedT - freightReservedT);
+  const essentialReserveT = Math.min(unreservedPhysicalT, essentialReserveTargetT);
   const developmentCommittedT = Math.min(
-    Math.max(0, physicalT - essentialReserveT),
+    Math.max(0, unreservedPhysicalT - essentialReserveT),
     recordedCommitment
   );
-  const marketReservedT = Math.min(Math.max(0, physicalT - essentialReserveT - developmentCommittedT), nonNegative(location.stockAllocations?.[commodityId]?.marketReservedT));
-  const freightReservedT = Math.min(Math.max(0, physicalT - essentialReserveT - developmentCommittedT - marketReservedT), nonNegative(location.stockAllocations?.[commodityId]?.freightReservedT));
-  const surplusT = Math.max(0, physicalT - essentialReserveT - developmentCommittedT - marketReservedT - freightReservedT);
+  const surplusT = Math.max(0, unreservedPhysicalT - essentialReserveT - developmentCommittedT);
 
   return {
     physicalT: round3(physicalT),
@@ -138,11 +142,12 @@ export function consumeLocalDemandStock(
   const recordedDevelopmentT = nonNegative(location.stockAllocations?.[commodityId]?.developmentCommittedT);
   const recordedMarketReservedT = nonNegative(location.stockAllocations?.[commodityId]?.marketReservedT);
   const recordedFreightReservedT = nonNegative(location.stockAllocations?.[commodityId]?.freightReservedT);
-  const essentialReserveT = Math.min(physicalT, getEssentialReserveTargetT(location, commodityId));
-  const developmentCommittedT = Math.min(Math.max(0, physicalT - essentialReserveT), recordedDevelopmentT);
-  const marketReservedT = Math.min(Math.max(0, physicalT - essentialReserveT - developmentCommittedT), recordedMarketReservedT);
-  const freightReservedT = Math.min(Math.max(0, physicalT - essentialReserveT - developmentCommittedT - marketReservedT), recordedFreightReservedT);
+  const marketReservedT = Math.min(physicalT, recordedMarketReservedT);
+  const freightReservedT = Math.min(Math.max(0, physicalT - marketReservedT), recordedFreightReservedT);
   const reservedForOperationsT = marketReservedT + freightReservedT;
+  const unreservedPhysicalT = Math.max(0, physicalT - reservedForOperationsT);
+  const essentialReserveT = Math.min(unreservedPhysicalT, getEssentialReserveTargetT(location, commodityId));
+  const developmentCommittedT = Math.min(Math.max(0, unreservedPhysicalT - essentialReserveT), recordedDevelopmentT);
   const uncommittedT = Math.max(0, physicalT - developmentCommittedT - reservedForOperationsT);
   const canReallocateForContinuity = ESSENTIAL_COMMODITIES.has(commodityId);
   // Essential demand can release development commitments during a shortage,
