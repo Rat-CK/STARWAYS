@@ -2214,7 +2214,7 @@ test("colony goal evaluation preserves the MDD priority order regardless of util
     weights: {
       essentialSupply: 0.01,
       operatingCash: 0.01,
-      facilityContinuity: 0.01,
+      capacityContinuity: 0.01,
       energyContinuity: 0.01,
       capacityPressure: 0.01,
       resourceSecurity: 0.01,
@@ -2370,47 +2370,72 @@ test("colony-funded facility repair protects operating reserve and committed fun
   assert.equal(serializeGameState(initial), before, "a rejected repair must not mutate the source state");
 });
 
-test("colony executor starts only the current highest-priority failed-facility repair and rejects stale plans", () => {
+test("colony executor records only aggregate capacity proposals and rejects stale or duplicate plans", () => {
   const initial = createInitialState();
   const luna = initial.locations.find((location) => location.id === "luna-surface")!;
-  const facility = luna.facilities.find((item) => item.definitionId === "metal-refinery-small")!;
-  for (const item of luna.facilities) {
-    item.failureStartedAtHours = undefined;
-    item.replacementPartsRequiredT = undefined;
-    item.condition = 1;
-    item.productionEnabled = true;
-    item.lastBlockedReason = undefined;
-  }
-  facility.failureStartedAtHours = initial.simHours;
-  facility.replacementPartsRequiredT = 1;
-  facility.condition = 0;
-  luna.inventory.machinery = 1;
   luna.inventory.food = 1_000;
   luna.inventory.water = 1_000;
   luna.inventory.medicine = 1_000;
-  luna.colony!.capacities!.housingPersons = 1_000_000;
-  luna.colony!.capacities!.lifeSupportPersons = 1_000_000;
-  luna.colony!.capacities!.servicesPersons = 1_000_000;
+  luna.consumptionPerDay.food = 1;
+  luna.consumptionPerDay.water = 1;
+  luna.consumptionPerDay.medicine = 0.01;
   luna.colony!.finances.operatingFunds = 100_000;
   luna.colony!.finances.committedFunds = 0;
   luna.colony!.finances.annualOperatingCosts = 365_000;
 
+  const target = luna.productiveCapacities!.find((item) => item.capability === "agriculture")!;
+  for (const id of Object.keys(target.effectiveOutputPerDay) as CommodityId[]) {
+    target.effectiveOutputPerDay[id] = 0;
+  }
   const observation = observeColony(initial, luna.id)!;
   const evaluation = evaluateColonyGoals(observation);
   const planning = planColonyGoals(observation, evaluation);
-  assert.equal(evaluation.primaryGoalId, "survival-facility-" + facility.id);
+  assert.equal(evaluation.primaryGoalId, "survival-capacity-" + target.id);
+  assert.ok(planning.plans.find((item) => item.goalId === evaluation.primaryGoalId)!
+    .steps.some((step) => step.kind === "review-capacity"));
+
+  const proposal = {
+    id: "luna-ai-agriculture-proposal-01",
+    capacity: {
+      id: "luna-ai-agriculture-capacity-01",
+      capability: "agriculture" as const,
+      baseOutputPerDay: { food: 0.1 },
+      effectiveOutputPerDay: { food: 0.1 },
+      inputPerDay: { water: 0.1 },
+      energyMwhPerWeek: 1,
+      workforceRequired: 4,
+      installedAtTick: initial.simTick
+    },
+    fundingAccount: "colony" as const,
+    requiredCapitalCredits: 10_000,
+    requiredMaterialT: { machinery: 1, metals: 2 },
+    constructionWorkerDaysRequired: 20
+  };
+
   const staleInput = { ...initial, simHours: initial.simHours + 1 };
-  const stale = executeColonyPlan(staleInput, luna.id, evaluation, planning);
+  const stale = executeColonyPlan(staleInput, luna.id, evaluation, planning, proposal);
   assert.equal(stale.status, "rejected");
   assert.equal(stale.state, staleInput);
 
-  const result = executeColonyPlan(initial, luna.id, evaluation, planning);
-  assert.equal(result.status, "started");
+  const beforeCredits = initial.credits;
+  const beforeOperatingFunds = luna.colony!.finances.operatingFunds;
+  const beforeInventory = structuredClone(luna.inventory);
+  const result = executeColonyPlan(initial, luna.id, evaluation, planning, proposal);
+  assert.equal(result.status, "proposed");
   assert.equal(result.actionId, evaluation.primaryGoalId);
-  const duplicate = executeColonyPlan(result.state, luna.id, evaluation, planning);
+  assert.equal(result.projectId, proposal.id);
+  const proposedLuna = result.state.locations.find((location) => location.id === luna.id)!;
+  const project = proposedLuna.productiveCapacityProjects!.find((item) => item.id === proposal.id)!;
+  assert.equal(project.status, "planning");
+  assert.equal(project.fundedCapitalCredits, 0);
+  assert.deepEqual(proposedLuna.inventory, beforeInventory, "project proposals do not consume or reserve stock");
+  assert.equal(result.state.credits, beforeCredits);
+  assert.equal(proposedLuna.colony!.finances.operatingFunds, beforeOperatingFunds,
+    "proposal recording does not spend colony capital");
+
+  const duplicate = executeColonyPlan(result.state, luna.id, evaluation, planning, proposal);
   assert.equal(duplicate.status, "rejected");
-  assert.equal(duplicate.state, result.state);
-  assert.match(duplicate.reason, /stale|priorities changed|already in progress/);
+  assert.match(duplicate.reason, /already exists|priorities changed/);
 });
 
 
