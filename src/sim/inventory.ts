@@ -136,14 +136,21 @@ export function consumeLocalDemandStock(
   const requested = round6(nonNegative(requestedT));
   const physicalT = nonNegative(location.inventory[commodityId]);
   const recordedDevelopmentT = nonNegative(location.stockAllocations?.[commodityId]?.developmentCommittedT);
+  const recordedMarketReservedT = nonNegative(location.stockAllocations?.[commodityId]?.marketReservedT);
+  const recordedFreightReservedT = nonNegative(location.stockAllocations?.[commodityId]?.freightReservedT);
   const essentialReserveT = Math.min(physicalT, getEssentialReserveTargetT(location, commodityId));
   const developmentCommittedT = Math.min(Math.max(0, physicalT - essentialReserveT), recordedDevelopmentT);
-  const uncommittedT = Math.max(0, physicalT - developmentCommittedT);
+  const marketReservedT = Math.min(Math.max(0, physicalT - essentialReserveT - developmentCommittedT), recordedMarketReservedT);
+  const freightReservedT = Math.min(Math.max(0, physicalT - essentialReserveT - developmentCommittedT - marketReservedT), recordedFreightReservedT);
+  const reservedForOperationsT = marketReservedT + freightReservedT;
+  const uncommittedT = Math.max(0, physicalT - developmentCommittedT - reservedForOperationsT);
   const canReallocateForContinuity = ESSENTIAL_COMMODITIES.has(commodityId);
-  const consumableT = canReallocateForContinuity ? physicalT : uncommittedT;
+  // Essential demand can release development commitments during a shortage,
+  // but never consumes goods already reserved for a market order or ship contract.
+  const consumableT = canReallocateForContinuity ? Math.max(0, physicalT - reservedForOperationsT) : uncommittedT;
   const consumedT = round6(Math.min(requested, consumableT));
   const crisisReleaseT = canReallocateForContinuity
-    ? round6(Math.min(developmentCommittedT, Math.max(0, consumedT - uncommittedT)))
+    ? round6(Math.min(developmentCommittedT, Math.max(0, consumedT - (physicalT - developmentCommittedT - reservedForOperationsT))))
     : 0;
   const remainingPhysicalT = round6(Math.max(0, physicalT - consumedT));
   let reallocatedDevelopmentT = crisisReleaseT;
@@ -152,10 +159,14 @@ export function consumeLocalDemandStock(
     // Any project allocation that no longer fits above the essential reserve
     // becomes essential continuity stock rather than a phantom commitment.
     const remainingRecorded = recordedDevelopmentT;
-    const allowedDevelopmentT = Math.max(0, remainingPhysicalT - getEssentialReserveTargetT(location, commodityId));
+    const allowedDevelopmentT = Math.max(0, remainingPhysicalT - getEssentialReserveTargetT(location, commodityId) - marketReservedT - freightReservedT);
     const nextRecorded = Math.min(Math.max(0, remainingRecorded - crisisReleaseT), allowedDevelopmentT);
     const additionalRelease = Math.max(0, remainingRecorded - crisisReleaseT - nextRecorded);
-    location.stockAllocations[commodityId] = { developmentCommittedT: round6(nextRecorded) };
+    location.stockAllocations[commodityId] = {
+      developmentCommittedT: round6(nextRecorded),
+      marketReservedT: round6(marketReservedT),
+      freightReservedT: round6(freightReservedT)
+    };
     reallocatedDevelopmentT = round6(crisisReleaseT + additionalRelease);
   } else if (crisisReleaseT > 0) {
     releaseDevelopmentStock(location, commodityId, crisisReleaseT);
