@@ -144,6 +144,14 @@ export function getBodyClassBand(archetype: BodyArchetypeDefinition, bodyClass: 
   return archetype.classBands.find((band) => bodyClass >= band.minimumClass && bodyClass <= band.maximumClass);
 }
 
+/** Returns undefined while this family's class parameters remain open. */
+export function getDevelopmentParameters(
+  archetypeId: string,
+  bodyClass: BodyClass
+) {
+  return getBodyArchetype(archetypeId).developmentByClass?.[bodyClass];
+}
+
 export function validateBodyArchetypeAssignment(profile: WorldProfile): string[] {
   const errors: string[] = [];
   const archetypeId = getBodyArchetypeIdForProfile(profile);
@@ -206,6 +214,29 @@ export function assertBodyArchetypeCatalogueValid(
       failures.push(`${archetype.id}: generation weight must be finite and positive.`);
     }
     if (archetype.classBands.length === 0) failures.push(`${archetype.id}: at least one class band is required.`);
+
+    for (const [classValue, parameters] of Object.entries(archetype.developmentByClass ?? {})) {
+      const requiredPositive: Array<[string, number]> = [
+        ["potentialScaleUnits", parameters.potentialScaleUnits],
+        ["investmentWorkUnitsPerPercent", parameters.investmentWorkUnitsPerPercent]
+      ];
+      const requiredNonNegative: Array<[string, number]> = [
+        ["machineryRequirementT", parameters.machineryRequirementT],
+        ["populationRequirementPersons", parameters.populationRequirementPersons],
+        ["serviceCapacityRequirementPersons", parameters.serviceCapacityRequirementPersons],
+        ["workforceRequirementPersons", parameters.workforceRequirementPersons],
+        ["infrastructureRequirementUnits", parameters.infrastructureRequirementUnits],
+        ["machineryInstallationTPerWorkerDay", parameters.machineryInstallationTPerWorkerDay],
+        ["roboticsMaximumUnits", parameters.roboticsMaximumUnits],
+        ["roboticsInstallationUnitsPerWorkerDay", parameters.roboticsInstallationUnitsPerWorkerDay]
+      ];
+      for (const [field, value] of requiredPositive) {
+        if (!Number.isFinite(value) || value <= 0) failures.push(`${archetype.id}/class-${classValue}: ${field} must be finite and positive.`);
+      }
+      for (const [field, value] of requiredNonNegative) {
+        if (!Number.isFinite(value) || value < 0) failures.push(`${archetype.id}/class-${classValue}: ${field} must be finite and non-negative.`);
+      }
+    }
 
     const occupiedClasses = new Set<number>();
     const bandIds = new Set<string>();
