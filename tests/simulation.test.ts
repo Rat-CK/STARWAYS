@@ -18,8 +18,19 @@ import { refreshMarketNeedProfiles } from "../src/sim/procurement";
 import { marketHistoryKey, recordMarketPricePoint } from "../src/sim/marketHistory";
 import { findCrossCompanyMatches } from "../src/sim/marketOrderMatching";
 import type { GameState } from "../src/sim/types";
-import { addTicks, assertValidSimTick, durationHoursToTicks, SIM_TICKS_PER_DAY, SIM_TICKS_PER_SIX_HOURS, SIM_TICKS_PER_WEEK, SIM_TICKS_PER_30_DAYS } from "../src/sim/time";
+import { addTicks, assertValidSimTick, durationHoursToTicks, getRenderInterpolationHours, SIM_TICKS_PER_DAY, SIM_TICKS_PER_SIX_HOURS, SIM_TICKS_PER_WEEK, SIM_TICKS_PER_30_DAYS } from "../src/sim/time";
 import { refreshNextCargoContractDeadlineTick } from "../src/sim/contracts";
+
+test("render interpolation matches the authoritative 15-minute tick at every playback speed", () => {
+  assert.equal(getRenderInterpolationHours(0.5, 1, false), 0.125);
+  assert.equal(getRenderInterpolationHours(1, 1, false), 0.25);
+  assert.equal(getRenderInterpolationHours(1, 2, false), 0.5);
+  assert.equal(getRenderInterpolationHours(1, 16, false), 4);
+  assert.equal(getRenderInterpolationHours(2, 1, false), 0.25, "a delayed frame never interpolates beyond the next simulation update");
+  assert.equal(getRenderInterpolationHours(0.5, 8, true), 0, "paused rendering does not advance game time");
+  assert.equal(getRenderInterpolationHours(-1, 1, false), 0);
+  assert.equal(getRenderInterpolationHours(1, 0, false), 0);
+});
 
 test("map zoom preserves the world point beneath its screen anchor", () => {
   const viewport = { width: 1200, height: 800 };
