@@ -40,7 +40,8 @@ export function executeColonyProjectCycle(
   }
   const projects = location.productiveCapacityProjects ?? [];
   const active = projects
-    .filter((project) => project.status !== "cancelled" && project.status !== "commissioned")
+    .filter((project) => project.status !== "cancelled" && project.status !== "commissioned"
+      && (project.fundingAccount === "colony" || project.status !== "planning"))
     .sort((a, b) => a.createdAtTick - b.createdAtTick || a.id.localeCompare(b.id));
   if (active.length === 0) return noAction("No open colony capacity project.");
 

@@ -2961,6 +2961,11 @@ test("autonomous colony controller funds, reserves, constructs and commissions a
   const state = createInitialState();
   state.companies.forEach((company) => { company.active = false; });
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  for (const capacity of luna.productiveCapacities!) {
+    for (const id of Object.keys(capacity.baseOutputPerDay) as CommodityId[]) {
+      capacity.effectiveOutputPerDay[id] = capacity.baseOutputPerDay[id] ?? 0;
+    }
+  }
   const agriculture = luna.productiveCapacities!.find((capacity) => capacity.capability === "agriculture")!;
   for (const id of Object.keys(agriculture.effectiveOutputPerDay) as CommodityId[]) {
     agriculture.effectiveOutputPerDay[id] = 0;
