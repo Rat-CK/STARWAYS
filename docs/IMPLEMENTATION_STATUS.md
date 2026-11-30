@@ -283,4 +283,4 @@ Implemented slice:
 - Legacy minute-resolution save timestamps advance to the next quarter-hour boundary; the first interval uses its actual elapsed duration.
 - Manual stepping now starts at +15 minutes; hour/day steps remain composed of 15-minute ticks.
 - **Maintenance design recorded:** deterministic 30-day interval from commissioning and from the previous completed maintenance; Mine 1 baseline example requires one maintenance part per interval. Other facility requirements, technology modifiers and unavailable-stock behaviour remain to be configured.
-- **Verification pending:** Node.js 24 simulation suite, TypeScript check, production build and boundary/event regression tests. No merge.
+- **Verification pending:** Node.js 24 simulation suite, TypeScript check, production build and boundary/event regression tests. CI will run against the combined stack on PR #10. No merge.
