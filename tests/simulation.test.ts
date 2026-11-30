@@ -643,7 +643,7 @@ test("legacy save migration keeps saved stocks and time without inventing new-ga
   const earth = restored.locations.find((location) => location.id === "earth-surface")!;
   const luna = restored.locations.find((location) => location.id === "luna-surface")!;
 
-  assert.equal(restored.schemaVersion, 14);
+  assert.equal(restored.schemaVersion, 16);
   assert.equal(restored.simHours, 48);
   assert.equal(restored.credits, 12_345);
   assert.equal(earth.inventory.food, 125);
