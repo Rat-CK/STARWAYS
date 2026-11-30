@@ -206,7 +206,7 @@ export function createInitialState(): GameState {
   });
 
   const initialState: GameState = {
-    schemaVersion: 17,
+    schemaVersion: 18,
     simTick: 0,
     simHours: 0,
     credits: 400000,
@@ -256,7 +256,6 @@ export function createInitialState(): GameState {
         kind: "moon",
         logistics: { cargoHandlingLimitT: 8, departureFuelMultiplier: 1 },
         inventory: lunaInventory,
-        companyInventory: blankStock(),
         targetStock: lunaTargets,
         marketCapacity: Object.fromEntries(COMMODITY_IDS.map((id) => [id, Math.max(lunaTargets[id] * 1.75, lunaTargets[id] + 5)])) as CommodityStock,
         productionPerDay: { "raw-metals": 0.08, water: 0.08 },
