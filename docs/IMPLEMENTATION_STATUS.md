@@ -17,8 +17,11 @@ Initial implementation slice:
 - Save schema is now 17.
 - Legacy saves without SimTick retain their stored game-hour value and resume from the corresponding completed tick, advancing to the next quarter-hour boundary on the next tick.
 - Added 8× and 16× playback controls; speed remains a UI cadence setting and the engine still processes each tick.
+- Physical stock transfers preserve six-decimal account balances while transaction quantities retain the three-decimal cargo/market rule. This prevents existing fractional inventory from being rounded away during freight and other transfers.
 
-**Remaining:** remove legacy hour-based compatibility fields only after save compatibility coverage proves they are no longer needed. Physical journey, production-rate, facility-age and historical timestamps intentionally remain in physical/display units. Browser testing and full Node 24 CI remain pending.
+**Verification:** GitHub Actions run #541 at commit `700e83199a436fd15a56048cdd4ce75b5cb25547` passed all 85/85 simulation tests, TypeScript type-check and Vite production build under Node.js 24.22.3 (npm 11.19.1). Coverage includes exact-tick freight settlement, fractional stock conservation, schema-17 round-trip/migration, and deterministic multi-year simulation.
+
+**Remaining:** remove legacy hour-based compatibility fields only after save compatibility coverage proves they are no longer needed. Physical journey, production-rate, facility-age and historical timestamps intentionally remain in physical/display units. Browser testing remains outstanding; this run verifies automated CI, not the integrated browser flows.
 
 ## 0.6.4 stabilisation audit — 29 November 2026
 
