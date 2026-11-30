@@ -472,7 +472,7 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 17;
+  schemaVersion: 18;
   marketPriceHistory: import("./marketHistory").MarketPriceHistory;
   marketTrades: MarketTrade[];
   nextMarketTradeNumber: number;
