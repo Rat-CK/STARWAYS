@@ -7,6 +7,7 @@ import { calculateTravel } from "../src/sim/travel";
 import { getLocationPositionAU } from "../src/sim/orbits";
 import { getJourneyPosition } from "../src/sim/travel";
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
+import { BODY_ARCHETYPES, assertBodyArchetypeCatalogueValid, getBodyArchetype, isCapabilityEligible, selectSeededBodyArchetype, validateBodyArchetypeAssignment } from "../src/sim/bodyArchetypes";
 import { assertCelestialCatalogueValid, CELESTIAL_BODIES, getCelestialBody, getEconomicLocationsForBody } from "../src/sim/celestialBodies";
 import { centerMapOnPoint, MAX_MAP_ZOOM, MIN_MAP_ZOOM, zoomMapAtPoint } from "../src/components/mapNavigation";
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
@@ -448,6 +449,84 @@ test("market demand policy partitions shortage and respects storage and expansio
   assert.equal(profile.expansionDemandT, 0);
   assert.ok(profile.emergencyDemandT + profile.operationalDemandT <= 98);
   assert.equal(profile.storageCapacityT, 120);
+});
+
+
+test("body archetype catalogue keeps physical family, I-X class and environmental class separate", () => {
+  assert.doesNotThrow(() => assertBodyArchetypeCatalogueValid());
+  assert.deepEqual(BODY_ARCHETYPES.map((item) => item.id), [
+    "asteroid", "moon", "planetoid", "planet", "gas-giant", "asteroid-ring"
+  ]);
+
+  const earth = WORLD_PROFILES.find((world) => world.id === "earth")!;
+  const mars = WORLD_PROFILES.find((world) => world.id === "mars")!;
+  const luna = WORLD_PROFILES.find((world) => world.id === "luna-surface")!;
+  assert.equal(earth.archetypeId, "planetoid");
+  assert.equal(earth.bodyClass, 10);
+  assert.equal(earth.intrinsicEnvironmentalClass, 5);
+  assert.equal(mars.archetypeId, "planetoid");
+  assert.equal(mars.bodyClass, 8);
+  assert.equal(mars.intrinsicEnvironmentalClass, 3);
+  assert.equal(luna.archetypeId, "moon");
+  assert.equal(luna.bodyClass, undefined, "Luna's exact body class remains an explicit open scenario assignment");
+
+  for (const asteroid of WORLD_PROFILES.filter((world) => world.id.startsWith("belt-prospect"))) {
+    assert.equal(asteroid.archetypeId, "asteroid");
+    assert.equal(asteroid.bodyClass, undefined, "asteroid class assignments remain open rather than guessed");
+  }
+  assert.deepEqual(validateBodyArchetypeAssignment(earth), []);
+  assert.deepEqual(validateBodyArchetypeAssignment(luna), []);
+});
+
+test("body archetype assignment rejects incompatible physical types and class bands", () => {
+  const luna = WORLD_PROFILES.find((world) => world.id === "luna-surface")!;
+  assert.ok(validateBodyArchetypeAssignment({ ...luna, archetypeId: "planetoid" })
+    .some((message) => message.includes("not compatible")));
+  assert.ok(validateBodyArchetypeAssignment({ ...luna, bodyClass: 10 })
+    .some((message) => message.includes("outside the configured class bands")));
+  assert.ok(validateBodyArchetypeAssignment({ ...luna, intrinsicEnvironmentalClass: 4 })
+    .some((message) => message.includes("environmental class")));
+  assert.throws(
+    () => assertBodyArchetypeCatalogueValid([
+      ...BODY_ARCHETYPES.filter((item) => item.id !== "moon"),
+      { ...getBodyArchetype("moon"), classBands: [
+        ...getBodyArchetype("moon").classBands,
+        { id: "overlap", minimumClass: 4, maximumClass: 5, generationWeight: 1 }
+      ] }
+    ]),
+    /overlapping class bands/
+  );
+});
+
+test("seeded body archetype selection is reproducible and returns an eligible class", () => {
+  const first = selectSeededBodyArchetype(2080);
+  assert.deepEqual(selectSeededBodyArchetype(2080), first);
+  assert.equal(first.seed, 2080);
+  assert.equal(first.generatorConfigVersion, 1);
+
+  const allowed = ["asteroid", "moon"];
+  for (let seed = 0; seed < 500; seed += 1) {
+    const result = selectSeededBodyArchetype(seed, allowed);
+    assert.ok(allowed.includes(result.archetypeId));
+    const archetype = getBodyArchetype(result.archetypeId);
+    const band = archetype.classBands.find((item) => item.id === result.classBandId)!;
+    assert.ok(result.bodyClass >= band.minimumClass && result.bodyClass <= band.maximumClass);
+  }
+
+  assert.throws(() => selectSeededBodyArchetype(Number.NaN), /safe integer/);
+  assert.throws(() => selectSeededBodyArchetype(1, []), /at least one/);
+  assert.throws(() => selectSeededBodyArchetype(1, ["moon", "moon"]), /unique/);
+  assert.throws(() => selectSeededBodyArchetype(1, ["unknown"]), /Unknown body archetype/);
+  assert.equal(isCapabilityEligible("asteroid", "extraction"), true);
+  assert.equal(isCapabilityEligible("gas-giant", "agriculture"), false);
+});
+
+test("celestial catalogue enforces archetype celestial-kind and parent compatibility", () => {
+  const wrongKind = CELESTIAL_BODIES.map((body) => body.id === "earth" ? { ...body, kind: "moon" as const } : body);
+  assert.throws(() => assertCelestialCatalogueValid(wrongKind), /cannot use celestial kind/);
+
+  const wrongParent = CELESTIAL_BODIES.map((body) => body.id === "earth" ? { ...body, parentBodyId: "mercury" } : body);
+  assert.throws(() => assertCelestialCatalogueValid(wrongParent), /cannot orbit a planet/);
 });
 
 test("world catalogue obeys body-type environmental class limits", () => {
