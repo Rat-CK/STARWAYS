@@ -1,5 +1,5 @@
 import type { ColonyIndicators, Location, PopulationGroups } from "./types";
-import { DEFAULT_COLONY_CDL_POLICY, type ColonyCdlPolicy } from "./configuration/cdl-policy";
+import { DEFAULT_COLONY_CDL_POLICY, type ColonyCdlPolicy } from "./colony-ai/configuration/cdl-policy";
 
 const clamp = (value: number, minimum = 0, maximum = 100) =>
   Math.min(maximum, Math.max(minimum, Number.isFinite(value) ? value : 0));
