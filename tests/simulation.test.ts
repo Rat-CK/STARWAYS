@@ -313,6 +313,32 @@ test("AI sell orders reserve the shared local stockpile and expire without movin
   assert.equal(expiredEarth.stockAllocations?.food?.marketReservedT ?? 0, 0, "expiry releases the reservation without a physical return transfer");
 });
 
+test("AI sell orders cross player buy orders from the shared stockpile", () => {
+  const initial = createInitialState();
+  const helios = initial.companies.find((company) => company.id === "helios-freight")!;
+  helios.shipIds = [];
+  helios.credits = helios.operatingReserveCredits;
+  helios.preferredCommodities = ["food"];
+  initial.companies.filter((company) => company.id !== helios.id).forEach((company) => { company.active = false; });
+  const earth = initial.locations.find((item) => item.id === "earth-surface")!;
+  earth.inventory.food = 1.5;
+  earth.consumptionPerDay.food = 0;
+  earth.productionPerDay.food = 0;
+  earth.marketNeeds.food = { emergencyDemandT: 0, expansionDemandT: 0, operationalDemandT: 0, reserveTargetT: 0, storageCapacityT: 10 };
+  const playerOrder = placeMarketOrder(initial, earth.id, "food", "buy", 1, 3000);
+  const playerCreditsBefore = playerOrder.credits;
+  const crossed = advanceHours(playerOrder, 24);
+  const aiAsk = crossed.marketOrders.find((order) => order.ownerCompanyId === helios.id && order.side === "sell")!;
+  const buyerShip = crossed.ships.find((ship) => ship.id === "SW-001")!;
+  const seller = crossed.companies.find((company) => company.id === helios.id)!;
+  assert.ok(aiAsk, "AI posts a sell order into the shared market");
+  assert.equal(aiAsk.status, "filled");
+  assert.equal(buyerShip.cargo.food, 1, "player vessel collects the AI-listed physical goods");
+  assert.ok(crossed.credits < playerCreditsBefore, "player funds settle against the AI sale");
+  assert.ok(seller.credits > helios.credits, "the AI receives the sale proceeds");
+  assert.equal(crossed.locations.find((item) => item.id === earth.id)!.inventory.food, 0.5);
+});
+
 test("AI buy orders wait for an assigned vessel and collect goods into that ship's own cargo", () => {
   const initial = createInitialState();
   initial.contracts = [];
