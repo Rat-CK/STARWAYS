@@ -1875,7 +1875,7 @@ function processQuarterHourEconomy(state: GameState, elapsedHours: number): void
       }
       if (ageDays >= 20) {
         const dailyChance = ageDays < 30 ? 0.0001 : 0.00025;
-        if (nextRandom(state) < dailyChance / 4) {
+        if (nextRandom(state) < dailyChance / 96) {
           facility.failureStartedAtHours = state.simHours;
           facility.replacementPartsRequiredT = 1;
           addActivity(state, `${facility.name} at ${location.name} has a component fault. Replacement parts are required within 28 days.`, "economy");
@@ -2599,6 +2599,7 @@ function tickSimulation(state: GameState): void {
 export function advanceMinutes(state: GameState, minutes: number): GameState {
   const next = structuredClone(state);
   const requestedMinutes = Math.max(0, Math.min(525600, Number.isFinite(minutes) ? minutes : 0));
+  if (requestedMinutes <= 0) return next;
   const targetMinute = Math.floor(next.simHours * 60 + 1e-7) + requestedMinutes;
   const targetTickMinute = Math.ceil(targetMinute / 15) * 15;
   const currentTickMinute = Math.floor(next.simHours * 60 / 15 + 1e-7) * 15;
