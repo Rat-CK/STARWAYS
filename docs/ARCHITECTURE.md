@@ -10,11 +10,12 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 - `src/sim/celestialBodies.ts` — canonical system-object identities, parent relationships, physical-profile links and economic-location resolution; validates family/body-kind/orbit compatibility.
 - `src/sim/bodyArchetypes.ts` — data-driven body-family and I–X class-band definitions, environmental eligibility, productive-capability eligibility, legacy-family inference and deterministic seeded family/class selection. Physical parameter ranges and weights remain explicitly provisional/open.
 - `src/sim/development.ts` — relative development-potential/readiness calculations, funded-work progression, labour-limited installation of physically committed machinery, and distinct delivered-robotics installation.
-- `src/sim/seed.ts` — commodity catalogue, vessel designs, Earth and Luna markets, initial facilities, asteroid feeder depots, rival companies and initial scenario.
+- `src/sim/seed.ts` — commodity catalogue, vessel designs, Earth and Luna markets, initial facilities, asteroid feeder depots, rival companies and initial scenario; seeds an aggregate capacity compatibility mirror from existing installations.
 - `src/sim/worlds.ts` — authored physical body instances, explicit archetype/class assignments, environmental class validation and terraformability metadata. Environmental class remains independent from body family/class.
 - `src/sim/colonies.ts` — aggregate population updates, six colony-capability indicators and CDL evaluation.
 - `src/sim/economy.ts` — legacy facility definitions/recipes (migration source), deposit life profiles and resource-lifespan helpers.
 - `src/sim/productiveCapacity.ts` — one-time conversion of legacy installations into aggregate productive-capacity records; not yet the active production engine.
+- `src/sim/productiveCapacityProjects.ts` — aggregate capability investment projects: explicit capital funding, local physical-material reservation, worker-day construction, commissioning into a capacity record and cancellation/refunds. It does not dispatch freight or create buildings.
 - `src/sim/markets.ts` — marginal purchase quotes and proportional same-minute delivery allocation.
 - `src/sim/marketOrderMatching.ts` — pure deterministic cross-company price-time matching; settlement remains in the engine.
 - `src/sim/marketHistory.ts` — bounded daily local price observations.
@@ -37,6 +38,12 @@ Class-specific parameters are looked up through the archetype catalogue. They re
 Progress requires already-funded project work and a caller-supplied constraint factor. Elapsed time alone cannot increase development. Machinery installation transfers committed tonnes out of the local physical stockpile into the installed-machinery asset account, limited by the remaining requirement, available committed stock and configured worker-day rate. Robotics is separately tracked and can only be installed from units already delivered by a project; output modifiers and replacement lifecycle remain open.
 
 This is a domain/calculation foundation, not yet the scheduled project execution loop or a live UI. Class parameters, scenario initialization, save migration and production integration remain later work.
+
+## Productive-capacity investment — Stage 2 foundation
+
+A proposed aggregate capability is stored as a `ProductiveCapacityProject`, not an individual building. Project creation only records the proposal. Capital is explicitly funded from either player credits or the colony's available-capital account. Materials are reserved from the destination location's already-present unreserved physical stock; this workflow never sends goods between locations. Construction advances only from explicitly allocated worker-days. Commissioning consumes the project's reserved tonnes and creates the aggregate `ProductiveCapacity` record with its installation tick, installed material mass and committed capital. Cancellation releases reserved stock and refunds committed capital.
+
+Seed creation currently produces a one-time aggregate mirror of the existing legacy installations. This is a compatibility bridge only: legacy facility instances remain present and the six-hour simulation still executes their existing production path. Do not execute both representations. Stage 3 will move production over to the aggregate capacities before legacy facility records are removed in Stage 7.
 
 ## Time model
 
