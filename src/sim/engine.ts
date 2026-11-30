@@ -11,13 +11,12 @@ import { marketHistoryKey, recordMarketPricePoint } from "./marketHistory";
 import { findCrossCompanyMatches } from "./marketOrderMatching";
 import { calculateShipTravel, calculateTravel, getJourneyPhase, getJourneyPosition, getJourneyVelocity, journeyFuelBurnBetween } from "./travel";
 import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, getCompanyWarehouseTotalT, reserveCompanyWarehouseStock } from "./companyWarehouse";
-import { tickToHours, durationHoursToTicks, hoursToTicks, addTicks, assertValidSimTick, SIM_TICKS_PER_DAY, SIM_TICKS_PER_WEEK, SIM_TICKS_PER_30_DAYS } from "./time";
+import { tickToHours, durationHoursToTicks, hoursToTicks, addTicks, assertValidSimTick, SIM_TICKS_PER_DAY, SIM_TICKS_PER_WEEK } from "./time";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const HOUR_MINUTES = 60;
 const DAY_MINUTES = 1440;
-const WEEK_MINUTES = 10080;
 
 export function getDesign(designId: string): ShipDesign {
   const design = SHIP_DESIGNS.find((item) => item.id === designId);
@@ -2485,7 +2484,7 @@ function processDailyReview(state: GameState): void {
         addActivity(state, message, "economy");
       }
     }
-    refreshMarketNeedProfiles(location, state.simHours);
+    refreshMarketNeedProfiles(location, state.simTick);
 
     if (!location.colony) continue;
     const colony = location.colony;
