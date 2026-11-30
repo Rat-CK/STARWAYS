@@ -11,7 +11,8 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 - `src/sim/seed.ts` — commodity catalogue, vessel designs, Earth and Luna markets, initial facilities, asteroid feeder depots, rival companies and initial scenario.
 - `src/sim/worlds.ts` — physical body profiles, environmental class validation and terraformability metadata.
 - `src/sim/colonies.ts` — aggregate population updates, six colony-capability indicators and CDL evaluation.
-- `src/sim/economy.ts` — facility definitions, production recipes, deposit life profiles and resource-lifespan helpers.
+- `src/sim/economy.ts` — legacy facility definitions/recipes (migration source), deposit life profiles and resource-lifespan helpers.
+- `src/sim/productiveCapacity.ts` — one-time conversion of legacy installations into aggregate productive-capacity records; not yet the active production engine.
 - `src/sim/markets.ts` — marginal purchase quotes and proportional same-minute delivery allocation.
 - `src/sim/marketOrderMatching.ts` — pure deterministic cross-company price-time matching; settlement remains in the engine.
 - `src/sim/marketHistory.ts` — bounded daily local price observations.
