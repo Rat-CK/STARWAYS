@@ -11,7 +11,7 @@ import { marketHistoryKey, recordMarketPricePoint } from "./marketHistory";
 import { findCrossCompanyMatches } from "./marketOrderMatching";
 import { calculateShipTravel, calculateTravel, getJourneyPhase, getJourneyPosition, getJourneyVelocity, journeyFuelBurnBetween } from "./travel";
 import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, getCompanyWarehouseTotalT, reserveCompanyWarehouseStock } from "./companyWarehouse";
-import { tickToHours, durationHoursToTicks, SIM_TICK_MINUTES } from "./time";
+import { tickToHours, durationHoursToTicks, addTicks, assertValidSimTick, SIM_TICK_MINUTES } from "./time";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -298,14 +298,14 @@ function matchMarketOrdersAtLocation(state: GameState, locationId: string, commo
 }
 
 function processMarketOrderExpiries(state: GameState): void {
-  const scheduledExpiry = state.nextMarketOrderExpiryHours ?? -1;
-  if (scheduledExpiry < 0 || state.simHours + 1e-8 < scheduledExpiry) return;
+  const scheduledExpiry = state.nextMarketOrderExpiryTick ?? -1;
+  if (scheduledExpiry < 0 || state.simTick < scheduledExpiry) return;
 
   let nextExpiry = Infinity;
   for (const order of state.marketOrders) {
     if (!isActiveMarketOrder(order)) continue;
-    if (state.simHours + 1e-8 < order.expiresAtHours) {
-      nextExpiry = Math.min(nextExpiry, order.expiresAtHours);
+    if (state.simTick < (order.expiresAtTick ?? addTicks(state.simTick, durationHoursToTicks(Math.max(0, order.expiresAtHours - state.simHours))))) {
+      nextExpiry = Math.min(nextExpiry, order.expiresAtTick ?? durationHoursToTicks(order.expiresAtHours));
       continue;
     }
     const location = state.locations.find((item) => item.id === order.locationId);
@@ -328,7 +328,7 @@ function processMarketOrderExpiries(state: GameState): void {
     order.status = "expired";
     addActivity(state, "Market order " + order.id + " expired at " + (location?.name ?? order.locationId) + "; its unfilled reservation was released.", "trade");
   }
-  state.nextMarketOrderExpiryHours = Number.isFinite(nextExpiry) ? nextExpiry : -1;
+  state.nextMarketOrderExpiryTick = Number.isFinite(nextExpiry) ? nextExpiry : -1;
 }
 
 function processMarketOrders(state: GameState): void {
@@ -385,14 +385,15 @@ export function placeMarketOrder(
     limitPriceCreditsPerT: limitPrice,
     createdAtHours: next.simHours,
     expiresAtHours: next.simHours + durationHours,
+    expiresAtTick: addTicks(next.simTick, durationHoursToTicks(durationHours)),
     status: "open",
     escrowedFundsCredits
   };
   next.marketOrders.push(order);
   next.nextMarketOrderNumber = number + 1;
-  next.nextMarketOrderExpiryHours = next.nextMarketOrderExpiryHours !== undefined && next.nextMarketOrderExpiryHours >= 0
-    ? Math.min(next.nextMarketOrderExpiryHours, order.expiresAtHours)
-    : order.expiresAtHours;
+  next.nextMarketOrderExpiryTick = next.nextMarketOrderExpiryTick !== undefined && next.nextMarketOrderExpiryTick >= 0
+    ? Math.min(next.nextMarketOrderExpiryTick, order.expiresAtTick!)
+    : order.expiresAtTick!;
   addActivity(next, side.toUpperCase() + " order " + order.id + " placed at " + location.name + ": " + quantity.toFixed(3) + " t " + commodityDefinition(commodityId).shortName + " at limit " + limitPrice.toLocaleString("en-GB") + " cr/t.", "trade");
   matchMarketOrdersAtLocation(next, locationId, commodityId);
   return next;
@@ -2077,15 +2078,16 @@ function refreshAICompanyMarketOrders(state: GameState): void {
             limitPriceCreditsPerT,
             createdAtHours: state.simHours,
             expiresAtHours: state.simHours + DEFAULT_MARKET_ORDER_DURATION_HOURS,
+            expiresAtTick: addTicks(state.simTick, durationHoursToTicks(DEFAULT_MARKET_ORDER_DURATION_HOURS)),
             status: "open",
             escrowedFundsCredits: 0,
             reservedCostBasisCreditsPerT: reservedCost
           };
           state.marketOrders.push(order);
           state.nextMarketOrderNumber = number + 1;
-          state.nextMarketOrderExpiryHours = state.nextMarketOrderExpiryHours !== undefined && state.nextMarketOrderExpiryHours >= 0
-            ? Math.min(state.nextMarketOrderExpiryHours, order.expiresAtHours)
-            : order.expiresAtHours;
+          state.nextMarketOrderExpiryTick = state.nextMarketOrderExpiryTick !== undefined && state.nextMarketOrderExpiryTick >= 0
+            ? Math.min(state.nextMarketOrderExpiryTick, order.expiresAtTick!)
+            : order.expiresAtTick!;
           addActivity(state,
             company.name + " listed " + quantityT.toFixed(1) + " t of "
               + commodityDefinition(sellCommodity).shortName + " for sale at " + location.name
@@ -2132,15 +2134,16 @@ function refreshAICompanyMarketOrders(state: GameState): void {
       limitPriceCreditsPerT,
       createdAtHours: state.simHours,
       expiresAtHours: state.simHours + DEFAULT_MARKET_ORDER_DURATION_HOURS,
+      expiresAtTick: addTicks(state.simTick, durationHoursToTicks(DEFAULT_MARKET_ORDER_DURATION_HOURS)),
       status: "open",
       escrowedFundsCredits
     };
     company.credits = round3(company.credits - escrowedFundsCredits);
     state.marketOrders.push(order);
     state.nextMarketOrderNumber = number + 1;
-    state.nextMarketOrderExpiryHours = state.nextMarketOrderExpiryHours !== undefined && state.nextMarketOrderExpiryHours >= 0
-      ? Math.min(state.nextMarketOrderExpiryHours, order.expiresAtHours)
-      : order.expiresAtHours;
+    state.nextMarketOrderExpiryTick = state.nextMarketOrderExpiryTick !== undefined && state.nextMarketOrderExpiryTick >= 0
+      ? Math.min(state.nextMarketOrderExpiryTick, order.expiresAtTick!)
+      : order.expiresAtTick!;
     addActivity(state,
       company.name + " posted a funded local buy order for " + quantityT.toFixed(1) + " t of "
         + commodityDefinition(commodityId).shortName + " at " + location.name + ".",
@@ -2241,7 +2244,7 @@ function getUncontractedInboundT(state: GameState, locationId: string, commodity
 
 function processColonyProcurementOrderExpiries(state: GameState): void {
   for (const order of state.colonyProcurementOrders) {
-    if (!isActiveColonyProcurementOrder(order) || state.simHours + 1e-8 < order.expiresAtHours) continue;
+    if (!isActiveColonyProcurementOrder(order) || order.expiresAtTick === undefined || state.simTick < order.expiresAtTick) continue;
     const location = state.locations.find((item) => item.id === order.locationId);
     const colony = location?.colony;
     if (colony && order.escrowedFundsCredits > 0) {
@@ -2335,6 +2338,7 @@ function refreshColonyProcurementOrders(state: GameState): void {
         limitPriceCreditsPerT: candidate.limitPrice,
         createdAtHours: state.simHours,
         expiresAtHours: state.simHours + 14 * 24,
+        expiresAtTick: addTicks(state.simTick, durationHoursToTicks(14 * 24)),
         status: "open",
         escrowedFundsCredits: candidate.escrow
       };
@@ -2531,7 +2535,7 @@ function tickSimulation(state: GameState): void {
   const previousHours = state.simHours;
   // simTick is the sole advancing clock. simHours is derived for established
   // physical/economic formulae and player-facing calendar presentation.
-  state.simTick = Math.max(0, Math.floor(state.simTick ?? (previousHours * 4))) + 1;
+  state.simTick = addTicks(state.simTick ?? Math.floor(previousHours * 4), 1);
   state.simHours = tickToHours(state.simTick);
   const elapsedHours = state.simHours - previousHours;
 
@@ -2609,8 +2613,11 @@ export function advanceMinutes(state: GameState, minutes: number): GameState {
   if (requestedMinutes <= 0) return next;
   const targetMinute = Math.floor(next.simHours * 60 + 1e-7) + requestedMinutes;
   const targetTick = Math.ceil(targetMinute / SIM_TICK_MINUTES);
-  const currentTick = Math.max(0, Math.floor(next.simTick ?? (next.simHours * 4) + 1e-7));
+  const currentTick = next.simTick ?? Math.floor(next.simHours * 4 + 1e-7);
+  assertValidSimTick(currentTick);
+  if (!Number.isSafeInteger(targetTick) || targetTick < 0) throw new Error("Requested simulation advance exceeds the safe tick range.");
   const ticks = Math.max(0, targetTick - currentTick);
+  if (!Number.isSafeInteger(ticks) || !Number.isSafeInteger(currentTick + ticks)) throw new Error("Requested simulation advance exceeds the safe tick range.");
   for (let tick = 0; tick < ticks; tick += 1) tickSimulation(next);
   return next;
 }
