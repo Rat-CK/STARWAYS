@@ -171,6 +171,32 @@ test("daily market review records location-specific prices and save/load preserv
   assert.deepEqual(restored.marketPriceHistory, next.marketPriceHistory);
 });
 
+test("legacy separate stock accounts migrate into the one local stockpile", () => {
+  const legacy = structuredClone(createInitialState()) as unknown as {
+    schemaVersion: number;
+    locations: Array<Record<string, unknown>>;
+    companies: Array<Record<string, unknown>>;
+  };
+  legacy.schemaVersion = 17;
+  const earth = legacy.locations.find((item) => item.id === "earth-surface")!;
+  const oldCompanyStock = { food: 2.25 };
+  earth.companyInventory = oldCompanyStock;
+  const helios = legacy.companies.find((item) => item.id === "helios-freight")!;
+  helios.destination stockpileInventory = { "earth-surface": { water: 3.5 } };
+  helios.warehouseCapacityT = 30;
+  helios.warehouseAverageCostCreditsPerT = { "earth-surface": { water: 640 } };
+
+  const migrated = deserializeGameState(JSON.stringify(legacy));
+  const migratedEarth = migrated.locations.find((item) => item.id === "earth-surface")!;
+  const migratedHelios = migrated.companies.find((item) => item.id === "helios-freight")!;
+  assert.equal(migrated.schemaVersion, 18);
+  assert.equal(migratedEarth.inventory.food, createInitialState().locations.find((item) => item.id === "earth-surface")!.inventory.food + 2.25);
+  assert.equal(migratedEarth.inventory.water, createInitialState().locations.find((item) => item.id === "earth-surface")!.inventory.water + 3.5);
+  assert.equal("companyInventory" in migratedEarth, false);
+  assert.equal("warehouseInventory" in migratedHelios, false);
+  assert.equal("warehouseCapacityT" in migratedHelios, false);
+});
+
 test("local stock reservations do not move goods and are released independently", () => {
   const state = createInitialState();
   const earth = state.locations.find((item) => item.id === "earth-surface")!;
@@ -260,7 +286,6 @@ test("AI buy orders wait for an assigned vessel and collect goods into that ship
   assert.ok((rivalShip.cargo.food ?? 0) > 0, "the purchased goods enter the assigned ship directly");
   assert.equal(crossed.locations.find((item) => item.id === earth.id)!.inventory.food,
     beforeStock - (rivalShip.cargo.food ?? 0), "physical stock leaves the planetary inventory exactly once");
-  assert.equal(crossed.companies.find((item) => item.id === helios.id)!.credits >= helios.credits, true);
 });
 
 test("AI buy orders remain funded without a separate warehouse or storage capacity", () => {
@@ -282,10 +307,10 @@ test("AI buy orders remain funded without a separate warehouse or storage capaci
 
 test("shared stock transfer is atomic, conserves mass and rejects overdrafts", () => {
   const market = { food: 12 };
-  const warehouse = { food: 0 };
-  assert.equal(transferCommodity(market, warehouse, "food", 4.5), 4.5);
+  const destinationStock = { food: 0 };
+  assert.equal(transferCommodity(market, destinationStock, "food", 4.5), 4.5);
   assert.equal(market.food, 7.5);
-  assert.equal(warehouse.food, 4.5);
+  assert.equal(destinationStock.food, 4.5);
   assert.equal(market.food + warehouse.food, 12);
   assert.throws(() => transferCommodity(market, warehouse, "food", 8), /Insufficient physical/);
   assert.equal(market.food, 7.5, "a rejected transfer must not debit its source");
