@@ -119,8 +119,8 @@ function App() {
 
   useEffect(() => {
     if (paused) return;
-    // One simulation hour per real second at 1x. Clock time is interpolated continuously in the map.
-    const timer = window.setInterval(() => setGame((current) => advanceMinutes(current, 15 * speed)), 250);
+    // One 15-minute simulation tick per real second at 1x.
+    const timer = window.setInterval(() => setGame((current) => advanceMinutes(current, 15 * speed)), 1000);
     return () => window.clearInterval(timer);
   }, [paused, speed]);
 
@@ -413,7 +413,7 @@ function App() {
           {[1, 2, 3, 4].map((value) => <button key={value} className={speed === value ? "speed-choice active" : "speed-choice"} onClick={() => setSpeed(value)}>{value}×</button>)}
           <span className="time-divider"/>
           <span className="time-caption">ADVANCE</span>
-          {[{ label: "+1m", minutes: 1 }, { label: "+1h", minutes: 60 }, { label: "+6h", minutes: 360 }, { label: "+1d", minutes: minutesPerDay }, { label: "+2d", minutes: 2 * minutesPerDay }, { label: "+3d", minutes: 3 * minutesPerDay }, { label: "+4d", minutes: 4 * minutesPerDay }].map((item) => <button key={item.label} className="step-choice" onClick={() => stepTime(item.minutes)}>{item.label}</button>)}
+          {[{ label: "+15m", minutes: 15 }, { label: "+1h", minutes: 60 }, { label: "+6h", minutes: 360 }, { label: "+1d", minutes: minutesPerDay }, { label: "+2d", minutes: 2 * minutesPerDay }, { label: "+3d", minutes: 3 * minutesPerDay }, { label: "+4d", minutes: 4 * minutesPerDay }].map((item) => <button key={item.label} className="step-choice" onClick={() => stepTime(item.minutes)}>{item.label}</button>)}
         </div>
         <div className="time-status"><i className={paused ? "paused" : ""}/>{paused ? "PAUSED" : "RUNNING"}</div>
       </section>
