@@ -592,6 +592,75 @@ test("colony indicators are six separate minimum-gate measures", () => {
   assert.equal(report.nextCdlEligible, report.unmetRequirements.length === 0);
 });
 
+
+test("CDL indicators use aggregate capacity reliability, workforce and research rather than legacy facilities", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  const baseline = calculateColonyIndicators(luna, state.simHours);
+
+  // Legacy facility health must not affect the new aggregate assessment.
+  for (const facility of luna.facilities) {
+    facility.condition = 0;
+    facility.productionEnabled = false;
+  }
+  const withBrokenLegacyRecords = calculateColonyIndicators(luna, state.simHours);
+  assert.equal(withBrokenLegacyRecords.productionReliability, baseline.productionReliability,
+    "facility records are no longer the source of CDL production reliability");
+
+  // The active aggregate catalogue is now the source of production performance.
+  for (const capacity of luna.productiveCapacities ?? []) {
+    for (const id of Object.keys(capacity.effectiveOutputPerDay) as CommodityId[]) {
+      capacity.effectiveOutputPerDay[id] = 0;
+    }
+  }
+  const withStoppedCapacities = calculateColonyIndicators(luna, state.simHours);
+  assert.ok(withStoppedCapacities.productionReliability < baseline.productionReliability,
+    "stopped aggregate output lowers production reliability");
+  assert.equal(withStoppedCapacities.administrationAndResearch, baseline.administrationAndResearch,
+    "research/administration uses the capability catalogue, not legacy facility names");
+});
+
+test("CDL workforce gate compares available workers with aggregate capacity requirements", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.population = 100;
+  luna.colony!.cdl = 1;
+  luna.colony!.contractWorkers = 40;
+  luna.colony!.populationGroups = {
+    residents: 60, contractWorkers: 40, rotationalWorkers: 0, dependants: 0, visitors: 0
+  };
+  luna.productiveCapacities = [{
+    id: "cdl-workforce-test",
+    capability: "manufacturing",
+    baseOutputPerDay: { metals: 1 },
+    effectiveOutputPerDay: { metals: 1 },
+    inputPerDay: {},
+    energyMwhPerWeek: 0,
+    workforceRequired: 100,
+    installedAtTick: 0
+  }];
+  // Facility records may be absent entirely once cleanup is complete.
+  luna.facilities = [];
+  const allIndicators: ColonyIndicators = {
+    populationAndCivic: 100,
+    productionReliability: 100,
+    economicSurplus: 100,
+    financialHealth: 100,
+    resilienceAndLogistics: 100,
+    administrationAndResearch: 100,
+    updatedAtHours: state.simHours
+  };
+  const eligible = evaluateColonyCdl(luna, allIndicators);
+  assert.equal(eligible.nextCdlEligible, true,
+    "40 available workers satisfy the 40% workforce gate against 100 required worker units");
+
+  luna.productiveCapacities[0].workforceRequired = 101;
+  const ineligible = evaluateColonyCdl(luna, allIndicators);
+  assert.equal(ineligible.nextCdlEligible, false);
+  assert.ok(ineligible.unmetRequirements.some((item) => item.includes("installed productive-capacity requirements")));
+  assert.ok(ineligible.nextCdlReadiness < eligible.nextCdlReadiness);
+});
+
 test("one simulated week processes facilities, populations and rival accounts without creating reserves", () => {
   const state = createInitialState();
   const before = state.locations.find((location) => location.id === "luna-surface")!;
