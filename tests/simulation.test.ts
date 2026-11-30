@@ -2651,10 +2651,12 @@ test("capacity projects require eligible capabilities, real funding, local mater
   const originalMetals = luna.inventory.metals;
   const initialAvailableCapital = luna.colony!.finances.availableCapital;
   const initialCommittedCapital = luna.colony!.finances.committedFunds;
+  const initialCapacityCount = luna.productiveCapacities!.length;
 
   const project = createProductiveCapacityProject(state, luna, makeCapacityProjectInput());
   assert.equal(project.status, "planning");
-  assert.equal(luna.productiveCapacities!.length, 0, "proposing a project does not install capacity");
+  assert.equal(luna.productiveCapacities!.length, initialCapacityCount,
+    "proposing a project does not install another capacity");
   assert.equal(luna.inventory.machinery, originalMachinery, "proposing a project does not create or consume stock");
 
   assert.equal(fundProductiveCapacityProject(state, luna, project.id, 6000), 6000);
