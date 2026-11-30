@@ -21,10 +21,11 @@ Remaining:
 ## Stage 5 — Colony Development Level rebuild
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Status:** CDL indicators and progression workforce gates now consume aggregate productive-capacity data; verified under Node.js 24.
+**Status:** CDL indicators and progression workforce gates consume aggregate productive-capacity data. Follow-up correction removes universal population headcount gates so specialist colonies are assessed against their own configured support scale. Verification of this follow-up commit is pending.
 
 Implemented:
 - Preserved the six separate minimum-gate indicators and next-level eligibility requirements.
+- Removed universal absolute-population progression thresholds. Population/civic capability is assessed against the location's own housing, life-support and service capacity; this allows specialised small settlements to progress without Earth-scale headcounts.
 - Replaced facility-condition and facility-count production reliability with aggregate rated/effective output performance plus location energy coverage.
 - Replaced facility-definition staffing demand with the installed capacities' workforce requirements and available contract/rotational workforce.
 - Research capability is read from the aggregate capability catalogue, not legacy facility identifiers or names.
