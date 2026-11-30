@@ -13,7 +13,8 @@ Initial implementation slice:
 - Cargo pickup/delivery deadlines and passenger/workforce departure/arrival deadlines now use integer due ticks. Workforce employment terms also resolve against an integer end tick; legacy contract deadlines are backfilled on load.
 - Ship journeys now carry an integer arrival tick; physical trajectory and fuel calculations continue in elapsed hours, while arrival is resolved on its due tick. Legacy in-flight saves backfill the remaining arrival deadline.
 - Shipyard production orders now carry integer completion ticks rather than resolving from repeated floating-point hour countdowns. Legacy production orders are migrated from remaining hours.
-- Daily and weekly reviews now run directly on `simTick % SIM_TICKS_PER_DAY` and `simTick % SIM_TICKS_PER_WEEK` boundaries. Save schema is now 17.
+- Daily and weekly reviews run on exact 96- and 672-tick boundaries. People-offer cooldowns and 30-day employment terms use 2,880-tick month intervals; strategic review and workforce return retries use weekly/daily tick intervals. Cargo deadlines resolve on their exact due tick, with a cached next-deadline tick to avoid rescanning contract history every tick. People-contract and procurement deadlines are generated on whole-day boundaries and resolve on those exact daily ticks.
+- Save schema is now 17.
 - Legacy saves without SimTick retain their stored game-hour value and resume from the corresponding completed tick, advancing to the next quarter-hour boundary on the next tick.
 - Added 8× and 16× playback controls; speed remains a UI cadence setting and the engine still processes each tick.
 
