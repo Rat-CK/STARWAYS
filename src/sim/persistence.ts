@@ -387,12 +387,15 @@ function isMarketTrade(value: unknown): value is MarketTrade {
   if (Array.isArray(saved.marketOrders)) {
     const unique = new Map<string, MarketOrder>();
     for (const item of saved.marketOrders) if (isMarketOrder(item) && !unique.has(item.id)) unique.set(item.id, item);
-    fresh.marketOrders = [...unique.values()].map((order) => ({
-      ...order,
-      expiresAtTick: Number.isSafeInteger(order.expiresAtTick) && (order.expiresAtTick ?? -1) >= 0
-        ? order.expiresAtTick
-        : Math.max(fresh.simTick, Math.ceil(order.expiresAtHours * 4 - 1e-9))
-    }));
+    fresh.marketOrders = [...unique.values()].map((order) => {
+      const { reservedCostBasisCreditsPerT: _legacyCostBasis, ...cleanOrder } = order as MarketOrder & { reservedCostBasisCreditsPerT?: number };
+      return {
+        ...cleanOrder,
+        expiresAtTick: Number.isSafeInteger(order.expiresAtTick) && (order.expiresAtTick ?? -1) >= 0
+          ? order.expiresAtTick
+          : Math.max(fresh.simTick, Math.ceil(order.expiresAtHours * 4 - 1e-9))
+      };
+    });
   }
   if (Array.isArray(saved.marketTrades)) {
     const unique = new Map<string, MarketTrade>();
@@ -453,6 +456,30 @@ function isMarketTrade(value: unknown): value is MarketTrade {
     return [];
   });
   fresh.nextCargoContractDeadlineTick = activeCargoDeadlineTicks.length ? Math.min(...activeCargoDeadlineTicks) : -1;
+  // Schema 17 and earlier removed sell-order quantities and accepted freight
+  // quantities from the location stockpile. Restore them once into the unified
+  // physical inventory, then recreate their reservation metadata in place.
+  if (!isFiniteNumber(saved.schemaVersion) || saved.schemaVersion < 18) {
+    for (const order of fresh.marketOrders) {
+      if ((order.status !== "open" && order.status !== "partial") || order.side !== "sell") continue;
+      const location = fresh.locations.find((item) => item.id === order.locationId);
+      if (!location || order.remainingT <= 0) continue;
+      location.inventory[order.commodityId] = (location.inventory[order.commodityId] ?? 0) + order.remainingT;
+      location.stockAllocations ??= {};
+      const current = location.stockAllocations[order.commodityId] ?? { developmentCommittedT: 0 };
+      current.marketReservedT = (current.marketReservedT ?? 0) + order.remainingT;
+      location.stockAllocations[order.commodityId] = current;
+    }
+    for (const contract of fresh.contracts) {
+      if (contract.status !== "accepted") continue;
+      const location = fresh.locations.find((item) => item.id === contract.originId);
+      if (!location) continue;
+      location.stockAllocations ??= {};
+      const current = location.stockAllocations[contract.commodityId] ?? { developmentCommittedT: 0 };
+      current.freightReservedT = (current.freightReservedT ?? 0) + contract.quantityT;
+      location.stockAllocations[contract.commodityId] = current;
+    }
+  }
   if (Array.isArray(saved.peopleContracts)) {
     const unique = new Map<string, PeopleTransportContract>();
     for (const item of saved.peopleContracts) {
