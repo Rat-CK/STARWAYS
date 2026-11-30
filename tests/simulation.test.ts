@@ -12,7 +12,8 @@ import { applyFundedDevelopmentWork, calculateDevelopmentReadiness, calculateLoc
 import { advanceProductiveCapacityProjectConstruction, cancelProductiveCapacityProject, commissionProductiveCapacityProject, createProductiveCapacityProject, fundProductiveCapacityProject, reserveProductiveCapacityProjectMaterials } from "../src/sim/productiveCapacityProjects";
 import { assertCelestialCatalogueValid, CELESTIAL_BODIES, getCelestialBody, getEconomicLocationsForBody } from "../src/sim/celestialBodies";
 import { centerMapOnPoint, MAX_MAP_ZOOM, MIN_MAP_ZOOM, zoomMapAtPoint } from "../src/components/mapNavigation";
-import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
+import { calculateColonyIndicators, evaluateColonyCdl, refreshPopulationDemand } from "../src/sim/colonies";
+import { processProductiveCapacityTick } from "../src/sim/capacityProduction";
 import { WORLD_PROFILES } from "../src/sim/worlds";
 import { deserializeGameState, serializeGameState } from "../src/sim/persistence";
 import { consumeLocalDemandStock, consumeDevelopmentStock, getMarketAvailableStock, getStockBuckets, releaseDevelopmentStock, reserveDevelopmentStock, reserveLocalStock, releaseLocalStock } from "../src/sim/inventory";
@@ -2771,6 +2772,118 @@ test("capacity projects reject archetype-ineligible capability and invalid zero-
     })),
     /physical construction materials/
   );
+});
+
+
+test("aggregate capacity extraction is bounded by a finite deposit's six-hour allowance", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  const deposit = luna.deposits.find((item) => item.commodityId === "raw-metals")!;
+  luna.productiveCapacities = [{
+    id: "test-luna-extraction",
+    capability: "extraction",
+    baseOutputPerDay: { "raw-metals": 1 },
+    effectiveOutputPerDay: { "raw-metals": 1 },
+    inputPerDay: {},
+    energyMwhPerWeek: 0,
+    workforceRequired: 0,
+    installedAtTick: 0
+  }];
+  const inventoryBefore = luna.inventory["raw-metals"];
+  const reserveBefore = deposit.remainingReserveT;
+  const expectedAllowance = deposit.baseAnnualExtractionT / 365 * (6 / 24);
+
+  const result = processProductiveCapacityTick(luna, 6, 0);
+  assert.ok(Math.abs((result.producedT["raw-metals"] ?? 0) - expectedAllowance) < 0.000001);
+  assert.ok(Math.abs(luna.inventory["raw-metals"] - inventoryBefore - expectedAllowance) < 0.000001);
+  assert.ok(Math.abs(deposit.remainingReserveT - reserveBefore + expectedAllowance) < 0.000001);
+});
+
+test("aggregate capacity inputs, workforce and energy constrain output without consuming reserved stock", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  // The installed aggregate catalogue is replaced with one deterministic test capability.
+  luna.productiveCapacities = [{
+    id: "test-luna-refining",
+    capability: "refining",
+    baseOutputPerDay: { metals: 1 },
+    effectiveOutputPerDay: { metals: 1 },
+    inputPerDay: { "raw-metals": 2 },
+    energyMwhPerWeek: 0,
+    workforceRequired: 2,
+    installedAtTick: 0
+  }];
+  luna.colony!.populationGroups!.contractWorkers = 1;
+  luna.colony!.populationGroups!.rotationalWorkers = 0;
+  luna.inventory["raw-metals"] = 0.5;
+  const constrained = processProductiveCapacityTick(luna, 6, 0);
+  assert.ok(Math.abs((constrained.consumedInputsT["raw-metals"] ?? 0) - 0.25) < 0.000001);
+  assert.ok(Math.abs((constrained.producedT.metals ?? 0) - 0.125) < 0.000001,
+    "one available worker halves rated output and input use");
+
+  const protectedStock = structuredClone(state);
+  const protectedLuna = protectedStock.locations.find((location) => location.id === "luna-surface")!;
+  protectedLuna.productiveCapacities = [{
+    id: "test-reserve-protection",
+    capability: "refining",
+    baseOutputPerDay: { metals: 1 },
+    effectiveOutputPerDay: { metals: 1 },
+    inputPerDay: { "raw-metals": 4 },
+    energyMwhPerWeek: 0,
+    workforceRequired: 0,
+    installedAtTick: 0
+  }];
+  protectedLuna.inventory["raw-metals"] = 1;
+  protectedLuna.stockAllocations = {};
+  reserveDevelopmentStock(protectedLuna, "raw-metals", 1);
+  const protectedResult = processProductiveCapacityTick(protectedLuna, 6, 0);
+  assert.equal(protectedResult.producedT.metals, undefined);
+  assert.equal(protectedLuna.inventory["raw-metals"], 1);
+  assert.equal(getStockBuckets(protectedLuna, "raw-metals").developmentCommittedT, 1,
+    "production cannot consume project-committed feedstock");
+
+  const energyLimited = structuredClone(state);
+  const energyLuna = energyLimited.locations.find((location) => location.id === "luna-surface")!;
+  energyLuna.facilities.forEach((facility) => { facility.productionEnabled = false; });
+  energyLuna.energy = {
+    generationMwhPerWeek: 0, consumptionMwhPerWeek: 0, storageMwh: 1, storageCapacityMwh: 1,
+    baseGenerationMwhPerWeek: 0, baseConsumptionMwhPerWeek: 0
+  };
+  energyLuna.productiveCapacities = [{
+    id: "test-energy-limited",
+    capability: "manufacturing",
+    baseOutputPerDay: { machinery: 1 },
+    effectiveOutputPerDay: { machinery: 1 },
+    inputPerDay: {},
+    energyMwhPerWeek: 168,
+    workforceRequired: 0,
+    installedAtTick: 0
+  }];
+  const energyResult = processProductiveCapacityTick(energyLuna, 6, 0);
+  assert.ok(Math.abs((energyResult.producedT.machinery ?? 0) - (1 / 24)) < 0.000001,
+    "one stored MWh funds one sixth of a six-hour 6 MWh interval");
+  assert.equal(energyLuna.energy.storageMwh, 0);
+});
+
+test("population demand scales only configured per-person commodities", () => {
+  const state = createInitialState();
+  const earth = state.locations.find((location) => location.id === "earth-surface")!;
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  const earthRawMetalDemand = earth.consumptionPerDay["raw-metals"]!;
+  earth.population += 1000;
+  luna.population = 200;
+
+  refreshPopulationDemand(earth);
+  refreshPopulationDemand(luna);
+
+  assert.ok(earth.consumptionPerDay.food! > 145.18);
+  assert.ok(earth.consumptionPerDay["raw-metals"]! > earthRawMetalDemand,
+    "authored Earth per-capita demand scales with population");
+  assert.equal(luna.consumptionPerDay.food, 0.3);
+  assert.equal(luna.consumptionPerDay.water, 0.4);
+  assert.equal(luna.consumptionPerDay.medicine, 0.00666666);
+  assert.equal(luna.consumptionPerDay.metals, 0.012,
+    "unconfigured per-person commodity rates retain their explicit authored baseline");
 });
 
 test("legacy facilities migrate into aggregate productive capacities without retaining building identities", async () => {
