@@ -3099,3 +3099,45 @@ test("legacy facilities migrate into aggregate productive capacities without ret
     assert.ok(Object.values(capacity.effectiveOutputPerDay).every((rate) => Number.isFinite(rate) && rate >= 0));
   }
 });
+
+
+test("specialised small colonies are not blocked by universal CDL population thresholds", () => {
+  const state = createInitialState();
+  const outpost = state.locations.find((location) => location.id === "luna-surface")!;
+  outpost.population = 3;
+  outpost.colony!.cdl = 2;
+  outpost.colony!.contractWorkers = 2;
+  outpost.colony!.populationGroups = {
+    residents: 1, contractWorkers: 2, rotationalWorkers: 0, dependants: 0, visitors: 0
+  };
+  outpost.colony!.capacities = {
+    housingPersons: 4,
+    lifeSupportPersons: 4,
+    servicesPersons: 4,
+    employmentSlots: 2
+  };
+  outpost.productiveCapacities = [{
+    id: "specialist-research-capacity",
+    capability: "research",
+    baseOutputPerDay: {},
+    effectiveOutputPerDay: {},
+    inputPerDay: {},
+    energyMwhPerWeek: 0,
+    workforceRequired: 2,
+    installedAtTick: 0
+  }];
+  const indicators: ColonyIndicators = {
+    populationAndCivic: 100,
+    productionReliability: 100,
+    economicSurplus: 100,
+    financialHealth: 100,
+    resilienceAndLogistics: 100,
+    administrationAndResearch: 100,
+    updatedAtHours: state.simHours
+  };
+  const report = evaluateColonyCdl(outpost, indicators);
+  assert.equal(report.nextCdlEligible, true,
+    "a small specialist settlement meeting its own capability and workforce requirements can progress");
+  assert.equal(report.unmetRequirements.some((item) => item.toLowerCase().includes("population target")), false);
+  assert.equal(calculateColonyIndicators(outpost, state.simHours).populationAndCivic > 0, true);
+});
