@@ -28,6 +28,10 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 
 ## Time model
 
+**Authoritative clock:** `GameState.simTick` is an integer count of 15-minute simulation intervals. `simHours` is a derived compatibility and presentation value; it must not be independently advanced. The conversion boundary is centralised in `src/sim/time.ts`. Playback speed changes how many ticks the UI submits per real second, never the duration or rules of a tick. Current playback controls expose 1×, 2×, 3×, 4×, 8× and 16×.
+
+The migration is staged: the engine clock now advances from `simTick`, while existing subsystem timestamps and physical calculations are being migrated from hour-based scheduling to integer due ticks. Do not describe event scheduling as fully tick-native until that migration and save migration are complete.
+
 The engine owns one authoritative simulation clock with a fixed **15-minute tick**. At Speed ×1 the application processes one tick per real-world second; higher speed settings process the corresponding number of 15-minute ticks per second. Every tick is processed, including quiet ticks. The engine never skips to a future event timestamp.
 
 Each tick:
