@@ -3,7 +3,7 @@ import { allocateConcurrentDeliveries, allocateProportionally, quoteMarketPurcha
 import { FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy";
 import { calculateColonyIndicators, evaluateColonyCdl, updateColonyPopulation } from "./colonies";
 import type { AICompany, CargoTransportContract, CommodityId, FacilityDefinition, FacilityInstance, GameState, Location, MarketBidQuote, MarketOrder, PeoplePopulationSource, PeopleTransportContract, ColonyProcurementOrder, Ship, ShipDesign } from "./types";
-import { getContractReservedInboundT, refreshCargoContractBoard, refreshPeopleContractBoard, releaseCargoContractEscrow, releasePeopleContractEscrow } from "./contracts";
+import { getContractReservedInboundT, refreshCargoContractBoard, refreshNextCargoContractDeadlineTick, refreshPeopleContractBoard, releaseCargoContractEscrow, releasePeopleContractEscrow } from "./contracts";
 import { consumeLocalDemandStock, getMarketAvailableStock, getMarketSurplusTargetT } from "./inventory";
 import { transferCommodity } from "./transactions";
 import { refreshMarketNeedProfiles } from "./procurement";
@@ -593,6 +593,8 @@ export function completeCargoContract(state: GameState, contractId: string): Gam
 }
 
 function processCargoContractDeadlines(state: GameState): void {
+  const nextDeadline = state.nextCargoContractDeadlineTick ?? -1;
+  if (nextDeadline < 0 || state.simTick < nextDeadline) return;
   for (const contract of state.contracts) {
     const pickupExpired = (contract.status === "available" || contract.status === "accepted")
       && state.simTick >= (contract.pickupDeadlineTick ?? Math.ceil(contract.pickupDeadlineHours * 4 - 1e-9));
@@ -618,6 +620,7 @@ function processCargoContractDeadlines(state: GameState): void {
         : `${contract.id} expired before pickup. Reserved cargo was returned to the origin market and the escrow was released.`,
       "economy");
   }
+  refreshNextCargoContractDeadlineTick(state);
 }
 
 
