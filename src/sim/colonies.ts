@@ -13,12 +13,15 @@ export interface ColonyIndicatorReport {
   unmetRequirements: string[];
 }
 
-const CDL_REQUIREMENTS: Record<number, { minimum: number; population: number; workforce: number }> = {
-  1: { minimum: 15, population: 5, workforce: 0.25 },
-  2: { minimum: 30, population: 30, workforce: 0.4 },
-  3: { minimum: 45, population: 150, workforce: 0.55 },
-  4: { minimum: 60, population: 750, workforce: 0.65 },
-  5: { minimum: 75, population: 3000, workforce: 0.75 }
+// Provisional minimum-indicator and workforce gates. Population is assessed
+// relative to the settlement's own support capacity below; never use universal
+// headcount thresholds, which would make specialised small colonies unviable.
+const CDL_REQUIREMENTS: Record<number, { minimum: number; workforce: number }> = {
+  1: { minimum: 15, workforce: 0.25 },
+  2: { minimum: 30, workforce: 0.4 },
+  3: { minimum: 45, workforce: 0.55 },
+  4: { minimum: 60, workforce: 0.65 },
+  5: { minimum: 75, workforce: 0.75 }
 };
 
 function totalPopulation(groups: PopulationGroups): number {
@@ -62,9 +65,9 @@ export function calculateColonyIndicators(location: Location, simHours: number):
     capacities.lifeSupportPersons,
     capacities.servicesPersons
   ));
-  const targetPopulationByCdl = [0, 5, 30, 150, 750, 3000];
-  const populationTarget = Math.max(1, targetPopulationByCdl[colony.cdl]);
-  const populationCapability = clamp(safeRatio(people, populationTarget) * 100);
+  // Population and civic scale are evaluated against this settlement's
+  // own housing/life-support/service envelope, not a universal population tier.
+  const populationCapability = clamp(safeRatio(people, effectiveCapacity) * 100);
   const occupancy = safeRatio(people, effectiveCapacity);
   const housingCapability = occupancy <= 1 ? 100 : clamp(100 - (occupancy - 1) * 150);
   // CDL evaluates aggregate installed capability, not legacy facility counts.
@@ -197,7 +200,8 @@ export function evaluateColonyCdl(location: Location, indicators: ColonyIndicato
     rotationalWorkers: 0, dependants: 0, visitors: 0
   };
   const population = totalPopulation(groups);
-  if (population < requirement.population) unmetRequirements.push(`Population target is ${requirement.population.toLocaleString()}.`);
+  // No absolute population gate: the six indicators already assess civic
+  // capability relative to the settlement's configured scale and services.
   const requiredWorkforce = (location.productiveCapacities ?? []).reduce(
     (sum, capacity) => sum + Math.max(0, capacity.workforceRequired), 0
   );
@@ -208,7 +212,6 @@ export function evaluateColonyCdl(location: Location, indicators: ColonyIndicato
   }
   const nextCdlReadiness = clamp(Math.min(
     minimumIndicator / requirement.minimum * 100,
-    population / requirement.population * 100,
     workerCoverage / requirement.workforce * 100
   ));
   return {
