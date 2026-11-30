@@ -1,3 +1,23 @@
+## Stage 1 — Development model
+
+**Branch:** `feature/0.8-aggregate-productive-capacity`  
+**Status:** Foundational domain model and pure calculations implemented; full scenario configuration and runtime project integration remain incomplete.
+
+Implemented:
+- Added separate location-level development state and class-specific, data-driven development parameters. No class values are populated while the workbook's machinery, population/service, infrastructure and scale parameters remain OPEN.
+- Added absolute potential scale distinct from realised development percentage.
+- Added separate readiness factors for machinery, population, services, workforce, infrastructure, environmental support, technology and logistics. The weakest factor is exposed as a diagnostic, not imposed as a final aggregation policy.
+- Development progression accepts only already-funded project work and an explicit constraint factor; elapsed time alone cannot advance development.
+- Machinery installation consumes development-committed physical stock into an installed-machinery asset, bounded by stock, workforce-days and the class requirement.
+- Robotics is tracked separately and installation requires already-delivered units, workforce-days and a configured maximum. Robotics output effects and replacement lifecycle remain OPEN.
+
+Remaining:
+- Populate class-specific development requirements only after balancing the workbook's OPEN values.
+- Connect funded development work to capacity/investment projects and the engine's scheduled economic processing.
+- Integrate population/service and environmental support calculations with live colony data; add scenario-level overrides where justified.
+- Complete robotics production/delivery, modifiers and replacement/maintenance policy.
+- Add player inspection/command surfaces; persistence migration is Stage 7.
+
 ## Stage 0 — Data foundations and celestial-body archetypes
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
