@@ -7,7 +7,7 @@ export type ColonyPlanStepKind =
   | "verify-supply"
   | "secure-funding"
   | "arrange-transport"
-  | "assess-repair"
+  | "review-capacity"
   | "assess-power"
   | "assess-capacity"
   | "assess-resource-options"
@@ -122,14 +122,30 @@ function planForGoal(goal: ColonyGoal, observation: ColonyAIObservation): Colony
         ["Do not assume external sponsorship, credit or revenue that has not been secured."]
       ));
       break;
-    case "facility-continuity":
+    case "capacity-continuity": {
+      const capacityId = goal.id.replace("survival-capacity-", "");
+      const capacity = observation.productiveCapacities.find((item) => item.id === capacityId);
+      const outputCoverage = capacity
+        ? Object.values(capacity.baseOutputPerDay).reduce((sum, value) => sum + Math.max(0, value ?? 0), 0)
+          > 0
+          ? Object.values(capacity.effectiveOutputPerDay).reduce((sum, value) => sum + Math.max(0, value ?? 0), 0)
+            / Object.values(capacity.baseOutputPerDay).reduce((sum, value) => sum + Math.max(0, value ?? 0), 0)
+          : 1
+        : 0;
       steps.push(makeStep(
-        "assess-facility-repair",
-        "assess-repair",
-        "Inspect the facility's failure state and determine the exact repair requirements.",
-        ["Confirm required Machine Parts, protected stock allocations, specialist labour cost and repair duration."]
+        "review-capacity-" + capacityId,
+        "review-capacity",
+        "Inspect the aggregate capability's input, workforce, energy, resource and storage constraints before proposing an investment.",
+        [
+          "Confirm current local unreserved input stocks and protected allocations.",
+          "Check available workforce against the installed capacity requirement.",
+          "Check local energy balance, storage headroom and finite deposit allowances.",
+          "Review active capacity projects so a replacement is not proposed twice."
+        ],
+        outputCoverage >= 1 ? "ready" : "conditional"
       ));
       break;
+    }
     case "energy-continuity":
       steps.push(makeStep(
         "assess-energy-options",
@@ -142,8 +158,8 @@ function planForGoal(goal: ColonyGoal, observation: ColonyAIObservation): Colony
       steps.push(makeStep(
         "assess-capacity-options",
         "assess-capacity",
-        "Identify the specific capacity constraint before considering population or infrastructure changes.",
-        ["Check housing, life-support and services capacity separately.", "Confirm construction inputs, workforce and ongoing operating costs."]
+        "Identify the specific aggregate capability or settlement-service constraint before considering expansion.",
+        ["Check housing, life-support and services capacity separately.", "Review installed and in-progress aggregate capacity projects.", "Confirm local construction inputs, workforce, capital and ongoing operating costs."]
       ));
       break;
     case "resource-security":
