@@ -3109,3 +3109,34 @@ test("CDL scoring and progression gates are supplied by editable provisional pol
     "the injected configuration, rather than a calculation-code constant, controls the gate");
   assert.ok(report.unmetRequirements.some((item) => item.includes("at least 101")));
 });
+
+
+test("Luna population demand uses the workbook-agreed food and water baselines", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  assert.equal(luna.colony!.consumptionPerPersonPerDay!.food, 0.002);
+  assert.equal(luna.colony!.consumptionPerPersonPerDay!.water, 0.002);
+  refreshPopulationDemand(luna);
+  assert.equal(luna.consumptionPerDay.food, luna.population * 0.002);
+  assert.equal(luna.consumptionPerDay.water, luna.population * 0.002);
+});
+
+test("daily colony review does not commit unassigned growth capital", () => {
+  const state = createInitialState();
+  state.companies.forEach((company) => { company.active = false; });
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  for (const id of Object.keys(luna.inventory) as CommodityId[]) {
+    luna.inventory[id] = luna.targetStock[id] ?? 0;
+  }
+  for (const deposit of luna.deposits) {
+    deposit.discovered = true;
+    deposit.remainingReserveT = Math.max(deposit.remainingReserveT, deposit.baseAnnualExtractionT * 20);
+  }
+  const availableCapital = luna.colony!.finances.availableCapital;
+  const committedFunds = luna.colony!.finances.committedFunds;
+  const next = advanceHours(state, 24);
+  const reviewed = next.locations.find((location) => location.id === "luna-surface")!;
+  assert.equal(reviewed.colony!.finances.availableCapital, availableCapital);
+  assert.equal(reviewed.colony!.finances.committedFunds, committedFunds);
+  assert.equal(reviewed.productiveCapacityProjects!.length, luna.productiveCapacityProjects!.length);
+});
