@@ -3,6 +3,7 @@ export const SIM_TICK_MINUTES = 15;
 export const SIM_TICKS_PER_HOUR = 60 / SIM_TICK_MINUTES;
 export const SIM_TICKS_PER_DAY = 24 * SIM_TICKS_PER_HOUR;
 export const SIM_TICKS_PER_WEEK = 7 * SIM_TICKS_PER_DAY;
+export const SIM_TICKS_PER_30_DAYS = 30 * SIM_TICKS_PER_DAY;
 
 /** Reject invalid clock values rather than allowing silent precision loss. */
 export function assertValidSimTick(tick: number): void {
