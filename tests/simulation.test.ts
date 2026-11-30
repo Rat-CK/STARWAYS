@@ -2022,9 +2022,6 @@ test("colony planner rejects an evaluation from a different location", () => {
 });
 
 
-import { observeColony } from "../src/sim/colony-ai/observer";
-import { evaluateColonyGoals } from "../src/sim/colony-ai/goalEvaluation";
-import { planColonyGoals } from "../src/sim/colony-ai/planning";
 
 test("colony-funded facility repair spends colony funds and local surplus parts, not player credits", () => {
   const initial = createInitialState();
