@@ -15,7 +15,6 @@ import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, getCompanyWar
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const HOUR_MINUTES = 60;
-const SIX_HOURS_MINUTES = 360;
 const DAY_MINUTES = 1440;
 const WEEK_MINUTES = 10080;
 
@@ -1681,7 +1680,8 @@ function canStoreRecipeOutputs(
 function processFacilityBatches(
   state: GameState,
   location: Location,
-  powerFactors: Map<string, number>
+  powerFactors: Map<string, number>,
+  elapsedHours: number
 ): void {
   for (const facility of location.facilities) {
     const definition = FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId);
@@ -1756,7 +1756,7 @@ function processFacilityBatches(
         continue;
       }
       facility.activeBatch.remainingHours = round3(
-        Math.max(0, facility.activeBatch.remainingHours - 6 * operatingFactor)
+        Math.max(0, facility.activeBatch.remainingHours - elapsedHours * operatingFactor)
       );
       if (facility.activeBatch.remainingHours > 0) {
         facility.lastBlockedReason = undefined;
@@ -1778,13 +1778,13 @@ function processFacilityBatches(
     addActivity(state, `${facility.name} at ${location.name} completed its ${recipe.id.replaceAll("-", " ")} batch.`, "economy");
   }
 }
-function processSixHourEconomy(state: GameState): void {
-  const intervalWeeks = 6 / 168;
-  const intervalDays = 6 / 24;
+function processQuarterHourEconomy(state: GameState, elapsedHours: number): void {
+  const intervalWeeks = elapsedHours / 168;
+  const intervalDays = elapsedHours / 24;
 
   for (const location of state.locations) {
     const powerFactors = calculateFacilityPowerFactors(location);
-    processFacilityBatches(state, location, powerFactors);
+    processFacilityBatches(state, location, powerFactors, elapsedHours);
 
     const facilityProduction: Partial<Record<CommodityId, number>> = {};
     const facilityProducedIds = new Set<CommodityId>();
@@ -2521,15 +2521,22 @@ function processWeeklyReview(state: GameState): void {
   }
 }
 
-function tickMinute(state: GameState): void {
-  const previousMinute = Math.floor(state.simHours * 60 + 1e-7);
-  state.simHours = (previousMinute + 1) / 60;
+function tickSimulation(state: GameState): void {
+  const previousHours = state.simHours;
+  const previousMinute = Math.floor(previousHours * 60 + 1e-7);
+  const nextMinute = (Math.floor(previousMinute / 15) + 1) * 15;
+  state.simHours = nextMinute / 60;
+  const elapsedHours = state.simHours - previousHours;
+
+  // Resolve due events against the new authoritative timestamp before
+  // continuous progression. Events due between ticks resolve on this tick.
   processMarketOrderExpiries(state);
   processResourceSurveys(state);
   processFacilityRepairs(state);
+
   for (const order of [...state.productionOrders]) {
-    order.remainingHours -= 1 / 60;
-    if (order.remainingHours <= 0) {
+    order.remainingHours -= elapsedHours;
+    if (order.remainingHours <= 1e-9) {
       const design = getDesign(order.designId);
       state.ships.push({
         id: `SW-${String(state.nextShipNumber).padStart(3, "0")}`,
@@ -2542,6 +2549,7 @@ function tickMinute(state: GameState): void {
       addActivity(state, `A ${design.name} completed construction at the government shipyard.`, "ship");
     }
   }
+
   const arrivingShips: Ship[] = [];
   for (const ship of state.ships) {
     if (ship.status !== "in_transit" || !ship.destinationId) continue;
@@ -2563,7 +2571,7 @@ function tickMinute(state: GameState): void {
     const plan = ship.journeyPlan;
     if (!plan) continue;
     const previousElapsed = ship.journeyElapsedHours ?? Math.max(0, plan.totalHours - ship.journeyRemainingHours);
-    const nextElapsed = Math.min(plan.totalHours, previousElapsed + 1 / 60);
+    const nextElapsed = Math.min(plan.totalHours, previousElapsed + elapsedHours);
     const burn = ship.journeyLegacyFuelSettled ? 0 : journeyFuelBurnBetween(plan, previousElapsed, nextElapsed);
     ship.fuelT = Math.max(0, (ship.fuelT ?? 0) - burn);
     ship.journeyPropellantConsumedT = (ship.journeyPropellantConsumedT ?? 0) + burn;
@@ -2576,23 +2584,30 @@ function tickMinute(state: GameState): void {
     if (ship.journeyRemainingHours <= 1e-9) arrivingShips.push(ship);
   }
   if (arrivingShips.length > 0) completeArrivalBatch(state, arrivingShips);
+
+  // All economic production, consumption, extraction and market matching
+  // advances from the same elapsed simulation interval.
+  processQuarterHourEconomy(state, elapsedHours);
+  processMarketOrders(state);
+
   const elapsedMinute = Math.floor(state.simHours * 60 + 1e-7);
-  if (elapsedMinute % SIX_HOURS_MINUTES === 0) {
-    processSixHourEconomy(state);
-    processMarketOrders(state);
-  }
   if (elapsedMinute % DAY_MINUTES === 0) processDailyReview(state);
   if (elapsedMinute % WEEK_MINUTES === 0) processWeeklyReview(state);
 }
 
+/** Advance to the next 15-minute simulation boundary(s), never skipping a tick. */
 export function advanceMinutes(state: GameState, minutes: number): GameState {
   const next = structuredClone(state);
-  const safeMinutes = Math.max(0, Math.min(525600, Math.floor(minutes)));
-  for (let minute = 0; minute < safeMinutes; minute += 1) tickMinute(next);
+  const requestedMinutes = Math.max(0, Math.min(525600, Number.isFinite(minutes) ? minutes : 0));
+  const targetMinute = Math.floor(next.simHours * 60 + 1e-7) + requestedMinutes;
+  const targetTickMinute = Math.ceil(targetMinute / 15) * 15;
+  const currentTickMinute = Math.floor(next.simHours * 60 / 15 + 1e-7) * 15;
+  const ticks = Math.max(0, Math.ceil((targetTickMinute - currentTickMinute) / 15));
+  for (let tick = 0; tick < ticks; tick += 1) tickSimulation(next);
   return next;
 }
 export function advanceHours(state: GameState, hours: number): GameState {
-  return advanceMinutes(state, Math.round(Math.max(0, hours) * HOUR_MINUTES));
+  return advanceMinutes(state, Math.max(0, hours) * HOUR_MINUTES);
 }
 
 export function formatGameDate(simHours: number): string {
@@ -2616,7 +2631,8 @@ export function formatDuration(hours: number): string {
 export function createDiagnostics(state: GameState) {
   return {
     simulationMinute: Math.round(state.simHours * 60),
-    sixHourBoundary: Math.round(state.simHours * 60) % SIX_HOURS_MINUTES === 0,
+    simulationTick: Math.round(state.simHours * 4),
+    quarterHourBoundary: Math.round(state.simHours * 4) === state.simHours * 4,
     colonyCount: state.locations.filter((location) => !!location.colony).length,
     depositTonnes: round3(state.locations.reduce((sum, location) => sum + location.deposits.reduce((total, deposit) => total + deposit.remainingReserveT, 0), 0)),
     facilityCount: state.locations.reduce((sum, location) => sum + location.facilities.length, 0)
