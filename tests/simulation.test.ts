@@ -12,12 +12,11 @@ import { centerMapOnPoint, MAX_MAP_ZOOM, MIN_MAP_ZOOM, zoomMapAtPoint } from "..
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
 import { WORLD_PROFILES } from "../src/sim/worlds";
 import { deserializeGameState, serializeGameState } from "../src/sim/persistence";
-import { consumeLocalDemandStock, consumeDevelopmentStock, getMarketAvailableStock, getStockBuckets, releaseDevelopmentStock, reserveDevelopmentStock } from "../src/sim/inventory";
+import { consumeLocalDemandStock, consumeDevelopmentStock, getMarketAvailableStock, getStockBuckets, releaseDevelopmentStock, reserveDevelopmentStock, reserveLocalStock, releaseLocalStock } from "../src/sim/inventory";
 import { transferCommodity } from "../src/sim/transactions";
 import { refreshMarketNeedProfiles } from "../src/sim/procurement";
 import { marketHistoryKey, recordMarketPricePoint } from "../src/sim/marketHistory";
 import { findCrossCompanyMatches } from "../src/sim/marketOrderMatching";
-import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, reserveCompanyWarehouseStock } from "../src/sim/companyWarehouse";
 import type { GameState } from "../src/sim/types";
 import { addTicks, assertValidSimTick, durationHoursToTicks, SIM_TICKS_PER_DAY, SIM_TICKS_PER_SIX_HOURS, SIM_TICKS_PER_WEEK, SIM_TICKS_PER_30_DAYS } from "../src/sim/time";
 import { refreshNextCargoContractDeadlineTick } from "../src/sim/contracts";
@@ -172,16 +171,18 @@ test("daily market review records location-specific prices and save/load preserv
   assert.deepEqual(restored.marketPriceHistory, next.marketPriceHistory);
 });
 
-test("AI warehouse ledger maintains weighted acquisition cost through reservations", () => {
-  const company = createInitialState().companies[0];
-  addCompanyWarehouseStock(company, "earth-surface", "food", 2, 800);
-  addCompanyWarehouseStock(company, "earth-surface", "food", 1, 1100);
-  assert.equal(company.warehouseInventory?.["earth-surface"]?.food, 3);
-  assert.equal(getCompanyWarehouseAverageCost(company, "earth-surface", "food", 0), 900);
-  const reservedCost = reserveCompanyWarehouseStock(company, "earth-surface", "food", 1, 0);
-  assert.equal(reservedCost, 900);
-  assert.equal(company.warehouseInventory?.["earth-surface"]?.food, 2);
-  assert.equal(getCompanyWarehouseAverageCost(company, "earth-surface", "food", 0), 900);
+test("local stock reservations do not move goods and are released independently", () => {
+  const state = createInitialState();
+  const earth = state.locations.find((item) => item.id === "earth-surface")!;
+  const before = earth.inventory.food;
+  reserveLocalStock(earth, "food", 2, "marketReservedT");
+  reserveLocalStock(earth, "food", 3, "freightReservedT");
+  assert.equal(earth.inventory.food, before, "reservations are metadata, not physical transfers");
+  assert.equal(getMarketAvailableStock(earth, "food"), before - 5);
+  releaseLocalStock(earth, "food", 2, "marketReservedT");
+  assert.equal(getMarketAvailableStock(earth, "food"), before - 3);
+  releaseLocalStock(earth, "food", 3, "freightReservedT");
+  assert.equal(getMarketAvailableStock(earth, "food"), before);
 });
 
 test("cross-company order matching applies price-time priority and never self-trades", () => {
@@ -212,136 +213,72 @@ test("cross-company order matching applies price-time priority and never self-tr
   assert.equal(tied[0].executionPriceCreditsPerT, 100, "the earlier same-time order sets the resting price");
 });
 
-test("AI companies sell reserved warehouse stock to player buy orders", () => {
+
+test("AI sell orders reserve the shared local stockpile and expire without moving goods", () => {
   const initial = createInitialState();
   const helios = initial.companies.find((company) => company.id === "helios-freight")!;
   helios.shipIds = [];
   helios.credits = helios.operatingReserveCredits;
   helios.preferredCommodities = ["food"];
-  helios.warehouseInventory = { "earth-surface": { food: 1.5 } };
-  initial.companies.filter((company) => company.id !== helios.id).forEach((company) => { company.active = false; });
-
-  const reviewed = advanceHours(initial, 24);
-  const ask = reviewed.marketOrders.find((order) =>
-    order.ownerCompanyId === helios.id && order.side === "sell" && order.commodityId === "food"
-  );
-  assert.ok(ask, "the AI should list physical warehouse stock for sale");
-  assert.equal(ask!.quantityT, 1);
-  assert.equal(ask!.status, "open");
-  assert.equal(ask!.reservedCostBasisCreditsPerT, COMMODITIES.find((item) => item.id === "food")!.basePrice);
-  assert.ok(ask!.limitPriceCreditsPerT >= ask!.reservedCostBasisCreditsPerT! + helios.minimumMarginCredits);
-  assert.equal(reviewed.companies.find((company) => company.id === helios.id)!.warehouseInventory?.["earth-surface"]?.food, 0.5);
-
-  const buyerCashBefore = reviewed.credits;
-  const crossed = placeMarketOrder(reviewed, "earth-surface", "food", "buy", 0.5, ask!.limitPriceCreditsPerT + 20);
-  const filledAsk = crossed.marketOrders.find((order) => order.id === ask!.id)!;
-  const bid = crossed.marketOrders.find((order) => order.ownerCompanyId === "player" && order.side === "buy")!;
-  const seller = crossed.companies.find((company) => company.id === helios.id)!;
-  assert.equal(filledAsk.status, "partial");
-  assert.equal(filledAsk.remainingT, 0.5);
-  assert.equal(crossed.marketTrades.length, 1);
-  assert.equal(crossed.marketTrades[0].sellerCompanyId, helios.id);
-  assert.equal(crossed.marketTrades[0].buyerCompanyId, "player");
-  assert.equal(crossed.marketTrades[0].quantityT, 0.5);
-  assert.equal(bid.status, "filled");
-  assert.equal(crossed.ships.find((ship) => ship.id === "SW-001")!.cargo.food, 0.5, "the player purchase is loaded directly into the docked vessel");
-  assert.equal(crossed.locations.find((location) => location.id === "earth-surface")!.companyInventory.food, 0);
-  assert.ok(seller.credits > reviewed.companies.find((company) => company.id === helios.id)!.credits);
-  assert.ok(crossed.credits < buyerCashBefore, "buyer funds settle from escrow");
-  const restored = deserializeGameState(serializeGameState(crossed));
-  assert.equal(restored.companies.find((company) => company.id === helios.id)?.warehouseInventory?.["earth-surface"]?.food, 0.5);
-  assert.equal(restored.marketOrders.find((order) => order.id === ask!.id)?.remainingT, 0.5);
-  assert.deepEqual(restored.marketTrades, crossed.marketTrades);
-});
-
-test("AI buy orders wait for an assigned vessel to collect player sell orders", () => {
-  const initial = createInitialState();
-  const helios = initial.companies.find((company) => company.id === "helios-freight")!;
-  helios.shipIds = [];
-  helios.preferredCommodities = ["food"];
-  initial.companies.filter((company) => company.id !== helios.id).forEach((company) => { company.active = false; });
-  const earth = initial.locations.find((location) => location.id === "earth-surface")!;
-  earth.companyInventory.food = 1;
-  const food = COMMODITIES.find((item) => item.id === "food")!;
-  const listed = placeMarketOrder(initial, "earth-surface", "food", "sell", 1, Math.round(food.basePrice * 1.1));
-  const playerCashBefore = listed.credits;
-  const crossed = advanceHours(listed, 24);
-  const playerAsk = crossed.marketOrders.find((order) => order.ownerCompanyId === "player" && order.side === "sell" && order.commodityId === "food")!;
-  const rivalBid = crossed.marketOrders.find((order) => order.ownerCompanyId === helios.id && order.side === "buy" && order.commodityId === "food")!;
-  const rival = crossed.companies.find((company) => company.id === helios.id)!;
-  assert.equal(playerAsk.status, "open", "no buyer vessel is assigned to collect the goods");
-  assert.equal(rivalBid.status, "open");
-  assert.equal(rival.warehouseInventory?.["earth-surface"]?.food ?? 0, 0);
-  assert.equal(rival.shipIds.length, 0);
-  assert.equal(crossed.credits, playerCashBefore, "the sale cannot settle before physical collection");
-  assert.ok(rivalBid.escrowedFundsCredits > 0);
-});
-test("AI buy orders transfer market goods directly into an assigned docked vessel", () => {
-  const initial = createInitialState();
-  initial.contracts = []; // isolate local market matching from higher-priority freight dispatch
-  const helios = initial.companies.find((company) => company.id === "helios-freight")!;
-  helios.shipIds = ["HF-001"];
-  helios.preferredCommodities = ["food"];
-  initial.companies.filter((company) => company.id !== helios.id).forEach((company) => { company.active = false; });
-  const earth = initial.locations.find((location) => location.id === "earth-surface")!;
-  earth.companyInventory.food = 1;
-  const food = COMMODITIES.find((item) => item.id === "food")!;
-  const listed = placeMarketOrder(initial, "earth-surface", "food", "sell", 1, Math.round(food.basePrice * 1.1));
-  const crossed = advanceHours(listed, 24);
-  const playerAsk = crossed.marketOrders.find((order) => order.ownerCompanyId === "player" && order.side === "sell" && order.commodityId === "food")!;
-  const rivalBid = crossed.marketOrders.find((order) => order.ownerCompanyId === helios.id && order.side === "buy" && order.commodityId === "food")!;
-  const rivalShip = crossed.ships.find((ship) => ship.id === "HF-001")!;
-  const rival = crossed.companies.find((company) => company.id === helios.id)!;
-  assert.equal(playerAsk.status, "filled");
-  assert.equal(rivalBid.status, "filled");
-  assert.equal(rivalShip.cargo.food, 1);
-  assert.equal(rivalShip.cargo.food, 1, "the purchased stock is physically loaded aboard the assigned vessel");
-  assert.equal(rival.warehouseInventory?.["earth-surface"]?.food ?? 0, 0);
-  assert.equal(rivalBid.escrowedFundsCredits, 0);
-});
-
-test("AI market buy orders remain unfilled until a company vessel can collect them", () => {
-  const initial = createInitialState();
-  const helios = initial.companies.find((company) => company.id === "helios-freight")!;
-  helios.shipIds = [];
-  helios.preferredCommodities = ["food"];
-  helios.warehouseCapacityT = 0.5;
-  helios.warehouseInventory = {};
-  initial.companies.filter((company) => company.id !== helios.id).forEach((company) => { company.active = false; });
-
-  const reviewed = advanceHours(initial, 24);
-  const company = reviewed.companies.find((item) => item.id === helios.id)!;
-  const owned = Object.values(company.warehouseInventory ?? {}).reduce((sum, stock) =>
-    sum + Object.values(stock).reduce((subtotal, quantity) => subtotal + (quantity ?? 0), 0), 0);
-  const activeBuys = reviewed.marketOrders.filter((order) =>
-    order.ownerCompanyId === helios.id && order.side === "buy" && (order.status === "open" || order.status === "partial")
-  ).reduce((sum, order) => sum + order.remainingT, 0);
-  assert.ok(owned + activeBuys <= 0.5 + 0.0001, "physical stock plus reserved inbound capacity cannot exceed the warehouse limit");
-  const restored = deserializeGameState(serializeGameState(reviewed));
-  assert.equal(restored.companies.find((item) => item.id === helios.id)?.warehouseCapacityT, 0.5);
-});
-
-test("AI sell-order expiry returns reserved goods to the owning warehouse", () => {
-  const initial = createInitialState();
-  const helios = initial.companies.find((company) => company.id === "helios-freight")!;
-  helios.shipIds = [];
-  helios.credits = helios.operatingReserveCredits;
-  helios.preferredCommodities = ["food"];
-  helios.warehouseInventory = { "earth-surface": { food: 1.5 } };
+  const earth = initial.locations.find((item) => item.id === "earth-surface")!;
+  earth.inventory.food = 1.5;
+  earth.consumptionPerDay.food = 0;
+  earth.productionPerDay.food = 0;
+  earth.marketNeeds.food = { emergencyDemandT: 0, expansionDemandT: 0, operationalDemandT: 0, reserveTargetT: 0, storageCapacityT: 10 };
   initial.companies.filter((company) => company.id !== helios.id).forEach((company) => { company.active = false; });
   const reviewed = advanceHours(initial, 24);
-  const ask = reviewed.marketOrders.find((order) => order.ownerCompanyId === helios.id && order.side === "sell")!;
-  assert.ok(ask);
+  const ask = reviewed.marketOrders.find((order) => order.ownerCompanyId === helios.id && order.side === "sell" && order.commodityId === "food")!;
+  assert.ok(ask, "AI sellers use the same market order book");
+  assert.equal(ask.quantityT, 1);
+  const reviewedEarth = reviewed.locations.find((item) => item.id === earth.id)!;
+  assert.equal(reviewedEarth.inventory.food, 1.5, "placing an order does not move goods out of the planetary stockpile");
+  assert.equal(reviewedEarth.stockAllocations?.food?.marketReservedT, 1);
   ask.expiresAtHours = reviewed.simHours + 6;
   ask.expiresAtTick = reviewed.simTick + durationHoursToTicks(6);
   reviewed.nextMarketOrderExpiryTick = ask.expiresAtTick;
   const expired = advanceHours(reviewed, 6);
-  const company = expired.companies.find((item) => item.id === helios.id)!;
-  assert.equal(expired.marketOrders.find((order) => order.id === ask.id)!.status, "expired");
-  assert.equal(company.warehouseInventory?.["earth-surface"]?.food, 1.5);
-  assert.equal(company.warehouseAverageCostCreditsPerT?.["earth-surface"]?.food, COMMODITIES.find((item) => item.id === "food")!.basePrice);
+  const expiredEarth = expired.locations.find((item) => item.id === earth.id)!;
+  assert.equal(expiredEarth.inventory.food, 1.5);
+  assert.equal(expiredEarth.stockAllocations?.food?.marketReservedT ?? 0, 0, "expiry releases the reservation without a physical return transfer");
 });
 
+test("AI buy orders wait for an assigned vessel and collect goods into that ship's own cargo", () => {
+  const initial = createInitialState();
+  const helios = initial.companies.find((company) => company.id === "helios-freight")!;
+  helios.shipIds = ["HF-001"];
+  helios.preferredCommodities = ["food"];
+  initial.companies.filter((company) => company.id !== helios.id).forEach((company) => { company.active = false; });
+  const earth = initial.locations.find((item) => item.id === "earth-surface")!;
+  earth.marketNeeds.food = { emergencyDemandT: 0, expansionDemandT: 0, operationalDemandT: 0, reserveTargetT: 0, storageCapacityT: 10000 };
+  const food = COMMODITIES.find((item) => item.id === "food")!;
+  const listed = placeMarketOrder(initial, earth.id, "food", "sell", 1, Math.round(food.basePrice * 1.1));
+  const beforeStock = listed.locations.find((item) => item.id === earth.id)!.inventory.food;
+  const crossed = advanceHours(listed, 24);
+  const rivalBid = crossed.marketOrders.find((order) => order.ownerCompanyId === helios.id && order.side === "buy" && order.commodityId === "food");
+  const rivalShip = crossed.ships.find((ship) => ship.id === "HF-001")!;
+  assert.ok(rivalBid, "AI buyers use the same buy order book");
+  assert.ok((rivalShip.cargo.food ?? 0) > 0, "the purchased goods enter the assigned ship directly");
+  assert.equal(crossed.locations.find((item) => item.id === earth.id)!.inventory.food,
+    beforeStock - (rivalShip.cargo.food ?? 0), "physical stock leaves the planetary inventory exactly once");
+  assert.equal(crossed.companies.find((item) => item.id === helios.id)!.credits >= helios.credits, true);
+});
+
+test("AI buy orders remain funded without a separate warehouse or storage capacity", () => {
+  const initial = createInitialState();
+  const helios = initial.companies.find((company) => company.id === "helios-freight")!;
+  helios.shipIds = [];
+  helios.preferredCommodities = ["food"];
+  initial.companies.filter((company) => company.id !== helios.id).forEach((company) => { company.active = false; });
+  const reviewed = advanceHours(initial, 24);
+  const company = reviewed.companies.find((item) => item.id === helios.id)!;
+  const activeBuys = reviewed.marketOrders.filter((order) =>
+    order.ownerCompanyId === helios.id && order.side === "buy" && (order.status === "open" || order.status === "partial")
+  );
+  assert.ok(activeBuys.length > 0, "a funded buy order can wait for the company's ship to arrive");
+  assert.ok(activeBuys.every((order) => order.escrowedFundsCredits > 0));
+  assert.equal("warehouseInventory" in company, false);
+  assert.equal("warehouseCapacityT" in company, false);
+});
 
 test("shared stock transfer is atomic, conserves mass and rejects overdrafts", () => {
   const market = { food: 12 };
@@ -432,7 +369,7 @@ test("market purchases debit credits and transfer stock directly into a docked s
   const afterStock = next.locations.find((location) => location.id === "earth-surface")!.inventory.food;
   assert.equal(afterStock, beforeStock - 1);
   assert.equal(next.ships.find((ship) => ship.id === "SW-001")!.cargo.food, 1);
-  assert.equal(next.locations.find((location) => location.id === "earth-surface")!.companyInventory.food, 0);
+  assert.equal(next.locations.find((location) => location.id === "earth-surface")!.inventory.food, afterStock);
   assert.ok(next.credits < beforeCredits);
   assert.equal(state.credits, beforeCredits, "commands must not mutate the input state");
 });
@@ -499,8 +436,8 @@ test("freight contract acceptance, pickup, travel and escrow settlement move phy
   const acceptedContract = accepted.contracts.find((item) => item.id === contract.id)!;
   const acceptedOrigin = accepted.locations.find((item) => item.id === contract.originId)!;
   assert.equal(acceptedContract.status, "accepted");
-  assert.equal(acceptedOrigin.inventory[contract.commodityId], initial.locations.find((item) => item.id === contract.originId)!.inventory[contract.commodityId] - contract.quantityT);
-  assert.equal(acceptedOrigin.companyInventory[contract.commodityId], contract.quantityT);
+  assert.equal(acceptedOrigin.inventory[contract.commodityId], initial.locations.find((item) => item.id === contract.originId)!.inventory[contract.commodityId]);
+  assert.equal(acceptedOrigin.stockAllocations?.[contract.commodityId]?.freightReservedT, contract.quantityT);
   assert.throws(() => launchShip(accepted, ship.id, contract.destinationId), /Pick up/);
 
   const pickedUp = pickupCargoContract(accepted, contract.id);
@@ -508,7 +445,7 @@ test("freight contract acceptance, pickup, travel and escrow settlement move phy
   const pickedShip = pickedUp.ships.find((item) => item.id === ship.id)!;
   assert.equal(pickedContract.status, "picked_up");
   assert.equal(pickedShip.cargo[contract.commodityId], contract.quantityT);
-  assert.equal(pickedUp.locations.find((item) => item.id === contract.originId)!.companyInventory[contract.commodityId], 0);
+  assert.equal(pickedUp.locations.find((item) => item.id === contract.originId)!.inventory[contract.commodityId], acceptedOrigin.inventory[contract.commodityId] - contract.quantityT);
 
   const dispatched = launchShip(pickedUp, ship.id, contract.destinationId);
   const dispatchedShip = dispatched.ships.find((item) => item.id === ship.id)!;
@@ -550,7 +487,7 @@ test("cargo deadlines resolve on their first due tick, even between daily review
   const expiredShip = expired.ships.find((item) => item.id === ship.id)!;
   assert.equal(expiredContract.status, "expired");
   assert.equal(expiredContract.escrowedCredits, 0);
-  assert.equal(origin.companyInventory[contract.commodityId], 0);
+  assert.equal(origin.inventory[contract.commodityId], initial.locations.find((item) => item.id === contract.originId)!.inventory[contract.commodityId]);
   assert.equal(expiredShip.activeContractId, undefined);
   assert.equal(expiredShip.cargo[contract.commodityId] ?? 0, 0);
 });
@@ -564,7 +501,7 @@ test("save/load round-trip preserves dynamic world, colony, industry, fleet, fin
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
   luna.inventory.food = 17.25;
   luna.stockAllocations = { metals: { developmentCommittedT: 1.25 } };
-  luna.companyInventory.machinery = 2.5;
+  luna.inventory.machinery = 2.5;
   luna.deposits[0].remainingReserveT = 1_234.5;
   luna.facilities[0].condition = 0.42;
   luna.facilities[0].operatingMode = "maintained";
@@ -628,7 +565,7 @@ test("save/load round-trip preserves dynamic world, colony, industry, fleet, fin
   assert.equal(restored.credits, 487_250);
   assert.equal(restoredLuna.inventory.food, 17.25);
   assert.deepEqual(restoredLuna.stockAllocations, luna.stockAllocations);
-  assert.equal(restoredLuna.companyInventory.machinery, 2.5);
+  assert.equal(restoredLuna.inventory.machinery, 2.5);
   assert.equal(restoredLuna.deposits[0].remainingReserveT, 1_234.5);
   assert.equal(restoredLuna.facilities[0].condition, 0.42);
   assert.equal(restoredLuna.facilities[0].operatingMode, "maintained");
@@ -714,12 +651,10 @@ function assertLongRunInvariants(state: GameState, year: number): void {
   for (const location of state.locations) {
     for (const commodity of COMMODITIES) {
       const marketStock = location.inventory[commodity.id] ?? 0;
-      const companyStock = location.companyInventory[commodity.id] ?? 0;
       const buckets = getStockBuckets(location, commodity.id);
       assert.ok(Number.isFinite(marketStock) && marketStock >= -0.001, `${location.name} market ${commodity.id} stock must remain finite and non-negative`);
-      assert.ok(Number.isFinite(companyStock) && companyStock >= -0.001, `${location.name} company ${commodity.id} stock must remain finite and non-negative`);
-      assert.ok(buckets.essentialReserveT >= -0.001 && buckets.developmentCommittedT >= -0.001 && buckets.surplusT >= -0.001);
-      assert.ok(Math.abs(buckets.physicalT - buckets.essentialReserveT - buckets.developmentCommittedT - buckets.surplusT) < 0.002,
+      assert.ok(buckets.essentialReserveT >= -0.001 && buckets.developmentCommittedT >= -0.001 && buckets.marketReservedT >= -0.001 && buckets.freightReservedT >= -0.001 && buckets.surplusT >= -0.001);
+      assert.ok(Math.abs(buckets.physicalT - buckets.essentialReserveT - buckets.developmentCommittedT - buckets.marketReservedT - buckets.freightReservedT - buckets.surplusT) < 0.002,
         `${location.name} ${commodity.id} stock buckets must sum to the one physical inventory`);
       assert.ok(Number.isFinite(location.stockAllocations?.[commodity.id]?.developmentCommittedT ?? 0)
         && (location.stockAllocations?.[commodity.id]?.developmentCommittedT ?? 0) >= 0);
@@ -1200,7 +1135,7 @@ test("buy orders escrow funds, partially fill against physical stock and release
 test("sell orders reserve physical company stock and partially settle only eligible local demand", () => {
   const initial = createInitialState();
   const earth = initial.locations.find((location) => location.id === "earth-surface")!;
-  earth.companyInventory.food = 2;
+  earth.inventory.food = 2;
   earth.inventory.food = 0;
   earth.consumptionPerDay.food = 0;
   earth.productionPerDay.food = 0;
@@ -1220,16 +1155,16 @@ test("sell orders reserve physical company stock and partially settle only eligi
   assert.equal(order.status, "partial");
   assert.equal(order.remainingT, 0.5);
   assert.equal(order.escrowedFundsCredits, 0);
-  assert.equal(placedEarth.companyInventory.food, 1, "the full sell quantity is reserved before matching");
-  assert.equal(placedEarth.inventory.food, 0.5, "only the emergency-demand tier should be accepted at this limit");
+  assert.equal(placedEarth.stockAllocations?.food?.marketReservedT, 0.5, "the unfilled half-tonne remains reserved in place");
+  assert.equal(placedEarth.inventory.food, 1.5, "only the accepted half-tonne leaves the local stockpile");
   assert.ok(placed.credits > beforeCredits, "the accepted half-tonne is paid immediately");
 
   const cancelled = cancelMarketOrder(placed, order.id);
   const cancelledEarth = cancelled.locations.find((location) => location.id === earth.id)!;
   assert.equal(cancelled.marketOrders[0].status, "cancelled");
-  assert.equal(cancelledEarth.companyInventory.food, 1.5, "cancelling restores only the unfilled physical reservation");
-  assert.equal(cancelledEarth.inventory.food, 0.5, "settled goods remain in the local market");
-  assert.throws(() => placeMarketOrder(initial, earth.id, "food", "sell", 3, limit), /uncommitted physical company stock/);
+  assert.equal(cancelledEarth.stockAllocations?.food?.marketReservedT ?? 0, 0, "cancelling releases the remaining reservation");
+  assert.equal(cancelledEarth.inventory.food, 1.5, "settled goods have left the local stockpile");
+  assert.throws(() => placeMarketOrder(initial, earth.id, "food", "sell", 3, limit), /unreserved physical stock/);
 });
 
 test("market orders use price priority, expire on time and refund reserved funds", () => {
@@ -1500,7 +1435,6 @@ test("loading a ship can purchase local market stock directly into its hold", ()
   const earth = initial.locations.find((location) => location.id === "earth-surface")!;
   const design = getDesign(ship.designId);
   const quantity = design.slotSizeT;
-  earth.companyInventory.food = 0;
   const stockBefore = earth.inventory.food;
   const creditsBefore = initial.credits;
   const loaded = loadCargo(initial, ship.id, "food", quantity);
