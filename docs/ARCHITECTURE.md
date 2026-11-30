@@ -7,9 +7,10 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 ## Main modules
 
 - `src/sim/types.ts` — shared simulation, commodity, market, deposit, facility, colony, ship, celestial-body and freight-contract types.
-- `src/sim/celestialBodies.ts` — canonical system-object identities, parent relationships, physical-profile links and economic-location resolution.
+- `src/sim/celestialBodies.ts` — canonical system-object identities, parent relationships, physical-profile links and economic-location resolution; validates family/body-kind/orbit compatibility.
+- `src/sim/bodyArchetypes.ts` — data-driven body-family and I–X class-band definitions, environmental eligibility, productive-capability eligibility, legacy-family inference and deterministic seeded family/class selection. Physical parameter ranges and weights remain explicitly provisional/open.
 - `src/sim/seed.ts` — commodity catalogue, vessel designs, Earth and Luna markets, initial facilities, asteroid feeder depots, rival companies and initial scenario.
-- `src/sim/worlds.ts` — physical body profiles, environmental class validation and terraformability metadata.
+- `src/sim/worlds.ts` — authored physical body instances, explicit archetype/class assignments, environmental class validation and terraformability metadata. Environmental class remains independent from body family/class.
 - `src/sim/colonies.ts` — aggregate population updates, six colony-capability indicators and CDL evaluation.
 - `src/sim/economy.ts` — legacy facility definitions/recipes (migration source), deposit life profiles and resource-lifespan helpers.
 - `src/sim/productiveCapacity.ts` — one-time conversion of legacy installations into aggregate productive-capacity records; not yet the active production engine.
@@ -26,7 +27,7 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 - `src/App.tsx` — command interface, screen navigation, player actions, contract board and browser save integration.
 - `src/styles.css` — restrained, flat command-interface design system.
 
-## Time model
+## Planetary data model — Stage 0 foundation\n\nReusable body-family definitions live in `src/sim/bodyArchetypes.ts`; named physical instances live in `src/sim/worlds.ts` and are linked to stable identities in `src/sim/celestialBodies.ts`. The six configured families are Asteroid, Moon, Planetoid, Planet, Gas Giant and Asteroid Ring. Their class bands and allowed environmental classes are configuration data rather than planet-name branches. Body class (I–X), environmental class (0–V), settlement development and CDL are separate concepts.\n\nThe deterministic selector currently chooses a family and class band/class from a seed and returns the generator configuration version. It does not yet generate physical measurements, resources, orbital relationships or settlement state: the workbook marks the corresponding parameter ranges and weights OPEN. Authored Earth is Planetoid X and Mars is Planetoid VIII; Luna is a Moon with its exact body class intentionally unassigned; asteroid prospects are Asteroid instances with numeric classes unassigned.\n\n## Time model
 
 **Authoritative clock:** `GameState.simTick` is an integer count of 15-minute simulation intervals. `simHours` is a derived compatibility and presentation value; it must not be independently advanced. The conversion boundary is centralised in `src/sim/time.ts`. Playback speed changes how many ticks the UI submits per real second, never the duration or rules of a tick. Current playback controls expose 1×, 2×, 3×, 4×, 8× and 16×.
 
