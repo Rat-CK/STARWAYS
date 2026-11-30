@@ -11,7 +11,7 @@ Implemented coverage:
 - Aggregate capability runtime state, capacity project and settlement development save/load.
 - Existing tests cover physical market settlement, freight, passengers, deposits, workforce, six-hour production and the long-run Luna shortage scenario.
 
-Verified by GitHub Actions on 30 November 2026: 108/108 simulation tests, strict TypeScript check and Vite production build passed in Node.js 24 (push run #46515659803 and PR run #46515670202).
+Verified by GitHub Actions on 30 November 2026: 109/109 simulation tests, strict TypeScript check and Vite production build passed in Node.js 24 (PR run #46516106471 on code commit `56cb6641c3b6a31cf528f1353dedc8199bf87d5e`).
 
 Still required before full Stage 8 acceptance:
 - Validate real schema-17/18 campaign fixtures, including mid-project and in-transit campaigns; current migration tests use synthetic fixtures plus a full in-transit save/load round-trip.
@@ -57,7 +57,7 @@ Remaining:
 - Automatic creation of new investment blueprints and project-material import decisions require configured capital/material costs, delivery costs and lead times, operating-cost/payback assumptions and any support-capacity prerequisites. These are explicitly OPEN in Workbook v1.0; the controller will not fabricate them. The execution lifecycle is complete for explicitly authored/approved project blueprints.
 - Real historical campaign fixtures and browser inspection remain part of Stage 8 acceptance.
 
-**Verification:** 108/108 simulation tests, strict TypeScript and Vite production build passed in Node.js 24 GitHub Actions run #46515659803 on commit `ab3494f`; PR workflow #46515670202 also passed. Browser inspection remains outstanding.
+**Verification:** 109/109 simulation tests, strict TypeScript and Vite production build passed in Node.js 24 GitHub Actions PR run #46516106471 on code commit `56cb6641c3b6a31cf528f1353dedc8199bf87d5e` (push run #46516096677 was also triggered). Browser inspection remains outstanding.
 
 ## Stage 5 — Colony Development Level rebuild
 
