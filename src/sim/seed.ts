@@ -206,7 +206,7 @@ export function createInitialState(): GameState {
   });
 
   const initialState: GameState = {
-    schemaVersion: 16,
+    schemaVersion: 17,
     simTick: 0,
     simHours: 0,
     credits: 400000,
