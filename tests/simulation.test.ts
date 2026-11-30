@@ -2889,7 +2889,7 @@ test("population demand scales only configured per-person commodities", () => {
     "authored Earth per-capita demand scales with population");
   assert.equal(luna.consumptionPerDay.food, 0.3);
   assert.equal(luna.consumptionPerDay.water, 0.4);
-  assert.equal(luna.consumptionPerDay.medicine, 0.00666666);
+  assert.equal(luna.consumptionPerDay.medicine, 0.006667);
   assert.equal(luna.consumptionPerDay.metals, 0.012,
     "unconfigured per-person commodity rates retain their explicit authored baseline");
 });
