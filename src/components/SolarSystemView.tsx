@@ -183,8 +183,9 @@ function moonSnapshot(days: number): { orbit: OrbitSnapshot; meanAnomaly: number
   };
 }
 
-// Canvas coordinates have +Y pointing down, so normal prograde orbital progression
-// naturally reads clockwise in this top-down strategic map.
+// The orbital solution uses the standard right-handed astronomical frame:
+// prograde motion is anti-clockwise when viewed from the Solar north pole.
+// Canvas +Y points down, so invert Y at the final display-projection boundary.
 function orbitalPoint(orbit: OrbitSnapshot, meanAnomaly: number): Point {
   const eccentricAnomaly = solveKepler(meanAnomaly, orbit.eccentricity);
   const xOrbit = orbit.semiMajorAxisAU * (Math.cos(eccentricAnomaly) - orbit.eccentricity);
@@ -197,7 +198,7 @@ function orbitalPoint(orbit: OrbitSnapshot, meanAnomaly: number): Point {
   const argument = trueAnomaly + argumentOfPerihelion;
   const x = radius * (Math.cos(node) * Math.cos(argument) - Math.sin(node) * Math.sin(argument) * Math.cos(inclination));
   const y = radius * (Math.sin(node) * Math.cos(argument) + Math.cos(node) * Math.sin(argument) * Math.cos(inclination));
-  return { x, y };
+  return { x, y: -y };
 }
 
 const MOON_VISUAL_STRETCH = 8; // Strategic-map projection only; simulation coordinates remain physical.
