@@ -386,14 +386,28 @@ function isMarketTrade(value: unknown): value is MarketTrade {
     for (const item of saved.contracts) {
       if (isCargoContract(item) && !unique.has(item.id)) unique.set(item.id, item);
     }
-    fresh.contracts = [...unique.values()];
+    fresh.contracts = [...unique.values()].map((contract) => ({
+      ...contract,
+      pickupDeadlineTick: Number.isSafeInteger(contract.pickupDeadlineTick) && (contract.pickupDeadlineTick ?? -1) >= 0
+        ? contract.pickupDeadlineTick : Math.max(fresh.simTick, Math.ceil(contract.pickupDeadlineHours * 4 - 1e-9)),
+      deliveryDeadlineTick: Number.isSafeInteger(contract.deliveryDeadlineTick) && (contract.deliveryDeadlineTick ?? -1) >= 0
+        ? contract.deliveryDeadlineTick : Math.max(fresh.simTick, Math.ceil(contract.deliveryDeadlineHours * 4 - 1e-9))
+    }));
   }
   if (Array.isArray(saved.peopleContracts)) {
     const unique = new Map<string, PeopleTransportContract>();
     for (const item of saved.peopleContracts) {
       if (isPeopleContract(item) && !unique.has(item.id)) unique.set(item.id, item);
     }
-    fresh.peopleContracts = [...unique.values()];
+    fresh.peopleContracts = [...unique.values()].map((contract) => ({
+      ...contract,
+      departureDeadlineTick: Number.isSafeInteger(contract.departureDeadlineTick) && (contract.departureDeadlineTick ?? -1) >= 0
+        ? contract.departureDeadlineTick : Math.max(fresh.simTick, Math.ceil(contract.departureDeadlineHours * 4 - 1e-9)),
+      arrivalDeadlineTick: Number.isSafeInteger(contract.arrivalDeadlineTick) && (contract.arrivalDeadlineTick ?? -1) >= 0
+        ? contract.arrivalDeadlineTick : Math.max(fresh.simTick, Math.ceil(contract.arrivalDeadlineHours * 4 - 1e-9)),
+      ...(contract.workEndsAtHours !== undefined && !Number.isSafeInteger(contract.workEndsAtTick)
+        ? { workEndsAtTick: Math.max(fresh.simTick, Math.ceil(contract.workEndsAtHours * 4 - 1e-9)) } : {})
+    }));
   }
   if (Array.isArray(saved.colonyProcurementOrders)) {
     const unique = new Map<string, ColonyProcurementOrder>();
