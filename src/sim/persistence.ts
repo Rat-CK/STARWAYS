@@ -5,7 +5,7 @@ import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./seed";
 import { normaliseStockAllocations } from "./inventory";
 
 export const SAVE_KEY = "starways-save-v1";
-const CURRENT_SCHEMA_VERSION = 15;
+const CURRENT_SCHEMA_VERSION = 16;
 const COMMODITY_IDS = new Set<string>(COMMODITIES.map((commodity) => commodity.id));
 const CONTRACT_STATUSES = new Set([
   "available", "accepted", "picked_up", "completed", "expired", "breached"
@@ -334,7 +334,12 @@ function isMarketTrade(value: unknown): value is MarketTrade {
   if (Array.isArray(saved.marketOrders)) {
     const unique = new Map<string, MarketOrder>();
     for (const item of saved.marketOrders) if (isMarketOrder(item) && !unique.has(item.id)) unique.set(item.id, item);
-    fresh.marketOrders = [...unique.values()];
+    fresh.marketOrders = [...unique.values()].map((order) => ({
+      ...order,
+      expiresAtTick: Number.isSafeInteger(order.expiresAtTick) && (order.expiresAtTick ?? -1) >= 0
+        ? order.expiresAtTick
+        : Math.max(fresh.simTick, Math.ceil(order.expiresAtHours * 4 - 1e-9))
+    }));
   }
   if (Array.isArray(saved.marketTrades)) {
     const unique = new Map<string, MarketTrade>();
@@ -372,14 +377,10 @@ function isMarketTrade(value: unknown): value is MarketTrade {
     }
     fresh.marketPriceHistory = history;
   }
-  if (isFiniteNumber(saved.nextMarketOrderExpiryHours) && saved.nextMarketOrderExpiryHours >= -1) {
-    fresh.nextMarketOrderExpiryHours = saved.nextMarketOrderExpiryHours;
-  } else {
-    const expiries = fresh.marketOrders
-      .filter((order) => order.status === "open" || order.status === "partial")
-      .map((order) => order.expiresAtHours);
-    fresh.nextMarketOrderExpiryHours = expiries.length ? Math.min(...expiries) : -1;
-  }
+  const activeMarketExpiryTicks = fresh.marketOrders
+    .filter((order) => order.status === "open" || order.status === "partial")
+    .map((order) => order.expiresAtTick ?? fresh.simTick);
+  fresh.nextMarketOrderExpiryTick = activeMarketExpiryTicks.length ? Math.min(...activeMarketExpiryTicks) : -1;
   if (Array.isArray(saved.contracts)) {
     const unique = new Map<string, CargoTransportContract>();
     for (const item of saved.contracts) {
@@ -399,7 +400,12 @@ function isMarketTrade(value: unknown): value is MarketTrade {
     for (const item of saved.colonyProcurementOrders) {
       if (isColonyProcurementOrder(item) && !unique.has(item.id)) unique.set(item.id, item);
     }
-    fresh.colonyProcurementOrders = [...unique.values()];
+    fresh.colonyProcurementOrders = [...unique.values()].map((order) => ({
+      ...order,
+      expiresAtTick: Number.isSafeInteger(order.expiresAtTick) && (order.expiresAtTick ?? -1) >= 0
+        ? order.expiresAtTick
+        : Math.max(fresh.simTick, Math.ceil(order.expiresAtHours * 4 - 1e-9))
+    }));
   }
   if (Array.isArray(saved.activities)) fresh.activities = saved.activities.slice(0, 60) as typeof fresh.activities;
 
