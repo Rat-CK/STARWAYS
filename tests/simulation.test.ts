@@ -501,12 +501,16 @@ test("freight contract acceptance, pickup, travel and escrow settlement move phy
   assert.equal(pickedShip.cargo[contract.commodityId], contract.quantityT);
   assert.equal(pickedUp.locations.find((item) => item.id === contract.originId)!.companyInventory[contract.commodityId], 0);
 
-  const calculatedHours = calculateShipJourney(pickedUp, ship.id, contract.originId, contract.destinationId, pickedShip.cargo).plan.totalHours;
-  const idleBaseline = advanceHours(pickedUp, calculatedHours);
   const dispatched = launchShip(pickedUp, ship.id, contract.destinationId);
   const dispatchedShip = dispatched.ships.find((item) => item.id === ship.id)!;
   assert.equal(dispatchedShip.journeyArrivalTick, dispatched.simTick + Math.ceil(dispatchedShip.journeyTotalHours * 4 - 1e-9));
-  const delivered = advanceHours(dispatched, dispatchedShip.journeyTotalHours);
+  // Compare against an idle control advanced to the exact same authoritative
+  // arrival tick, not a separately rounded floating-point duration.
+  const arrivalTick = dispatchedShip.journeyArrivalTick!;
+  const idleBaseline = advanceMinutes(pickedUp, (arrivalTick - pickedUp.simTick) * 15);
+  const delivered = advanceMinutes(dispatched, (arrivalTick - dispatched.simTick) * 15);
+  assert.equal(idleBaseline.simTick, arrivalTick);
+  assert.equal(delivered.simTick, arrivalTick);
   const completedContract = delivered.contracts.find((item) => item.id === contract.id)!;
   const deliveredShip = delivered.ships.find((item) => item.id === ship.id)!;
   const deliveredLuna = delivered.locations.find((item) => item.id === contract.destinationId)!;
@@ -598,6 +602,8 @@ test("save/load round-trip preserves dynamic world, colony, industry, fleet, fin
   peopleContract.assignedShipId = "HF-001";
   peopleContract.sourcePopulation = { general: peopleContract.passengerCount };
   peopleContract.workEndsAtHours = state.simHours + 72;
+  peopleContract.workEndsAtTick = Math.ceil(peopleContract.workEndsAtHours * 4 - 1e-9);
+  peopleContract.lastReturnAttemptTick = undefined;
   state.ships.find((ship) => ship.id === "HF-001")!.activePeopleContractId = peopleContract.id;
   state.randomSeed = 991_827;
 
