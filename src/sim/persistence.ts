@@ -5,7 +5,7 @@ import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./seed";
 import { normaliseStockAllocations } from "./inventory";
 
 export const SAVE_KEY = "starways-save-v1";
-const CURRENT_SCHEMA_VERSION = 16;
+const CURRENT_SCHEMA_VERSION = 17;
 const COMMODITY_IDS = new Set<string>(COMMODITIES.map((commodity) => commodity.id));
 const CONTRACT_STATUSES = new Set([
   "available", "accepted", "picked_up", "completed", "expired", "breached"
@@ -299,13 +299,25 @@ export function deserializeGameState(raw: string | null): GameState {
       ship.ownerCompanyId && ship.ownerCompanyId !== "player"
       && !savedShips.some((savedShip) => savedShip.id === ship.id)
     );
-    fresh.ships = [...savedShips, ...seededRivals] as typeof fresh.ships;
+    fresh.ships = [...savedShips, ...seededRivals].map((ship) => ({
+       ...ship,
+       ...(ship.status === "in_transit" && ship.journeyArrivalTick === undefined
+         ? { journeyArrivalTick: Math.max(fresh.simTick, Math.ceil((fresh.simHours + Math.max(0, ship.journeyRemainingHours)) * 4 - 1e-9)) }
+         : {})
+     })) as typeof fresh.ships;
   }
 
   if (Array.isArray(saved.worlds)) fresh.worlds = saved.worlds as typeof fresh.worlds;
   if (isRecord(saved.shipyardStock)) fresh.shipyardStock = { ...fresh.shipyardStock, ...(saved.shipyardStock as Record<string, number>) };
   if (isRecord(saved.shipyardMaterials)) fresh.shipyardMaterials = { ...fresh.shipyardMaterials, ...(saved.shipyardMaterials as GameState["shipyardMaterials"]) };
-  if (Array.isArray(saved.productionOrders)) fresh.productionOrders = saved.productionOrders as typeof fresh.productionOrders;
+  if (Array.isArray(saved.productionOrders)) {
+    fresh.productionOrders = (saved.productionOrders as typeof fresh.productionOrders).map((order) => ({
+      ...order,
+      completesAtTick: Number.isSafeInteger(order.completesAtTick) && (order.completesAtTick ?? -1) >= 0
+        ? order.completesAtTick
+        : Math.max(fresh.simTick, Math.ceil((fresh.simHours + Math.max(0, order.remainingHours)) * 4 - 1e-9))
+    }));
+  }
   if (Array.isArray(saved.surveyMissions)) {
     const unique = new Map<string, ResourceSurveyMission>();
     for (const item of saved.surveyMissions) if (isResourceSurveyMission(item) && !unique.has(item.id)) unique.set(item.id, item);
