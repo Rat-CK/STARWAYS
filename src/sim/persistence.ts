@@ -5,7 +5,6 @@ import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./seed";
 import { normaliseStockAllocations } from "./inventory";
 import { FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy";
 import { migrateFacilitiesToProductiveCapacities } from "./productiveCapacity";
-import { BODY_GENERATOR_CONFIG_VERSION } from "./bodyArchetypes";
 import { assertValidSimTick, hoursToTicks, tickToHours } from "./time";
 
 export const SAVE_KEY = "starways-save-v1";
