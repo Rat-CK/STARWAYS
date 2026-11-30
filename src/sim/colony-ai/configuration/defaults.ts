@@ -9,4 +9,4 @@ export const DEFAULT_COLONY_AI_THRESHOLDS = {
   cdlOpportunityReadinessPercent: 90
 } as const;
 
-export type ColonyAIThresholds = typeof DEFAULT_COLONY_AI_THRESHOLDS;
+export type ColonyAIThresholds = { [Key in keyof typeof DEFAULT_COLONY_AI_THRESHOLDS]: number };
