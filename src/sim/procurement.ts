@@ -31,8 +31,7 @@ export function refreshMarketNeedProfiles(location: Location, simTick: number): 
     );
 
     const expansionEligible = !!location.colony
-      && location.colony.cdl >= 2
-      && location.colony.finances.availableCapital > 50000
+      && location.colony.controllerState?.highestPriority === "growth"
       && simTick >= (location.colony.expansionCooldownUntilTick ?? hoursToTicks(location.colony.expansionCooldownUntilHours));
     const roomAfterEssentials = Math.max(0, capacity - stock - profile.emergencyDemandT - profile.operationalDemandT);
     profile.expansionDemandT = expansionEligible
