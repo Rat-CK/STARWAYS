@@ -592,7 +592,7 @@ test("colony indicators are six separate minimum-gate measures", () => {
 test("one simulated week processes facilities, populations and rival accounts without creating reserves", () => {
   const state = createInitialState();
   const before = state.locations.find((location) => location.id === "luna-surface")!;
-  const rawBefore = before.inventory["raw-metals"];
+  const rawDepositBefore = before.deposits.find((deposit) => deposit.commodityId === "raw-metals")!.remainingReserveT;
   const rival = state.companies[0];
   const rivalBefore = rival.credits;
   rival.shipIds = []; // isolate scheduled overhead from new autonomous freight/trade earnings
@@ -600,7 +600,8 @@ test("one simulated week processes facilities, populations and rival accounts wi
   const luna = next.locations.find((location) => location.id === "luna-surface")!;
   assert.equal(next.simHours, 168);
   assert.ok(luna.inventory["raw-metals"] >= 0);
-  assert.ok(luna.inventory["raw-metals"] > rawBefore, "the staffed lunar mine should produce feedstock");
+  assert.ok(luna.deposits.find((deposit) => deposit.commodityId === "raw-metals")!.remainingReserveT < rawDepositBefore,
+    "the aggregate lunar extraction capacity should consume a finite deposit allowance; refining may use its output in the same interval");
   assert.equal(luna.colony?.lastPopulationUpdateHours, 168);
   assert.ok(next.companies[0].credits < rivalBefore, "rival overhead should be paid from its own account");
   assert.ok(next.locations.every((location) => location.deposits.every((deposit) => deposit.remainingReserveT >= 0)));
@@ -938,6 +939,8 @@ test("asteroid feedstock contract physically feeds the lunar refinery batch", ()
   const shipId = "SW-001";
   const design = getDesign(initial.ships.find((item) => item.id === shipId)!.designId);
   const luna = initial.locations.find((location) => location.id === "luna-surface")!;
+  // This test explicitly covers pre-migration batch compatibility.
+  delete luna.productiveCapacities;
   luna.inventory["raw-metals"] = 16;
   for (const facility of luna.facilities) {
     facility.productionEnabled = facility.definitionId === "solar-farm-small"
@@ -945,6 +948,7 @@ test("asteroid feedstock contract physically feeds the lunar refinery batch", ()
   }
 
   const asteroid = initial.locations.find((location) => location.id === offer.originId)!;
+  delete asteroid.productiveCapacities;
   asteroid.inventory["refined-fuels"] = 100;
   const toAsteroid = launchShip(initial, shipId, offer.originId);
   const atAsteroid = advanceHours(toAsteroid, toAsteroid.ships.find((item) => item.id === shipId)!.journeyTotalHours);
@@ -978,6 +982,8 @@ test("asteroid feedstock contract physically feeds the lunar refinery batch", ()
 test("industrial recipes report missing inputs and refuse to overfill output storage", () => {
   const initial = createInitialState();
   const luna = initial.locations.find((location) => location.id === "luna-surface")!;
+  // This test explicitly covers pre-migration batch compatibility.
+  delete luna.productiveCapacities;
   for (const facility of luna.facilities) {
     facility.productionEnabled = facility.definitionId === "solar-farm-small"
       || facility.definitionId === "metal-refinery-small";
@@ -1001,6 +1007,8 @@ test("industrial recipes report missing inputs and refuse to overfill output sto
 test("completed industrial batches wait for output storage instead of overfilling inventory", () => {
   const initial = createInitialState();
   const luna = initial.locations.find((location) => location.id === "luna-surface")!;
+  // This test explicitly covers pre-migration batch compatibility.
+  delete luna.productiveCapacities;
   for (const facility of luna.facilities) {
     facility.productionEnabled = facility.definitionId === "solar-farm-small"
       || facility.definitionId === "metal-refinery-small";
@@ -1033,6 +1041,8 @@ test("a stopped asteroid extractor cannot create stock from its seeded fallback 
   const initial = createInitialState();
   initial.companies.forEach((company) => { company.active = false; });
   const asteroid = initial.locations.find((location) => location.id === "belt-prospect-01")!;
+  // This test explicitly covers the old facility execution path.
+  delete asteroid.productiveCapacities;
   const stockBefore = asteroid.inventory["raw-metals"];
   const reserveBefore = asteroid.deposits.find((deposit) => deposit.commodityId === "raw-metals")!.remainingReserveT;
   initial.companies.forEach((company) => { company.active = false; });
