@@ -256,3 +256,16 @@ Implemented slice:
 - Added regression tests for inbound-aware wait/reassess, conditional supply planning, location consistency and read-only behaviour.
 - **No execution:** no spending, procurement, repair, construction, surveys, route assignment, scheduler integration or save-schema changes.
 - **Verification pending:** Node.js 24 simulation tests, TypeScript check and production build via CI.
+
+
+## 0.7.4 — Autonomous Colony Controller, Part 4: Controlled Facility Repair
+
+**Implementation branch:** `feature/0.7.4-colony-repair-execution` (built on the verified 0.7.3 planning branch).
+
+- Extended read-only facility observations with failure, replacement-parts and active-repair state.
+- Added a colony-funded repair entry point using local surplus Machine Parts and the existing 24-hour-per-ton repair lifecycle.
+- Colony repairs pay specialist labour from colony operating funds while protecting a 14-day operating reserve and already committed funds. Player-initiated repairs retain their existing player-account payment behaviour.
+- Added a narrowly-scoped executor for the highest-ranked survival goal when it is a failed facility repair. It re-observes and re-evaluates the colony immediately before acting, checks the matching advisory plan, and uses the existing in-progress repair guard to prevent duplicate orders.
+- Repair initiation is recorded in the existing activity history. Rejected proposals return an explicit reason and do not mutate simulation state.
+- No automatic purchasing, freight booking, construction, surveys, growth action, scheduler integration or save-schema change is included.
+- **Verification pending:** Node.js 24 simulation tests, TypeScript check and production build via CI.
