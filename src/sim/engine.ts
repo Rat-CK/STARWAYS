@@ -2473,12 +2473,6 @@ function recordDailyMarketHistory(state: GameState): void {
 }
 
 function processDailyReview(state: GameState): void {
-  // Freight offers are created on daily reviews with whole-day deadlines, so
-  // expire due obligations at this exact scheduled boundary rather than
-  // rescanning the entire historical contract list every simulation minute.
-  processCargoContractDeadlines(state);
-  processPeopleContractEvents(state);
-  processColonyProcurementOrderExpiries(state);
   for (const location of state.locations) {
     if (location.colony) {
       for (const id of ["food", "water", "medicine"] as CommodityId[]) {
@@ -2552,6 +2546,9 @@ function tickSimulation(state: GameState): void {
   processMarketOrderExpiries(state);
   processResourceSurveys(state);
   processFacilityRepairs(state);
+  processCargoContractDeadlines(state);
+  processPeopleContractEvents(state);
+  processColonyProcurementOrderExpiries(state);
 
   for (const order of [...state.productionOrders]) {
     if (order.completesAtTick === undefined) {
