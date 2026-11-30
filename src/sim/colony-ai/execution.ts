@@ -1,26 +1,32 @@
-import { startColonyFacilityRepair } from "../engine";
 import type { GameState } from "../types";
+import {
+  createProductiveCapacityProject,
+  type CreateProductiveCapacityProjectInput
+} from "../productiveCapacityProjects";
 import { evaluateColonyGoals } from "./goalEvaluation";
 import { observeColony } from "./observer";
 import { planColonyGoals, type ColonyPlanningResult } from "./planning";
 
-export type ColonyExecutionStatus = "started" | "rejected";
+export type ColonyExecutionStatus = "proposed" | "rejected";
 export interface ColonyExecutionResult {
   state: GameState;
   status: ColonyExecutionStatus;
   actionId?: string;
+  projectId?: string;
   reason: string;
 }
 
 /**
- * Executes one narrowly-scoped survival action. Every input is revalidated
- * against the live state; the advisory planner itself remains read-only.
+ * Executes one bounded controller action: record an aggregate-capacity project
+ * proposal. It never funds the project, reserves physical stock, dispatches
+ * freight or advances construction. Those are explicit later decisions.
  */
 export function executeColonyPlan(
   state: GameState,
   locationId: string,
   submittedEvaluation: ReturnType<typeof evaluateColonyGoals>,
-  submittedPlan: ColonyPlanningResult
+  submittedPlan: ColonyPlanningResult,
+  projectProposal?: CreateProductiveCapacityProjectInput
 ): ColonyExecutionResult {
   const reject = (reason: string): ColonyExecutionResult => ({ state, status: "rejected", reason });
   if (submittedEvaluation.locationId !== locationId || submittedPlan.locationId !== locationId) {
@@ -40,32 +46,36 @@ export function executeColonyPlan(
   }
 
   const goal = evaluation.goals[0];
-  if (!goal || goal.priority !== "survival" || goal.kind !== "facility-continuity"
-    || submittedPlan.primaryPlanId !== goal.id) {
-    return reject("No failed-facility repair is currently the colony's highest-ranked survival action.");
+  if (!goal || submittedPlan.primaryPlanId !== goal.id) {
+    return reject("The submitted plan is no longer the colony's highest-ranked goal.");
   }
-  const facilityId = goal.id.slice("survival-facility-".length);
-  const facility = observation.facilities.find((item) => item.id === facilityId);
+  if (!projectProposal) {
+    return reject("A capacity-project blueprint with explicit capital, local materials and worker-day requirements is required.");
+  }
+
   const submittedGoalPlan = submittedPlan.plans.find((item) => item.goalId === goal.id);
-  if (!facility || facility.condition > 0 || facility.failureStartedAtHours === undefined) {
-    return reject("The target facility is not in a confirmed failed state.");
-  }
-  if (facility.repairCompletesAtHours !== undefined) {
-    return reject("A repair is already in progress for this facility.");
-  }
-  if (!submittedGoalPlan?.steps.some((step) => step.kind === "assess-repair")) {
-    return reject("The submitted plan does not contain the matching facility-repair assessment.");
+  const canPropose = (
+    (goal.kind === "capacity-continuity" && submittedGoalPlan?.steps.some((step) => step.kind === "review-capacity"))
+    || (goal.kind === "capacity-pressure" && submittedGoalPlan?.steps.some((step) => step.kind === "assess-capacity"))
+    || (goal.kind === "growth-readiness" && submittedGoalPlan?.steps.some((step) => step.kind === "evaluate-development-project"))
+  );
+  if (!canPropose) {
+    return reject("The current highest-priority goal does not justify a productive-capacity investment proposal.");
   }
 
   try {
-    const next = startColonyFacilityRepair(state, locationId, facilityId);
+    const next = structuredClone(state);
+    const location = next.locations.find((item) => item.id === locationId);
+    if (!location) return reject("The colony no longer exists in the current simulation state.");
+    const project = createProductiveCapacityProject(next, location, projectProposal);
     return {
       state: next,
-      status: "started",
+      status: "proposed",
       actionId: goal.id,
-      reason: "The colony started a funded repair using local surplus Machine Parts. Completion is handled by the normal simulation clock."
+      projectId: project.id,
+      reason: "The controller recorded a planning-only aggregate-capacity proposal. No capital was spent, no goods were reserved and no freight or construction was started."
     };
   } catch (error) {
-    return reject(error instanceof Error ? error.message : "The repair could not be started.");
+    return reject(error instanceof Error ? error.message : "The capacity proposal could not be recorded.");
   }
 }
