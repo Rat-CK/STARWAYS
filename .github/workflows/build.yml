@@ -10,6 +10,7 @@ on:
       - rebuild/0.6.3-world-colony-market-interface
       - feature/0.7.5-universal-15-minute-clock
       - rebuild/0.6.4-universal-travel-propulsion
+      - feature/0.7.6-authoritative-sim-ticks
   pull_request:
     branches:
       - main
