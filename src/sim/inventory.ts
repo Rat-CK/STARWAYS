@@ -133,6 +133,26 @@ export function consumeDevelopmentStock(
  * Development stock is protected first; if consumption would otherwise break
  * continuity, the required project commitment is released and reported.
  */
+/**
+ * Consume production inputs only from unreserved surplus. Unlike population
+ * demand this never releases essential reserves or project/market/freight
+ * commitments during a shortage.
+ */
+export function consumeProductionInputStock(
+  location: Location,
+  commodityId: CommodityId,
+  requestedT: number
+): number {
+  const requested = round6(nonNegative(requestedT));
+  if (requested <= 0) return 0;
+  const available = getStockBuckets(location, commodityId).surplusT;
+  if (available + 0.000001 < requested) {
+    throw new Error(`Insufficient unreserved ${commodityId} stock for production input.`);
+  }
+  location.inventory[commodityId] = round6(Math.max(0, nonNegative(location.inventory[commodityId]) - requested));
+  return requested;
+}
+
 export function consumeLocalDemandStock(
   location: Location,
   commodityId: CommodityId,
