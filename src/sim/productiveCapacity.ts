@@ -66,6 +66,7 @@ export function migrateFacilitiesToProductiveCapacities(
       energyMwhPerWeek: 0,
       workforceRequired: 0,
       installedAtTick: Math.max(0, Math.ceil(facility.commissionedAtHours * 4 - 1e-9)),
+      ...(definition.id === "hydroponic-farm-small" ? { maturationDays: 42 } : {}),
       ...(recipe ? { recipeId: recipe.id } : {})
     };
 
@@ -90,10 +91,14 @@ export function migrateFacilitiesToProductiveCapacities(
           + (amount ?? 0) * 24 / recipe.batchHours;
       }
       capacity.energyMwhPerWeek += recipe.energyMwhPerWeek;
-      capacity.workforceRequired += recipe.workforce;
+      capacity.workforceRequired += facility.operatingMode === "staffed"
+        ? Math.min(recipe.workforce, Math.max(0, facility.staffedWorkers))
+        : 0;
     } else {
       capacity.energyMwhPerWeek += definition.energyMwhPerWeek;
-      capacity.workforceRequired += definition.workforce;
+      capacity.workforceRequired += facility.operatingMode === "staffed"
+        ? Math.min(definition.workforce, Math.max(0, facility.staffedWorkers))
+        : 0;
     }
     capacity.installedAtTick = Math.min(
       capacity.installedAtTick,
