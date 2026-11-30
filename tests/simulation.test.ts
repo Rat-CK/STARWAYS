@@ -209,6 +209,38 @@ test("legacy separate stock accounts migrate into the one local stockpile", () =
   assert.equal("warehouseCapacityT" in migratedHelios, false);
 });
 
+test("scheduled population consumption cannot consume market- or freight-reserved stock", () => {
+  const state = createInitialState();
+  const earth = state.locations.find((item) => item.id === "earth-surface")!;
+  earth.inventory.food = 10;
+  earth.consumptionPerDay.food = 0;
+  reserveLocalStock(earth, "food", 2, "marketReservedT");
+  reserveLocalStock(earth, "food", 4, "freightReservedT");
+  const result = consumeLocalDemandStock(earth, "food", 8);
+  assert.equal(result.consumedT, 4, "only unreserved physical stock is available to population consumption");
+  assert.equal(earth.inventory.food, 6);
+  assert.equal(earth.stockAllocations?.food?.marketReservedT, 2);
+  assert.equal(earth.stockAllocations?.food?.freightReservedT, 4);
+});
+
+test("each ship cargo hold is an independent physical inventory", () => {
+  const initial = createInitialState();
+  initial.companies.forEach((company) => { company.active = false; });
+  const first = initial.ships.find((ship) => ship.id === "SW-001")!;
+  const second = { ...structuredClone(first), id: "SW-TEST-02", name: "Independent Test Vessel", cargo: {} };
+  initial.ships.push(second);
+  const earth = initial.locations.find((item) => item.id === first.locationId)!;
+  const before = earth.inventory.food;
+  const loaded = loadCargo(initial, first.id, "food", 1);
+  assert.equal(loaded.ships.find((ship) => ship.id === first.id)!.cargo.food, 1);
+  assert.equal(loaded.ships.find((ship) => ship.id === second.id)!.cargo.food, undefined);
+  assert.equal(loaded.locations.find((item) => item.id === earth.id)!.inventory.food, before - 1);
+  const advanced = advanceHours(loaded, 6);
+  assert.equal(advanced.ships.find((ship) => ship.id === first.id)!.cargo.food, 1,
+    "planetary consumption never draws from a ship's cargo hold");
+  assert.equal(advanced.ships.find((ship) => ship.id === second.id)!.cargo.food, undefined);
+});
+
 test("local stock reservations do not move goods and are released independently", () => {
   const state = createInitialState();
   const earth = state.locations.find((item) => item.id === "earth-surface")!;
