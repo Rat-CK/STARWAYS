@@ -17,6 +17,7 @@ function capabilityFor(
   definition: FacilityDefinition,
   outputs: Partial<Record<CommodityId, number>>
 ): ProductiveCapability | undefined {
+  if (outputs.water !== undefined) return "water";
   if (definition.category === "extraction") return "extraction";
   if (definition.category === "processing") return "refining";
   if (definition.category === "manufacturing") {
