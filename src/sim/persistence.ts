@@ -6,7 +6,7 @@ import { normaliseStockAllocations } from "./inventory";
 import { assertValidSimTick, hoursToTicks, tickToHours } from "./time";
 
 export const SAVE_KEY = "starways-save-v1";
-const CURRENT_SCHEMA_VERSION = 17;
+const CURRENT_SCHEMA_VERSION = 18;
 const COMMODITY_IDS = new Set<string>(COMMODITIES.map((commodity) => commodity.id));
 const CONTRACT_STATUSES = new Set([
   "available", "accepted", "picked_up", "completed", "expired", "breached"
@@ -64,7 +64,6 @@ function mergeLocation(seed: Location, value: unknown): Location {
     ...old,
     inventory: { ...seed.inventory, ...(isRecord(old.inventory) ? old.inventory : {}) },
     stockAllocations: isRecord(old.stockAllocations) ? old.stockAllocations : (seed.stockAllocations ?? {}),
-    companyInventory: { ...seed.companyInventory, ...(isRecord(old.companyInventory) ? old.companyInventory : {}) },
     targetStock: { ...seed.targetStock, ...(isRecord(old.targetStock) ? old.targetStock : {}) },
     marketCapacity: { ...seed.marketCapacity, ...(isRecord(old.marketCapacity) ? old.marketCapacity : {}) },
     productionPerDay: { ...seed.productionPerDay, ...(isRecord(old.productionPerDay) ? old.productionPerDay : {}) },
@@ -77,6 +76,15 @@ function mergeLocation(seed: Location, value: unknown): Location {
     logistics: mergeRecord(seed.logistics, old.logistics)
   } as Location;
 
+  // Legacy company-owned local stock becomes part of the single planetary stockpile.
+  if (isRecord(old.companyInventory)) {
+    for (const [id, amount] of Object.entries(old.companyInventory)) {
+      if (COMMODITY_IDS.has(id) && isFiniteNumber(amount) && amount > 0) {
+        const commodityId = id as CommodityId;
+        merged.inventory[commodityId] = (merged.inventory[commodityId] ?? 0) + amount;
+      }
+    }
+  }
   normaliseStockAllocations(merged);
   if (!isFiniteNumber(old.population)) merged.population = seed.population;
   if (old.name === undefined) merged.name = seed.name;
@@ -266,28 +274,20 @@ export function deserializeGameState(raw: string | null): GameState {
       return old ? { ...company, ...old } as typeof company : company;
     });
     fresh.companies = fresh.companies.map((company) => {
-      const capacity = company.warehouseCapacityT;
-      const safeCapacity = isFiniteNumber(capacity) && capacity > 0 ? capacity : 20;
-      const cleanCosts: NonNullable<typeof company.warehouseAverageCostCreditsPerT> = {};
-      const rawCosts = company.warehouseAverageCostCreditsPerT;
-      if (isRecord(rawCosts)) {
-        for (const [locationId, rawStock] of Object.entries(rawCosts)) {
-          if (!isRecord(rawStock)) continue;
-          const costs: NonNullable<typeof company.warehouseAverageCostCreditsPerT>[string] = {};
-          for (const [commodityId, rawCost] of Object.entries(rawStock)) {
-            if (COMMODITY_IDS.has(commodityId) && isFiniteNumber(rawCost) && rawCost >= 0) {
-              costs[commodityId as CommodityId] = rawCost;
-            }
+      const legacy = company as typeof company & { warehouseInventory?: Record<string, Partial<Record<CommodityId, number>>> };
+      for (const [locationId, stock] of Object.entries(legacy.warehouseInventory ?? {})) {
+        const location = fresh.locations.find((item) => item.id === locationId);
+        if (!location || !isRecord(stock)) continue;
+        for (const [id, amount] of Object.entries(stock)) {
+          if (COMMODITY_IDS.has(id) && isFiniteNumber(amount) && amount > 0) {
+            const commodityId = id as CommodityId;
+            location.inventory[commodityId] = (location.inventory[commodityId] ?? 0) + amount;
           }
-          cleanCosts[locationId] = costs;
         }
       }
-      return {
-        ...company,
-        warehouseCapacityT: safeCapacity,
-        warehouseInventory: isRecord(company.warehouseInventory) ? company.warehouseInventory : {},
-        warehouseAverageCostCreditsPerT: cleanCosts
-      };
+      const { warehouseInventory: _warehouseInventory, warehouseCapacityT: _warehouseCapacityT,
+        warehouseAverageCostCreditsPerT: _warehouseAverageCostCreditsPerT, ...cleanCompany } = company as typeof company & Record<string, unknown>;
+      return cleanCompany as typeof company;
     });
     for (const item of saved.companies) {
       if (!isRecord(item) || typeof item.id !== "string") continue;
