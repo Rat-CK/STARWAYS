@@ -222,7 +222,7 @@ The initial route preview now skips journey calculation when a restored vessel's
 - Added an explainable colony assessment with configurable thresholds for essential supply, operating cash, deposit longevity and capability-readiness signals.
 - Added focused regression tests for read-only observation, inbound cargo and procurement visibility, forecasts, and critical risk reporting.
 - This slice is deliberately observational: it does not issue orders, spend funds, alter colony state, start projects or change the simulation scheduler.
-- **Verification pending:** Node.js 24 simulation tests, TypeScript check and production build via CI. No browser behaviour or strategic decision-making is claimed as implemented.
+- **Verification pending:** Node.js 24 simulation tests, TypeScript check and production build via CI. PR targets `main` so the repository's pull-request workflow runs. No browser behaviour or strategic decision-making is claimed as implemented.
 
 
 ## 0.7.2 — Autonomous Colony Controller, Part 2: Goal Evaluation
