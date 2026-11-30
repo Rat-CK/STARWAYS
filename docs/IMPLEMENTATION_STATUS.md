@@ -1,12 +1,12 @@
 ## Stage 8 — Integrated verification and release gate
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Current head:** `b0aa603dcb02d86c656c9ac17c4d956701988931`  
+**Current head:** `0395ac63bb840092bc4289013a5212d3ff8585b0`  
 **Status:** Integrated simulation and build gates pass. This is not yet a complete manual/browser acceptance sign-off.
 
 ### Verified on the current branch head
 
-GitHub Actions run **#847** (30 November 2026) completed successfully under Node.js 24:
+GitHub Actions run **#847** on the code head completed successfully under Node.js 24. Documentation-only reconciliation is being rechecked by run **#853**:
 - **113/113** simulation tests passed; 0 failed, skipped or cancelled.
 - Strict TypeScript check passed.
 - Vite production build passed.
