@@ -8,6 +8,7 @@ on:
       - rebuild/0.6.1-celestial-body-foundation
       - rebuild/0.6.2-system-map-interaction
       - rebuild/0.6.3-world-colony-market-interface
+      - feature/0.7.5-universal-15-minute-clock
       - rebuild/0.6.4-universal-travel-propulsion
   pull_request:
     branches:
