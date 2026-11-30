@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "../src/sim/markets";
 import { COMMODITIES, createInitialState } from "../src/sim/seed";
-import { acceptCargoContract, acceptPeopleContract, advanceHours, boardPeopleContract, cancelMarketOrder, calculateShipJourney, setShipSailOrientation, getShipFuelCapacity, getDesign, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, refuelShip, sellCargoToMarket, startAutomatedRoute, startFacilityRepair, startResourceSurvey } from "../src/sim/engine";
+import { acceptCargoContract, acceptPeopleContract, advanceHours, boardPeopleContract, cancelMarketOrder, calculateShipJourney, setShipSailOrientation, getShipFuelCapacity, getDesign, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, refuelShip, sellCargoToMarket, startAutomatedRoute, startColonyFacilityRepair, startFacilityRepair, startResourceSurvey } from "../src/sim/engine";
 import { calculateTravel } from "../src/sim/travel";
 import { getLocationPositionAU } from "../src/sim/orbits";
 import { getJourneyPosition } from "../src/sim/travel";
@@ -2018,4 +2018,81 @@ test("colony planner rejects an evaluation from a different location", () => {
   const lunaObservation = observeColony(state, luna.id)!;
   const mismatchedEvaluation = { ...evaluateColonyGoals(lunaObservation), locationId: "different-colony" };
   assert.throws(() => planColonyGoals(lunaObservation, mismatchedEvaluation), /does not match/);
+});
+
+
+import { observeColony } from "../src/sim/colony-ai/observer";
+import { evaluateColonyGoals } from "../src/sim/colony-ai/goalEvaluation";
+import { planColonyGoals } from "../src/sim/colony-ai/planning";
+import { executeColonyPlan } from "../src/sim/colony-ai/execution";
+
+test("colony-funded facility repair spends colony funds and local surplus parts, not player credits", () => {
+  const initial = createInitialState();
+  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
+  const colony = luna.colony!;
+  const facility = luna.facilities.find((item) => item.definitionId === "metal-refinery-small")!;
+  facility.failureStartedAtHours = initial.simHours;
+  facility.replacementPartsRequiredT = 1;
+  facility.condition = 0;
+  luna.inventory.machinery = 1;
+  colony.finances.operatingFunds = 100_000;
+  colony.finances.committedFunds = 10_000;
+  colony.finances.annualOperatingCosts = 365_000;
+  const playerCredits = initial.credits;
+  const colonyFunds = colony.finances.operatingFunds;
+
+  const started = startColonyFacilityRepair(initial, luna.id, facility.id);
+  const repairedLocation = started.locations.find((location) => location.id === luna.id)!;
+  const repairedFacility = repairedLocation.facilities.find((item) => item.id === facility.id)!;
+  assert.equal(started.credits, playerCredits);
+  assert.equal(repairedLocation.colony!.finances.operatingFunds, colonyFunds - 2_500);
+  assert.equal(repairedLocation.inventory.machinery, 0);
+  assert.equal(repairedFacility.repairCompletesAtHours, 24);
+  assert.equal(repairedFacility.repairPartsReservedT, 1);
+  assert.ok(started.activities[0].message.includes("autonomous colony-funded"));
+});
+
+test("colony-funded facility repair protects operating reserve and committed funds", () => {
+  const initial = createInitialState();
+  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
+  const facility = luna.facilities.find((item) => item.definitionId === "metal-refinery-small")!;
+  facility.failureStartedAtHours = initial.simHours;
+  facility.replacementPartsRequiredT = 1;
+  facility.condition = 0;
+  luna.inventory.machinery = 1;
+  luna.colony!.finances.annualOperatingCosts = 365_000;
+  luna.colony!.finances.operatingFunds = 20_000;
+  luna.colony!.finances.committedFunds = 10_000;
+  const before = serializeGameState(initial);
+  assert.throws(() => startColonyFacilityRepair(initial, luna.id, facility.id), /14-day operating reserve or committed funds/);
+  assert.equal(serializeGameState(initial), before, "a rejected repair must not mutate the source state");
+});
+
+test("colony executor starts only the current highest-priority failed-facility repair and rejects stale plans", () => {
+  const initial = createInitialState();
+  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
+  const facility = luna.facilities.find((item) => item.definitionId === "metal-refinery-small")!;
+  facility.failureStartedAtHours = initial.simHours;
+  facility.replacementPartsRequiredT = 1;
+  facility.condition = 0;
+  luna.inventory.machinery = 1;
+  luna.colony!.finances.operatingFunds = 100_000;
+  luna.colony!.finances.committedFunds = 0;
+  luna.colony!.finances.annualOperatingCosts = 365_000;
+
+  const observation = observeColony(initial, luna.id)!;
+  const evaluation = evaluateColonyGoals(observation);
+  const planning = planColonyGoals(observation, evaluation);
+  assert.equal(evaluation.primaryGoalId, "survival-facility-" + facility.id);
+  const stale = executeColonyPlan({ ...initial, simHours: initial.simHours + 1 }, luna.id, evaluation, planning);
+  assert.equal(stale.status, "rejected");
+  assert.equal(stale.state, initial);
+
+  const result = executeColonyPlan(initial, luna.id, evaluation, planning);
+  assert.equal(result.status, "started");
+  assert.equal(result.actionId, evaluation.primaryGoalId);
+  const duplicate = executeColonyPlan(result.state, luna.id, evaluation, planning);
+  assert.equal(duplicate.status, "rejected");
+  assert.equal(duplicate.state, result.state);
+  assert.match(duplicate.reason, /stale|priorities changed/);
 });
