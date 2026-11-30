@@ -1,4 +1,4 @@
-import type { CommodityId, Location, ProductiveCapacity, ProductiveCapability, ResourceDeposit } from "./types";
+import type { CommodityId, Location, ProductiveCapacity, ProductiveCapability } from "./types";
 import { consumeProductionInputStock, getStockBuckets } from "./inventory";
 import { FACILITY_DEFINITIONS } from "./economy";
 import { tickToHours } from "./time";
