@@ -1,4 +1,4 @@
-import type { ColonyIndicators, CommodityId, ColonyProcurementPriority, FacilityBlockedReason, OperatingMode } from "../types";
+import type { ColonyIndicators, CommodityId, ColonyProcurementPriority, ProductiveCapacity, ProductiveCapacityProjectStatus, SettlementDevelopment } from "../types";
 
 export interface ColonyAIObservation {
   locationId: string;
@@ -34,19 +34,20 @@ export interface ColonyAIObservation {
     storageMwh: number;
     storageCapacityMwh: number;
   };
-  facilities: Array<{
+  productiveCapacities: ProductiveCapacity[];
+  capacityProjects: Array<{
     id: string;
-    name: string;
-    definitionId: string;
-    condition: number;
-    productionEnabled: boolean;
-    operatingMode: OperatingMode;
-    staffedWorkers: number;
-    failureStartedAtHours?: number;
-    replacementPartsRequiredT?: number;
-    repairCompletesAtHours?: number;
-    lastBlockedReason?: FacilityBlockedReason;
+    capacityId: string;
+    capability: ProductiveCapacity["capability"];
+    status: ProductiveCapacityProjectStatus;
+    requiredCapitalCredits: number;
+    fundedCapitalCredits: number;
+    requiredMaterialT: Partial<Record<CommodityId, number>>;
+    reservedMaterialT: Partial<Record<CommodityId, number>>;
+    constructionWorkerDaysRequired: number;
+    constructionWorkerDaysCompleted: number;
   }>;
+  development?: SettlementDevelopment;
   commodities: Array<{
     id: CommodityId;
     stockT: number;
@@ -100,7 +101,7 @@ export interface ColonyForecast {
     commodityId: CommodityId;
     remainingYears: number | null;
   }>;
-  facilityConstraints: string[];
+  capacityConstraints: Array<{ capacityId: string; capability: ProductiveCapacity["capability"]; outputCoveragePercent: number; workforceRequired: number }>;
   energyCoveragePercent: number | null;
 }
 
