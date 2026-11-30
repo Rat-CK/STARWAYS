@@ -417,6 +417,12 @@ function isMarketTrade(value: unknown): value is MarketTrade {
         ? contract.deliveryDeadlineTick : Math.max(fresh.simTick, Math.ceil(contract.deliveryDeadlineHours * 4 - 1e-9))
     }));
   }
+  const activeCargoDeadlineTicks = fresh.contracts.flatMap((contract) => {
+    if (contract.status === "available" || contract.status === "accepted") return [contract.pickupDeadlineTick ?? fresh.simTick];
+    if (contract.status === "picked_up") return [contract.deliveryDeadlineTick ?? fresh.simTick];
+    return [];
+  });
+  fresh.nextCargoContractDeadlineTick = activeCargoDeadlineTicks.length ? Math.min(...activeCargoDeadlineTicks) : -1;
   if (Array.isArray(saved.peopleContracts)) {
     const unique = new Map<string, PeopleTransportContract>();
     for (const item of saved.peopleContracts) {
