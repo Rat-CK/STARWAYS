@@ -6,7 +6,7 @@ export type ColonyGoalPriority = "survival" | "future-security" | "growth";
 export type ColonyGoalKind =
   | "essential-supply"
   | "operating-cash"
-  | "facility-continuity"
+  | "capacity-continuity"
   | "energy-continuity"
   | "capacity-pressure"
   | "resource-security"
@@ -96,16 +96,21 @@ export function evaluateColonyGoals(
     }, policy.weights.operatingCash, urgency);
   }
 
-  for (const facility of observation.facilities) {
-    if (facility.productionEnabled && facility.condition > 0 && !facility.lastBlockedReason) continue;
-    const failed = facility.condition <= 0;
+  for (const capacity of forecast.capacityConstraints) {
+    if (capacity.outputCoveragePercent >= 100) continue;
+    const urgency = 100 - capacity.outputCoveragePercent;
     addGoal(goals, {
-      id: "survival-facility-" + facility.id,
+      id: "survival-capacity-" + capacity.capacityId,
       priority: "survival",
-      kind: "facility-continuity",
-      subject: facility.name,
-      reasons: [failed ? "The facility has failed." : "The facility is disabled or blocked from normal operation."],
-    }, policy.weights.facilityContinuity, failed ? 100 : 75);
+      kind: "capacity-continuity",
+      subject: capacity.capability + " capacity",
+      reasons: [
+        capacity.outputCoveragePercent <= 0
+          ? "The installed productive capability currently has no effective rated output."
+          : "The installed productive capability is operating below its configured effective-output rate (" + capacity.outputCoveragePercent.toFixed(1) + "%).",
+        "Review physical inputs, available workforce, energy, deposits and storage before proposing a replacement or expansion."
+      ]
+    }, policy.weights.capacityContinuity, urgency);
   }
 
   if (observation.energy && observation.energy.consumptionMwhPerWeek > 0) {
