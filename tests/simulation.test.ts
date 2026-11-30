@@ -9,6 +9,7 @@ import { getJourneyPosition } from "../src/sim/travel";
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
 import { BODY_ARCHETYPES, assertBodyArchetypeCatalogueValid, getBodyArchetype, getDevelopmentParameters, isCapabilityEligible, selectSeededBodyArchetype, validateBodyArchetypeAssignment } from "../src/sim/bodyArchetypes";
 import { applyFundedDevelopmentWork, calculateDevelopmentReadiness, calculateLocationDevelopmentReadiness, getRealisedDevelopmentPotentialUnits, installCommittedMachinery, installDeliveredRobotics } from "../src/sim/development";
+import { advanceProductiveCapacityProjectConstruction, cancelProductiveCapacityProject, commissionProductiveCapacityProject, createProductiveCapacityProject, fundProductiveCapacityProject, reserveProductiveCapacityProjectMaterials } from "../src/sim/productiveCapacityProjects";
 import { assertCelestialCatalogueValid, CELESTIAL_BODIES, getCelestialBody, getEconomicLocationsForBody } from "../src/sim/celestialBodies";
 import { centerMapOnPoint, MAX_MAP_ZOOM, MIN_MAP_ZOOM, zoomMapAtPoint } from "../src/components/mapNavigation";
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
@@ -2588,6 +2589,145 @@ test("robotics remains a distinct delivered asset with a configured installation
   assert.equal(installDeliveredRobotics(development, DEVELOPMENT_TEST_PARAMETERS, 5, 10, 10), 0,
     "no robotics can be installed beyond its configured cap");
   assert.equal(development.installedMachineryT, 5, "robotics installation does not change machinery");
+});
+
+
+function makeCapacityProjectInput(overrides: Partial<{
+  id: string;
+  requiredCapitalCredits: number;
+  requiredMaterialT: Partial<Record<CommodityId, number>>;
+  constructionWorkerDaysRequired: number;
+  fundingAccount: "player" | "colony";
+}> = {}) {
+  return {
+    id: overrides.id ?? "luna-agriculture-project-01",
+    capacity: {
+      id: "luna-agriculture-capacity-01",
+      capability: "agriculture" as const,
+      baseOutputPerDay: { food: 0.2 },
+      effectiveOutputPerDay: { food: 0.2 },
+      inputPerDay: { water: 0.1 },
+      energyMwhPerWeek: 2,
+      workforceRequired: 4,
+      installedAtTick: 0
+    },
+    fundingAccount: overrides.fundingAccount ?? "colony" as const,
+    requiredCapitalCredits: overrides.requiredCapitalCredits ?? 10000,
+    requiredMaterialT: overrides.requiredMaterialT ?? { machinery: 2, metals: 4 },
+    constructionWorkerDaysRequired: overrides.constructionWorkerDaysRequired ?? 10
+  };
+}
+
+test("capacity projects require eligible capabilities, real funding, local materials and worker-days", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  const originalMachinery = luna.inventory.machinery;
+  const originalMetals = luna.inventory.metals;
+  const initialAvailableCapital = luna.colony!.finances.availableCapital;
+  const initialCommittedCapital = luna.colony!.finances.committedFunds;
+
+  const project = createProductiveCapacityProject(state, luna, makeCapacityProjectInput());
+  assert.equal(project.status, "planning");
+  assert.equal(luna.productiveCapacities!.length, 0, "proposing a project does not install capacity");
+  assert.equal(luna.inventory.machinery, originalMachinery, "proposing a project does not create or consume stock");
+
+  assert.equal(fundProductiveCapacityProject(state, luna, project.id, 6000), 6000);
+  assert.equal(project.status, "planning", "partial capital does not unlock construction");
+  assert.equal(luna.colony!.finances.availableCapital, initialAvailableCapital - 6000);
+  assert.equal(luna.colony!.finances.committedFunds, initialCommittedCapital + 6000);
+  assert.throws(() => reserveProductiveCapacityProjectMaterials(luna, project.id), /fully funded/);
+  assert.equal(fundProductiveCapacityProject(state, luna, project.id, 4000), 4000);
+  assert.equal(project.status, "funded");
+
+  reserveProductiveCapacityProjectMaterials(luna, project.id);
+  assert.equal(project.status, "materials-ready");
+  assert.equal(luna.inventory.machinery, originalMachinery, "reserved materials remain physical stock");
+  assert.equal(luna.inventory.metals, originalMetals);
+  assert.equal(getStockBuckets(luna, "machinery").developmentCommittedT, 2);
+  assert.equal(getStockBuckets(luna, "metals").developmentCommittedT, 4);
+
+  assert.equal(advanceProductiveCapacityProjectConstruction(luna, project.id, 0), 0);
+  assert.equal(project.constructionWorkerDaysCompleted, 0, "time passing without assigned work does not construct capacity");
+  assert.equal(advanceProductiveCapacityProjectConstruction(luna, project.id, 4), 4);
+  assert.equal(project.status, "constructing");
+  assert.equal(advanceProductiveCapacityProjectConstruction(luna, project.id, 6), 6);
+  assert.equal(project.status, "ready-to-commission");
+
+  state.simTick = 48;
+  const capacity = commissionProductiveCapacityProject(state, luna, project.id);
+  assert.equal(project.status, "commissioned");
+  assert.equal(project.commissionedAtTick, 48);
+  assert.equal(capacity.installedAtTick, 48);
+  assert.equal(capacity.installedMaterialMassT, 6);
+  assert.equal(capacity.installedCapitalCredits, 10000);
+  assert.equal(luna.inventory.machinery, originalMachinery - 2);
+  assert.equal(luna.inventory.metals, originalMetals - 4);
+  assert.equal(luna.productiveCapacities!.length, 1);
+  assert.equal(luna.productiveCapacities![0].capability, "agriculture");
+  assert.equal(luna.facilities.length, 7, "the transitional legacy production representation is not removed in this stage");
+  assert.equal(luna.colony!.finances.committedFunds, initialCommittedCapital,
+    "colony capital stops being committed once the asset is commissioned");
+});
+
+test("capacity project reservations are local and all-or-nothing, and cancellation releases them", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  const creditsBefore = state.credits;
+  const machineryBefore = luna.inventory.machinery;
+  const metalsBefore = luna.inventory.metals;
+  const project = createProductiveCapacityProject(state, luna, makeCapacityProjectInput({
+    id: "luna-player-funded-capacity",
+    fundingAccount: "player",
+    requiredCapitalCredits: 5000,
+    requiredMaterialT: { machinery: 1, metals: 999 }
+  }));
+  fundProductiveCapacityProject(state, luna, project.id, 5000);
+  const allocationsBefore = getStockBuckets(luna, "machinery").developmentCommittedT;
+  assert.throws(() => reserveProductiveCapacityProjectMaterials(luna, project.id), /does not have enough unreserved metals/);
+  assert.equal(project.reservedMaterialT.machinery, undefined, "failed preflight must not partially reserve machinery");
+  assert.equal(getStockBuckets(luna, "machinery").developmentCommittedT, allocationsBefore);
+  assert.equal(luna.inventory.machinery, machineryBefore);
+  assert.equal(luna.inventory.metals, metalsBefore);
+
+  project.requiredMaterialT.metals = 1;
+  reserveProductiveCapacityProjectMaterials(luna, project.id);
+  assert.equal(getStockBuckets(luna, "machinery").developmentCommittedT, 1);
+  assert.equal(getStockBuckets(luna, "metals").developmentCommittedT, 1);
+  cancelProductiveCapacityProject(state, luna, project.id);
+  assert.equal(project.status, "cancelled");
+  assert.equal(project.fundedCapitalCredits, 0);
+  assert.equal(state.credits, creditsBefore, "cancelled player capital is refunded");
+  assert.equal(getStockBuckets(luna, "machinery").developmentCommittedT, 0);
+  assert.equal(getStockBuckets(luna, "metals").developmentCommittedT, 0);
+  assert.equal(luna.inventory.machinery, machineryBefore, "cancellation releases stock without moving it");
+  assert.equal(luna.inventory.metals, metalsBefore);
+  assert.throws(() => fundProductiveCapacityProject(state, luna, project.id, 1), /already cancelled/);
+});
+
+test("capacity projects reject archetype-ineligible capability and invalid zero-cost blueprints", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  const earth = state.worlds.find((world) => world.id === "earth")!;
+  state.worlds.push({
+    ...earth,
+    id: "test-gas-giant",
+    name: "Test Gas Giant",
+    archetypeId: "gas-giant",
+    bodyType: "gas-giant",
+    intrinsicEnvironmentalClass: 1
+  });
+  const gasLocation = { ...luna, id: "test-gas-giant-location", worldProfileId: "test-gas-giant" };
+  assert.throws(
+    () => createProductiveCapacityProject(state, gasLocation, makeCapacityProjectInput({ id: "gas-agriculture" })),
+    /not eligible/
+  );
+  assert.throws(
+    () => createProductiveCapacityProject(state, luna, makeCapacityProjectInput({
+      id: "zero-material-capacity",
+      requiredMaterialT: { machinery: 0, metals: 0 }
+    })),
+    /physical construction materials/
+  );
 });
 
 test("legacy facilities migrate into aggregate productive capacities without retaining building identities", async () => {
