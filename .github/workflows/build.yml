@@ -1,5 +1,9 @@
 name: Build STARWAYS
 
+concurrency:
+  group: starways-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
