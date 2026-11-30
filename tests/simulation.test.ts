@@ -2047,6 +2047,7 @@ test("colony-funded facility repair spends colony funds and local surplus parts,
   assert.equal(repairedLocation.colony!.finances.operatingFunds, colonyFunds - 2_500);
   assert.equal(repairedLocation.inventory.machinery, 0);
   assert.equal(repairedFacility.repairCompletesAtHours, 24);
+  assert.equal(repairedFacility.repairCompletesAtTick, 96, "24 hours schedules exactly 96 quarter-hour ticks later");
   assert.equal(repairedFacility.repairPartsReservedT, 1);
   assert.ok(started.activities[0].message.includes("autonomous colony-funded"));
 });
@@ -2143,4 +2144,34 @@ test("legacy saves migrate to the next tick without losing their remaining parti
   const advanced = advanceMinutes(restored, 1);
   assert.equal(advanced.simTick, 41);
   assert.equal(advanced.simHours, 10.25);
+});
+
+
+test("survey deadlines are stored as integer due ticks and legacy survey saves are backfilled", () => {
+  const initial = createInitialState();
+  const legacy = JSON.parse(serializeGameState(initial)) as Record<string, unknown>;
+  legacy.surveyMissions = [{ id: "SUR-LEGACY", locationId: "luna-surface", depositId: "luna-water", startedAtHours: 0, completesAtHours: 24, costCredits: 100, status: "active" }];
+  const restored = deserializeGameState(JSON.stringify(legacy));
+  assert.equal(restored.surveyMissions[0].completesAtTick, 96);
+});
+
+test("facility repair completion is resolved by its due SimTick", () => {
+  const initial = createInitialState();
+  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
+  const facility = luna.facilities.find((item) => item.definitionId === "metal-refinery-small")!;
+  facility.failureStartedAtHours = initial.simHours;
+  facility.replacementPartsRequiredT = 1;
+  facility.condition = 0;
+  luna.inventory.machinery = 1;
+  const started = startFacilityRepair(initial, luna.id, facility.id);
+  const startedFacility = started.locations.find((item) => item.id === luna.id)!.facilities.find((item) => item.id === facility.id)!;
+  assert.equal(startedFacility.repairCompletesAtTick, 96);
+  const beforeDue = advanceMinutes(started, 24 * 60 - 15);
+  const beforeFacility = beforeDue.locations.find((item) => item.id === luna.id)!.facilities.find((item) => item.id === facility.id)!;
+  assert.equal(beforeFacility.condition, 0);
+  const due = advanceMinutes(beforeDue, 15);
+  const dueFacility = due.locations.find((item) => item.id === luna.id)!.facilities.find((item) => item.id === facility.id)!;
+  assert.equal(due.simTick, 96);
+  assert.equal(dueFacility.condition, 0.85);
+  assert.equal(dueFacility.repairCompletesAtTick, undefined);
 });
