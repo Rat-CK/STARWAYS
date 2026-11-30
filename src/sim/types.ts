@@ -461,6 +461,9 @@ export interface GameState {
   nextMarketTradeNumber: number;
   /** Cached next market-order expiry; negative means no active expiry is scheduled. */
   nextMarketOrderExpiryHours?: number;
+  /** Authoritative integer simulation clock; one tick equals 15 game minutes. */
+  simTick: number;
+  /** Derived compatibility/presentation value in game hours. */
   simHours: number;
   credits: number;
   locations: Location[];
