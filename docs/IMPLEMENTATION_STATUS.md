@@ -1,3 +1,22 @@
+## Stage 5 — Colony Development Level rebuild
+
+**Branch:** `feature/0.8-aggregate-productive-capacity`  
+**Status:** CDL indicators and progression workforce gates now consume aggregate productive-capacity data; verified under Node.js 24.
+
+Implemented:
+- Preserved the six separate minimum-gate indicators and next-level eligibility requirements.
+- Replaced facility-condition and facility-count production reliability with aggregate rated/effective output performance plus location energy coverage.
+- Replaced facility-definition staffing demand with the installed capacities' workforce requirements and available contract/rotational workforce.
+- Research capability is read from the aggregate capability catalogue, not legacy facility identifiers or names.
+- Essential-stock resilience, finite-deposit longevity, population, housing, life-support and service capacity remain separate measures.
+
+**Verification:** GitHub Actions run #714 at commit `b613f52c2985586b4650ce43391eaf8ac221ef9f` passed all 112/112 simulation tests, TypeScript type-check and Vite production build under Node.js 24.
+
+Remaining:
+- Revisit numeric CDL class targets and development potential only after the workbook's explicit OPEN decisions are resolved.
+- Stage 6 must migrate autonomous repairs, procurement, capacity investment and strategic choices to this aggregate model.
+- Stage 7 save migration must ensure legacy facilities cannot remain the only CDL/production source in an older saved game.
+
 ## Stage 4 — Market and logistics integration
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
