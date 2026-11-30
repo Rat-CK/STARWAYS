@@ -296,6 +296,7 @@ export default function SolarSystemView(props: Props) {
   const transformRef = useRef({ panX: 0, panY: 0, zoom: 1 });
   const [zoomDisplay, setZoomDisplay] = useState(1);
   const [cameraLocked, setCameraLocked] = useState(false);
+  const cameraLockedRef = useRef(false);
   const hitTargetsRef = useRef<HitTarget[]>([]);
 
   const setMapZoom = (nextZoom: number, anchor?: Point) => {
@@ -338,6 +339,7 @@ export default function SolarSystemView(props: Props) {
   };
   const tickRef = useRef({ at: 0 });
   propsRef.current = props;
+  cameraLockedRef.current = cameraLocked;
 
   useEffect(() => { tickRef.current.at = performance.now(); }, [props.simHours, props.paused, props.speed]);
 
@@ -573,7 +575,7 @@ export default function SolarSystemView(props: Props) {
       ctx.fillStyle = "#e8ac86";
       ctx.fill();
 
-      if (cameraLocked) {
+      if (cameraLockedRef.current) {
         const lockBodyId = current.selectedBodyId;
         const lockShipId = current.selectedShipId;
         let lockPoint: Point | undefined;
@@ -608,7 +610,7 @@ export default function SolarSystemView(props: Props) {
         const dy = event.clientY - pointerDown.lastY;
         if (Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y) > 4) didDrag = true;
         if (didDrag) {
-          if (cameraLocked) setCameraLocked(false);
+          if (cameraLockedRef.current) setCameraLocked(false);
           transformRef.current.panX += dx;
           transformRef.current.panY += dy;
           pointerDown.lastX = event.clientX;
