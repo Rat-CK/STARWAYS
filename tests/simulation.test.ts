@@ -22,7 +22,7 @@ import { transferCommodity } from "../src/sim/transactions";
 import { refreshMarketNeedProfiles } from "../src/sim/procurement";
 import { marketHistoryKey, recordMarketPricePoint } from "../src/sim/marketHistory";
 import { findCrossCompanyMatches } from "../src/sim/marketOrderMatching";
-import type { GameState } from "../src/sim/types";
+import type { ColonyIndicators, GameState } from "../src/sim/types";
 import { addTicks, assertValidSimTick, durationHoursToTicks, getRenderInterpolationHours, SIM_TICKS_PER_DAY, SIM_TICKS_PER_SIX_HOURS, SIM_TICKS_PER_WEEK, SIM_TICKS_PER_30_DAYS } from "../src/sim/time";
 import { refreshNextCargoContractDeadlineTick } from "../src/sim/contracts";
 
