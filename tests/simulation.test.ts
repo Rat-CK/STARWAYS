@@ -221,6 +221,12 @@ test("scheduled population consumption cannot consume market- or freight-reserve
   assert.equal(earth.inventory.food, 6);
   assert.equal(earth.stockAllocations?.food?.marketReservedT, 2);
   assert.equal(earth.stockAllocations?.food?.freightReservedT, 4);
+  earth.consumptionPerDay.food = 100;
+  const shortage = consumeLocalDemandStock(earth, "food", 5);
+  assert.equal(shortage.consumedT, 0, "a rising essential-reserve target cannot consume goods already committed to orders or freight");
+  assert.equal(earth.inventory.food, 6);
+  assert.equal(getStockBuckets(earth, "food").marketReservedT, 2);
+  assert.equal(getStockBuckets(earth, "food").freightReservedT, 4);
 });
 
 test("each ship cargo hold is an independent physical inventory", () => {
