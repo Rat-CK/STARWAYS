@@ -71,6 +71,14 @@ CDL continues to use six separate capability indicators and a minimum-gate progr
 
 The next-CDL gates remain explicit requirements for population, workforce coverage and all six minimum indicators. This change removes facility-centred measurement; it does not introduce new numeric CDL targets beyond the existing configured progression thresholds. Population, housing, life-support and service capacity continue to be assessed separately.
 
+## Autonomous Colony Controller — Stage 6
+
+The colony controller now observes aggregate productive capacities, active capacity projects, location development assets, workforce, local stock and financial state. Its forecast compares rated/effective output by capability and its risk assessment identifies stopped or degraded capacities; it no longer reads legacy facility health, operating mode or per-building repair state.
+
+Goal evaluation retains the configured survival → security → growth hierarchy and deterministic priority ordering. Capability continuity goals are survival-class goals, with the affected capability and capacity ID retained in their explanation. Planning inspects local unreserved inputs, workforce, energy, storage and finite deposits and reviews any existing capacity projects before suggesting investment.
+
+The controller revalidates the submitted evaluation and plan against the current simulation state before any action. With an explicit capacity blueprint it can record a planning-only aggregate capacity project. This action spends no colony capital, reserves no materials, advances no construction and dispatches no freight. Project funding, local material reservation and worker-day construction remain explicit operations in the Stage 2 project lifecycle. The controller cannot move goods between planets; the player/logistics workflow must deliver them.
+
 ## Time model
 
 **Authoritative clock:** `GameState.simTick` is an integer count of 15-minute simulation intervals. `simHours` is a derived compatibility and presentation value; it must not be independently advanced. The conversion boundary is centralised in `src/sim/time.ts`. Playback speed changes how many ticks the UI submits per real second, never the duration or rules of a tick. Current playback controls expose 1×, 2×, 3×, 4×, 8× and 16×.
