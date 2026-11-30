@@ -314,6 +314,7 @@ export interface Ship {
   cargo: Partial<Record<CommodityId, number>>;
   journeyRemainingHours: number;
   journeyTotalHours: number;
+  journeyArrivalTick?: number;
   journeyElapsedHours?: number;
   journeyPhase?: JourneyPhase;
   journeyPlan?: ShipJourneyPlan;
@@ -331,6 +332,7 @@ export interface ProductionOrder {
   designId: string;
   remainingHours: number;
   totalHours: number;
+  completesAtTick?: number;
 }
 export interface ResourceSurveyMission {
   id: string;
@@ -469,7 +471,7 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 16;
+  schemaVersion: 17;
   marketPriceHistory: import("./marketHistory").MarketPriceHistory;
   marketTrades: MarketTrade[];
   nextMarketTradeNumber: number;
