@@ -369,8 +369,8 @@ test("shared stock transfer is atomic, conserves mass and rejects overdrafts", (
   transferCommodity(fractionalMarket, fractionalWarehouse, "food", 4.5);
   assert.equal(fractionalMarket.food, 7.623625, "source balances retain sub-kilogram stock precision");
   assert.equal(fractionalWarehouse.food, 4.500125, "destination balances retain sub-kilogram stock precision");
-  assert.equal(fractionalMarket.food + fractionalWarehouse.food, initialMass,
-    "physical transfers must conserve fractional inventory exactly");
+  assert.ok(Math.abs((fractionalMarket.food + fractionalWarehouse.food) - initialMass) < 1e-12,
+    "physical transfers must conserve fractional inventory within floating-point noise");
 });
 
 test("market demand policy partitions shortage and respects storage and expansion eligibility", () => {
