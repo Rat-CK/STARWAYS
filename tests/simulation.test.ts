@@ -503,7 +503,9 @@ test("freight contract acceptance, pickup, travel and escrow settlement move phy
   const calculatedHours = calculateShipJourney(pickedUp, ship.id, contract.originId, contract.destinationId, pickedShip.cargo).plan.totalHours;
   const idleBaseline = advanceHours(pickedUp, calculatedHours);
   const dispatched = launchShip(pickedUp, ship.id, contract.destinationId);
-  const delivered = advanceHours(dispatched, dispatched.ships.find((item) => item.id === ship.id)!.journeyTotalHours);
+  const dispatchedShip = dispatched.ships.find((item) => item.id === ship.id)!;
+  assert.equal(dispatchedShip.journeyArrivalTick, dispatched.simTick + Math.ceil(dispatchedShip.journeyTotalHours * 4 - 1e-9));
+  const delivered = advanceHours(dispatched, dispatchedShip.journeyTotalHours);
   const completedContract = delivered.contracts.find((item) => item.id === contract.id)!;
   const deliveredShip = delivered.ships.find((item) => item.id === ship.id)!;
   const deliveredLuna = delivered.locations.find((item) => item.id === contract.destinationId)!;
