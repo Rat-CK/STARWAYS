@@ -11,7 +11,7 @@ export interface ColonyGoalPolicy {
   weights: {
     essentialSupply: number;
     operatingCash: number;
-    facilityContinuity: number;
+    capacityContinuity: number;
     energyContinuity: number;
     capacityPressure: number;
     resourceSecurity: number;
@@ -31,7 +31,7 @@ export const DEFAULT_COLONY_GOAL_POLICY: ColonyGoalPolicy = {
   weights: {
     essentialSupply: 1,
     operatingCash: 0.9,
-    facilityContinuity: 0.9,
+    capacityContinuity: 0.9,
     energyContinuity: 0.9,
     capacityPressure: 0.7,
     resourceSecurity: 0.9,
