@@ -113,14 +113,22 @@ export function createProductiveCapacityProject(
   }
 
   assertCapacityBlueprint(input.capacity);
-  const requiredCapitalCredits = nonNegative(input.requiredCapitalCredits, "Required project capital");
+  const requiredCapitalCredits = round2(nonNegative(input.requiredCapitalCredits, "Required project capital"));
   if (requiredCapitalCredits <= 0) throw new Error("A capacity investment project must require positive capital.");
-  assertRequiredMaterials(input.requiredMaterialT);
-  const constructionWorkerDaysRequired = nonNegative(
+  const requiredMaterialT: Partial<Record<CommodityId, number>> = {};
+  for (const [id, amount] of Object.entries(input.requiredMaterialT) as Array<[CommodityId, number]>) {
+    const rounded = round3(nonNegative(amount ?? 0, `Required ${id} material`));
+    if (rounded > 0) requiredMaterialT[id] = rounded;
+  }
+  assertRequiredMaterials(requiredMaterialT);
+  const constructionWorkerDaysRequired = round3(nonNegative(
     input.constructionWorkerDaysRequired, "Required construction worker-days"
-  );
+  ));
   if (constructionWorkerDaysRequired <= 0) {
     throw new Error("A capacity investment project must require construction worker-days.");
+  }
+  if (!Number.isSafeInteger(state.simTick) || state.simTick < 0) {
+    throw new Error("Capacity project creation requires a non-negative safe simulation tick.");
   }
   if (input.fundingAccount === "colony" && !location.colony) {
     throw new Error(`${location.name} has no colony finance account.`);
@@ -142,11 +150,11 @@ export function createProductiveCapacityProject(
 
   const project: ProductiveCapacityProject = {
     id: input.id,
-    capacity: { ...input.capacity },
+    capacity: { ...input.capacity, installedMaterialMassT: 0, installedCapitalCredits: 0 },
     fundingAccount: input.fundingAccount,
     requiredCapitalCredits: round2(requiredCapitalCredits),
     fundedCapitalCredits: 0,
-    requiredMaterialT: { ...input.requiredMaterialT },
+    requiredMaterialT,
     reservedMaterialT: {},
     constructionWorkerDaysRequired: round3(constructionWorkerDaysRequired),
     constructionWorkerDaysCompleted: 0,
@@ -323,6 +331,13 @@ export function cancelProductiveCapacityProject(
   const project = getProject(location, projectId);
   assertProjectOpen(project);
 
+  if (project.fundedCapitalCredits > 0 && project.fundingAccount === "colony") {
+    const committedFunds = location.colony?.finances.committedFunds ?? 0;
+    if (committedFunds + EPSILON < project.fundedCapitalCredits) {
+      throw new Error("The colony no longer holds the project's committed capital.");
+    }
+  }
+
   for (const [id, amount] of Object.entries(project.reservedMaterialT) as Array<[CommodityId, number]>) {
     if ((amount ?? 0) > 0) releaseDevelopmentStock(location, id, amount ?? 0);
   }
@@ -332,9 +347,6 @@ export function cancelProductiveCapacityProject(
     } else {
       const finances = location.colony?.finances;
       if (!finances) throw new Error(`${location.name} no longer has a colony finance account.`);
-      if (finances.committedFunds + EPSILON < project.fundedCapitalCredits) {
-        throw new Error("The colony no longer holds the project's committed capital.");
-      }
       finances.committedFunds = round2(finances.committedFunds - project.fundedCapitalCredits);
       finances.availableCapital = round2(finances.availableCapital + project.fundedCapitalCredits);
     }
