@@ -1,12 +1,14 @@
 import type {
-  CargoTransportContract, ColonyProfile, CommodityId, GameState, Location, ResourceSurveyMission, MarketOrder, MarketTrade, PeopleTransportContract, ColonyProcurementOrder
+  CargoTransportContract, ColonyProfile, CommodityId, FacilityInstance, GameState, Location, ProductiveCapacity, ProductiveCapacityProject, SettlementDevelopment, ResourceSurveyMission, MarketOrder, MarketTrade, PeopleTransportContract, ColonyProcurementOrder
 } from "./types";
 import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./seed";
 import { normaliseStockAllocations } from "./inventory";
+import { FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy";
+import { migrateFacilitiesToProductiveCapacities } from "./productiveCapacity";
 import { assertValidSimTick, hoursToTicks, tickToHours } from "./time";
 
 export const SAVE_KEY = "starways-save-v1";
-const CURRENT_SCHEMA_VERSION = 18;
+const CURRENT_SCHEMA_VERSION = 19;
 const COMMODITY_IDS = new Set<string>(COMMODITIES.map((commodity) => commodity.id));
 const CONTRACT_STATUSES = new Set([
   "available", "accepted", "picked_up", "completed", "expired", "breached"
@@ -34,6 +36,69 @@ function mergeRecord<T extends object>(base: T | undefined, value: unknown): T |
   return { ...(base ?? {}), ...value } as T;
 }
 
+
+const PRODUCTIVE_CAPABILITIES = new Set([
+  "agriculture", "water", "extraction", "refining", "manufacturing", "medicine", "research"
+]);
+const PROJECT_STATUSES = new Set([
+  "planning", "funded", "materials-ready", "constructing", "ready-to-commission", "commissioned", "cancelled"
+]);
+function isNonNegativeNumberRecord(value: unknown): value is Record<string, number> {
+  return isRecord(value) && Object.values(value).every((item) => isFiniteNumber(item) && item >= 0);
+}
+function isProductiveCapacity(value: unknown): value is ProductiveCapacity {
+  return isRecord(value) && typeof value.id === "string"
+    && typeof value.capability === "string" && PRODUCTIVE_CAPABILITIES.has(value.capability)
+    && isNonNegativeNumberRecord(value.baseOutputPerDay)
+    && isNonNegativeNumberRecord(value.effectiveOutputPerDay)
+    && isNonNegativeNumberRecord(value.inputPerDay)
+    && isFiniteNumber(value.energyMwhPerWeek) && value.energyMwhPerWeek >= 0
+    && isFiniteNumber(value.workforceRequired) && value.workforceRequired >= 0
+    && Number.isSafeInteger(value.installedAtTick) && Number(value.installedAtTick) >= 0;
+}
+function isProductiveCapacityProject(value: unknown): value is ProductiveCapacityProject {
+  return isRecord(value) && typeof value.id === "string" && isProductiveCapacity(value.capacity)
+    && (value.fundingAccount === "player" || value.fundingAccount === "colony")
+    && isFiniteNumber(value.requiredCapitalCredits) && value.requiredCapitalCredits >= 0
+    && isFiniteNumber(value.fundedCapitalCredits) && value.fundedCapitalCredits >= 0
+    && isNonNegativeNumberRecord(value.requiredMaterialT)
+    && isNonNegativeNumberRecord(value.reservedMaterialT)
+    && isFiniteNumber(value.constructionWorkerDaysRequired) && value.constructionWorkerDaysRequired >= 0
+    && isFiniteNumber(value.constructionWorkerDaysCompleted) && value.constructionWorkerDaysCompleted >= 0
+    && Number.isSafeInteger(value.createdAtTick) && Number(value.createdAtTick) >= 0
+    && typeof value.status === "string" && PROJECT_STATUSES.has(value.status);
+}
+function isSettlementDevelopment(value: unknown): value is SettlementDevelopment {
+  return isRecord(value) && isFiniteNumber(value.levelPercent) && value.levelPercent >= 0 && value.levelPercent <= 100
+    && isFiniteNumber(value.installedMachineryT) && value.installedMachineryT >= 0
+    && isFiniteNumber(value.installedRoboticsUnits) && value.installedRoboticsUnits >= 0;
+}
+function isLegacyFacilityInstance(value: unknown): value is FacilityInstance {
+  return isRecord(value) && typeof value.id === "string" && typeof value.definitionId === "string"
+    && typeof value.name === "string" && isFiniteNumber(value.commissionedAtHours)
+    && isFiniteNumber(value.condition)
+    && ["automated", "maintained", "staffed"].includes(String(value.operatingMode))
+    && isFiniteNumber(value.staffedWorkers) && typeof value.productionEnabled === "boolean";
+}
+function restoreLegacyBatchInputs(facilities: FacilityInstance[], inventory: Location["inventory"]): void {
+  for (const facility of facilities) {
+    const reserved = facility.activeBatch?.reservedInputs;
+    if (!reserved) continue;
+    for (const [id, amount] of Object.entries(reserved)) {
+      if (!COMMODITY_IDS.has(id) || !isFiniteNumber(amount) || amount <= 0) continue;
+      const commodityId = id as CommodityId;
+      inventory[commodityId] = Math.round(((inventory[commodityId] ?? 0) + amount) * 1_000_000) / 1_000_000;
+    }
+  }
+}
+function restoreProductiveCapacities(old: PlainRecord, inventory: Location["inventory"]): ProductiveCapacity[] {
+  if (Array.isArray(old.productiveCapacities)) return old.productiveCapacities.filter(isProductiveCapacity);
+  const facilities = Array.isArray(old.facilities) ? old.facilities.filter(isLegacyFacilityInstance) : [];
+  // Abandon partial batch progress and return the reserved physical inputs once.
+  restoreLegacyBatchInputs(facilities, inventory);
+  return migrateFacilitiesToProductiveCapacities(facilities, FACILITY_DEFINITIONS, INDUSTRY_RECIPES);
+}
+
 function mergeColonyProfile(seed: ColonyProfile | undefined, value: unknown): ColonyProfile | undefined {
   if (!isRecord(value)) return seed;
   const old = value;
@@ -48,6 +113,7 @@ function mergeColonyProfile(seed: ColonyProfile | undefined, value: unknown): Co
     populationGroups: mergeRecord(base.populationGroups, old.populationGroups),
     capacities: mergeRecord(base.capacities, old.capacities),
     indicators: mergeRecord(base.indicators, old.indicators),
+    controllerState: mergeRecord(base.controllerState, old.controllerState),
     consumptionPerPersonPerDay: mergeRecord(base.consumptionPerPersonPerDay, old.consumptionPerPersonPerDay),
     lastStrategicReviewTick: Number.isSafeInteger(old.lastStrategicReviewTick) && Number(old.lastStrategicReviewTick) >= 0
       ? Number(old.lastStrategicReviewTick) : Math.max(0, Math.ceil((isFiniteNumber(old.lastStrategicReviewHours) ? old.lastStrategicReviewHours : 0) * 4 - 1e-9)),
@@ -59,19 +125,24 @@ function mergeColonyProfile(seed: ColonyProfile | undefined, value: unknown): Co
 function mergeLocation(seed: Location, value: unknown): Location {
   if (!isRecord(value)) return seed;
   const old = value;
+  const inventory = { ...seed.inventory, ...(isRecord(old.inventory) ? old.inventory : {}) };
   const merged = {
-    ...seed,
-    ...old,
-    inventory: { ...seed.inventory, ...(isRecord(old.inventory) ? old.inventory : {}) },
+    ...seed, ...old, inventory,
     stockAllocations: isRecord(old.stockAllocations) ? old.stockAllocations : (seed.stockAllocations ?? {}),
     targetStock: { ...seed.targetStock, ...(isRecord(old.targetStock) ? old.targetStock : {}) },
     marketCapacity: { ...seed.marketCapacity, ...(isRecord(old.marketCapacity) ? old.marketCapacity : {}) },
     productionPerDay: { ...seed.productionPerDay, ...(isRecord(old.productionPerDay) ? old.productionPerDay : {}) },
     consumptionPerDay: { ...seed.consumptionPerDay, ...(isRecord(old.consumptionPerDay) ? old.consumptionPerDay : {}) },
+    consumptionPerPersonPerDay: isRecord(old.consumptionPerPersonPerDay)
+      ? old.consumptionPerPersonPerDay as Location["consumptionPerPersonPerDay"] : seed.consumptionPerPersonPerDay,
     marketNeeds: { ...seed.marketNeeds, ...(isRecord(old.marketNeeds) ? old.marketNeeds : {}) },
     colony: mergeColonyProfile(seed.colony, old.colony),
     deposits: Array.isArray(old.deposits) ? old.deposits : seed.deposits,
-    facilities: Array.isArray(old.facilities) ? old.facilities : seed.facilities,
+    productiveCapacities: restoreProductiveCapacities(old, inventory),
+    productiveCapacityProjects: Array.isArray(old.productiveCapacityProjects)
+      ? old.productiveCapacityProjects.filter(isProductiveCapacityProject) : [],
+    development: isSettlementDevelopment(old.development) ? { ...old.development } : seed.development,
+    facilities: [],
     energy: mergeRecord(seed.energy, old.energy),
     logistics: mergeRecord(seed.logistics, old.logistics)
   } as Location;
@@ -239,7 +310,17 @@ export function deserializeGameState(raw: string | null): GameState {
   for (const item of savedLocations) {
     const old = item as PlainRecord;
     if (typeof old.id === "string" && !restoredIds.has(old.id) && isRecord(old.inventory)) {
-      restoredLocations.push(old as unknown as Location);
+      const inventory = { ...old.inventory } as Location["inventory"];
+      const extra = {
+        ...old, inventory,
+        productiveCapacities: restoreProductiveCapacities(old, inventory),
+        productiveCapacityProjects: Array.isArray(old.productiveCapacityProjects)
+          ? old.productiveCapacityProjects.filter(isProductiveCapacityProject) : [],
+        development: isSettlementDevelopment(old.development) ? { ...old.development } : undefined,
+        facilities: []
+      } as unknown as Location;
+      normaliseStockAllocations(extra);
+      restoredLocations.push(extra);
       restoredIds.add(old.id);
     }
   }
@@ -255,16 +336,6 @@ export function deserializeGameState(raw: string | null): GameState {
   fresh.simTick = restoredTick;
   if (Number.isSafeInteger(saved.simTick) && Number(saved.simTick) >= 0) {
     fresh.simHours = tickToHours(restoredTick);
-  }
-  // Backfill active repair deadlines for saves created before tick scheduling.
-  for (const location of fresh.locations) {
-    for (const facility of location.facilities) {
-      if (!Number.isSafeInteger(facility.repairCompletesAtTick) || (facility.repairCompletesAtTick ?? -1) < 0) {
-        facility.repairCompletesAtTick = isFiniteNumber(facility.repairCompletesAtHours)
-          ? Math.max(fresh.simTick, Math.ceil(facility.repairCompletesAtHours * 4 - 1e-9))
-          : undefined;
-      }
-    }
   }
   if (isFiniteNumber(saved.credits)) fresh.credits = saved.credits;
 

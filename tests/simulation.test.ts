@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "../src/sim/markets";
 import { COMMODITIES, createInitialState } from "../src/sim/seed";
-import { acceptCargoContract, acceptPeopleContract, advanceHours, advanceMinutes, boardPeopleContract, cancelMarketOrder, calculateShipJourney, setShipSailOrientation, getShipFuelCapacity, getDesign, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, refuelShip, sellCargoToMarket, startAutomatedRoute, startColonyFacilityRepair, startFacilityRepair, startResourceSurvey } from "../src/sim/engine";
+import { acceptCargoContract, acceptPeopleContract, advanceHours, advanceMinutes, boardPeopleContract, cancelMarketOrder, calculateShipJourney, setShipSailOrientation, getShipFuelCapacity, getDesign, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, refuelShip, sellCargoToMarket, startAutomatedRoute, startResourceSurvey } from "../src/sim/engine";
 import { calculateTravel } from "../src/sim/travel";
 import { getLocationPositionAU } from "../src/sim/orbits";
 import { getJourneyPosition } from "../src/sim/travel";
@@ -598,11 +598,12 @@ test("CDL indicators use aggregate capacity reliability, workforce and research 
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
   const baseline = calculateColonyIndicators(luna, state.simHours);
 
-  // Legacy facility health must not affect the new aggregate assessment.
-  for (const facility of luna.facilities) {
-    facility.condition = 0;
-    facility.productionEnabled = false;
-  }
+  // Legacy facility health is migration-only input and cannot affect CDL.
+  luna.facilities = [{
+    id: "legacy-failed-installation", definitionId: "small-mine", name: "Legacy mine",
+    commissionedAtHours: 0, condition: 0, operatingMode: "staffed", staffedWorkers: 0,
+    productionEnabled: false, failureStartedAtHours: 0
+  }];
   const withBrokenLegacyRecords = calculateColonyIndicators(luna, state.simHours);
   assert.equal(withBrokenLegacyRecords.productionReliability, baseline.productionReliability,
     "facility records are no longer the source of CDL production reliability");
@@ -620,6 +621,14 @@ test("CDL indicators use aggregate capacity reliability, workforce and research 
     "research/administration uses the capability catalogue, not legacy facility names");
 });
 
+test("CDL administration and research indicator does not self-reference current CDL", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  const before = calculateColonyIndicators(luna, state.simHours).administrationAndResearch;
+  luna.colony!.cdl = 5;
+  const after = calculateColonyIndicators(luna, state.simHours).administrationAndResearch;
+  assert.equal(after, before);
+});
 test("CDL workforce gate compares available workers with aggregate capacity requirements", () => {
   const state = createInitialState();
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
@@ -661,7 +670,7 @@ test("CDL workforce gate compares available workers with aggregate capacity requ
   assert.ok(ineligible.nextCdlReadiness < eligible.nextCdlReadiness);
 });
 
-test("one simulated week processes facilities, populations and rival accounts without creating reserves", () => {
+test("one simulated week processes aggregate capacities, populations and rival accounts without creating reserves", () => {
   const state = createInitialState();
   const before = state.locations.find((location) => location.id === "luna-surface")!;
   const rawDepositBefore = before.deposits.find((deposit) => deposit.commodityId === "raw-metals")!.remainingReserveT;
@@ -671,6 +680,8 @@ test("one simulated week processes facilities, populations and rival accounts wi
   const next = advanceHours(state, 24 * 7);
   const luna = next.locations.find((location) => location.id === "luna-surface")!;
   assert.equal(next.simHours, 168);
+  assert.equal(luna.facilities.length, 0, "runtime has no facility instances");
+  assert.ok((luna.productiveCapacities?.length ?? 0) > 0, "colony uses aggregate capacity");
   assert.ok(luna.inventory["raw-metals"] >= 0);
   assert.ok(luna.deposits.find((deposit) => deposit.commodityId === "raw-metals")!.remainingReserveT < rawDepositBefore,
     "the aggregate lunar extraction capacity should consume a finite deposit allowance; refining may use its output in the same interval");
@@ -680,6 +691,25 @@ test("one simulated week processes facilities, populations and rival accounts wi
 });
 
 
+test("weekly strategic review stores deterministic colony controller priorities and plans", () => {
+  const initial = createInitialState();
+  const initialProjects = initial.locations.find((location) => location.id === "luna-surface")!.productiveCapacityProjects?.length ?? 0;
+  const reviewed = advanceHours(initial, 24 * 7);
+  const luna = reviewed.locations.find((location) => location.id === "luna-surface")!;
+  const controller = luna.colony!.controllerState;
+  assert.ok(controller, "weekly strategic review invokes the autonomous controller");
+  assert.equal(controller!.lastReviewedAtHours, 168);
+  assert.equal(controller!.lastReviewedAtTick, SIM_TICKS_PER_WEEK);
+  assert.ok(["critical", "strained", "stable"].includes(controller!.overallStatus));
+  assert.ok(Array.isArray(controller!.goals));
+  assert.ok(Array.isArray(controller!.plans));
+  assert.equal(luna.productiveCapacityProjects?.length ?? 0, initialProjects,
+    "controller does not create unpriced or unfunded projects");
+  const restored = deserializeGameState(serializeGameState(reviewed));
+  assert.deepEqual(restored.locations.find((location) => location.id === "luna-surface")!.colony!.controllerState, controller);
+  const repeated = advanceHours(createInitialState(), 24 * 7);
+  assert.deepEqual(repeated.locations.find((location) => location.id === "luna-surface")!.colony!.controllerState, controller);
+});
 test("new game publishes only escrow-funded freight backed by physical stock and receiving capacity", () => {
   const state = createInitialState();
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
@@ -781,8 +811,19 @@ test("save/load round-trip preserves dynamic world, colony, industry, fleet, fin
   luna.stockAllocations = { metals: { developmentCommittedT: 1.25 } };
   luna.inventory.machinery = 2.5;
   luna.deposits[0].remainingReserveT = 1_234.5;
-  luna.facilities[0].condition = 0.42;
-  luna.facilities[0].operatingMode = "maintained";
+  luna.productiveCapacities![0].effectiveOutputPerDay["raw-metals"] = 0.123;
+  luna.development = { levelPercent: 23, installedMachineryT: 1.75, installedRoboticsUnits: 2.5 };
+  luna.colony!.controllerState = {
+    lastReviewedAtTick: 386, lastReviewedAtHours: 96.5, overallStatus: "strained",
+    highestPriority: "survival", primaryGoalId: "survival-essential-food",
+    goals: [{ id: "survival-essential-food", priority: "survival", subject: "food supply", utilityScore: 50, reasons: ["Stored report."] }],
+    plans: [{
+      goalId: "survival-essential-food", priority: "survival", subject: "food supply",
+      status: "conditional", rationale: ["Await physical supply."],
+      steps: [{ id: "verify-supply-food", kind: "verify-supply", description: "Verify supplier.",
+        prerequisites: ["Check offers."], status: "conditional" }]
+    }]
+  };
   luna.colony!.finances.availableCapital = 21_500;
   luna.colony!.finances.committedFunds = 77_000;
   luna.colony!.populationGroups!.residents = 145;
@@ -845,8 +886,10 @@ test("save/load round-trip preserves dynamic world, colony, industry, fleet, fin
   assert.deepEqual(restoredLuna.stockAllocations, luna.stockAllocations);
   assert.equal(restoredLuna.inventory.machinery, 2.5);
   assert.equal(restoredLuna.deposits[0].remainingReserveT, 1_234.5);
-  assert.equal(restoredLuna.facilities[0].condition, 0.42);
-  assert.equal(restoredLuna.facilities[0].operatingMode, "maintained");
+  assert.deepEqual(restoredLuna.productiveCapacities, luna.productiveCapacities);
+  assert.deepEqual(restoredLuna.development, luna.development);
+  assert.deepEqual(restoredLuna.colony!.controllerState, luna.colony!.controllerState);
+  assert.equal(restoredLuna.facilities.length, 0);
   assert.equal(restoredLuna.colony!.finances.availableCapital, 21_500);
   assert.equal(restoredLuna.colony!.finances.committedFunds, 77_000);
   assert.equal(restoredLuna.colony!.populationGroups!.residents, 145);
@@ -953,10 +996,6 @@ function assertLongRunInvariants(state: GameState, year: number): void {
         if (typeof amount === "number") assert.ok(Number.isFinite(amount));
       }
     }
-    for (const facility of location.facilities) {
-      assert.ok(Number.isFinite(facility.condition));
-      assert.ok(facility.condition >= -0.001 && facility.condition <= 1.001);
-    }
   }
 
   const activeShipIds = new Set<string>();
@@ -1002,131 +1041,6 @@ function assertLongRunInvariants(state: GameState, year: number): void {
 
   for (const company of state.companies) assert.ok(Number.isFinite(company.credits));
 }
-
-
-test("asteroid feedstock contract physically feeds the lunar refinery batch", () => {
-  const initial = createInitialState();
-  initial.companies.forEach((company) => { company.active = false; });
-  const offer = initial.contracts.find((contract) => contract.commodityId === "raw-metals")!;
-  const shipId = "SW-001";
-  const design = getDesign(initial.ships.find((item) => item.id === shipId)!.designId);
-  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
-  // This test explicitly covers pre-migration batch compatibility.
-  delete luna.productiveCapacities;
-  luna.inventory["raw-metals"] = 16;
-  for (const facility of luna.facilities) {
-    facility.productionEnabled = facility.definitionId === "solar-farm-small"
-      || facility.definitionId === "metal-refinery-small";
-  }
-
-  const asteroid = initial.locations.find((location) => location.id === offer.originId)!;
-  delete asteroid.productiveCapacities;
-  asteroid.inventory["refined-fuels"] = 100;
-  const toAsteroid = launchShip(initial, shipId, offer.originId);
-  const atAsteroid = advanceHours(toAsteroid, toAsteroid.ships.find((item) => item.id === shipId)!.journeyTotalHours);
-  assert.equal(atAsteroid.ships.find((item) => item.id === shipId)!.locationId, offer.originId);
-  const accepted = acceptCargoContract(atAsteroid, offer.id, shipId);
-  const pickedUp = pickupCargoContract(accepted, offer.id);
-  assert.equal(pickedUp.ships.find((item) => item.id === shipId)!.cargo["raw-metals"], 4);
-  const refuelled = refuelShip(pickedUp, shipId);
-
-  const dispatched = launchShip(refuelled, shipId, offer.destinationId);
-  const inOrbit = advanceHours(dispatched, dispatched.ships.find((item) => item.id === shipId)!.journeyTotalHours);
-  const nextSixHourBoundary = Math.ceil((inOrbit.simHours + 1e-8) / 6) * 6;
-  const delivered = advanceHours(inOrbit, nextSixHourBoundary - inOrbit.simHours);
-  const completedOffer = delivered.contracts.find((contract) => contract.id === offer.id)!;
-  const deliveredLuna = delivered.locations.find((location) => location.id === "luna-surface")!;
-  const refinery = deliveredLuna.facilities.find((facility) => facility.definitionId === "metal-refinery-small")!;
-  assert.equal(completedOffer.status, "completed");
-  assert.equal(deliveredLuna.inventory["raw-metals"], 0, "the refinery reserves the complete 20 t physical batch");
-  assert.ok(refinery.activeBatch, "delivery should start a refinery batch");
-  assert.equal(refinery.activeBatch!.totalHours, 168);
-
-  const finished = advanceHours(delivered, 8 * 24);
-  const finishedLuna = finished.locations.find((location) => location.id === "luna-surface")!;
-  const finishedRefinery = finishedLuna.facilities.find((facility) => facility.definitionId === "metal-refinery-small")!;
-  assert.equal(finishedRefinery.activeBatch, undefined);
-  const expectedMetals = 38 - (finished.simHours / 24) * (finishedLuna.consumptionPerDay.metals ?? 0);
-  assert.ok(Math.abs(finishedLuna.inventory.metals - expectedMetals) < 0.001,
-    "the batch yields 16 t at 80% recovery, with metal consumption accounted for across the complete travel and processing timeline");
-});
-
-test("industrial recipes report missing inputs and refuse to overfill output storage", () => {
-  const initial = createInitialState();
-  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
-  // This test explicitly covers pre-migration batch compatibility.
-  delete luna.productiveCapacities;
-  for (const facility of luna.facilities) {
-    facility.productionEnabled = facility.definitionId === "solar-farm-small"
-      || facility.definitionId === "metal-refinery-small";
-  }
-  const refineryId = luna.facilities.find((facility) => facility.definitionId === "metal-refinery-small")!.id;
-  const missing = advanceHours(initial, 6);
-  assert.equal(missing.locations.find((location) => location.id === "luna-surface")!
-    .facilities.find((facility) => facility.id === refineryId)!.lastBlockedReason, "missing-input");
-
-  const full = structuredClone(initial);
-  const fullLuna = full.locations.find((location) => location.id === "luna-surface")!;
-  fullLuna.inventory["raw-metals"] = 20;
-  fullLuna.inventory.metals = fullLuna.marketNeeds.metals.storageCapacityT;
-  const blocked = advanceHours(full, 6);
-  const blockedLuna = blocked.locations.find((location) => location.id === "luna-surface")!;
-  const blockedRefinery = blockedLuna.facilities.find((facility) => facility.id === refineryId)!;
-  assert.equal(blockedRefinery.lastBlockedReason, "storage-full");
-  assert.equal(blockedLuna.inventory["raw-metals"], 20, "inputs remain unconsumed when output cannot be stored");
-});
-
-test("completed industrial batches wait for output storage instead of overfilling inventory", () => {
-  const initial = createInitialState();
-  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
-  // This test explicitly covers pre-migration batch compatibility.
-  delete luna.productiveCapacities;
-  for (const facility of luna.facilities) {
-    facility.productionEnabled = facility.definitionId === "solar-farm-small"
-      || facility.definitionId === "metal-refinery-small";
-  }
-  const capacity = luna.marketNeeds.metals.storageCapacityT;
-  luna.inventory["raw-metals"] = 20;
-  luna.inventory.metals = capacity - 16;
-
-  const started = advanceHours(initial, 6);
-  const full = structuredClone(started);
-  const waitingSetup = full.locations.find((location) => location.id === "luna-surface")!;
-  waitingSetup.inventory.metals = capacity;
-  waitingSetup.consumptionPerDay.metals = 0;
-  const waiting = advanceHours(full, 8 * 24);
-  const waitingLuna = waiting.locations.find((location) => location.id === "luna-surface")!;
-  const waitingRefinery = waitingLuna.facilities.find((facility) => facility.definitionId === "metal-refinery-small")!;
-  assert.equal(waitingRefinery.activeBatch?.remainingHours, 0);
-  assert.equal(waitingRefinery.lastBlockedReason, "storage-full");
-  assert.equal(waitingLuna.inventory.metals, capacity);
-
-  waitingLuna.inventory.metals = capacity - 16;
-  const released = advanceHours(waiting, 6);
-  const releasedLuna = released.locations.find((location) => location.id === "luna-surface")!;
-  const releasedRefinery = releasedLuna.facilities.find((facility) => facility.definitionId === "metal-refinery-small")!;
-  assert.equal(releasedRefinery.activeBatch, undefined);
-  assert.equal(releasedLuna.inventory.metals, capacity);
-});
-
-test("a stopped asteroid extractor cannot create stock from its seeded fallback rate", () => {
-  const initial = createInitialState();
-  initial.companies.forEach((company) => { company.active = false; });
-  const asteroid = initial.locations.find((location) => location.id === "belt-prospect-01")!;
-  // This test explicitly covers the old facility execution path.
-  delete asteroid.productiveCapacities;
-  const stockBefore = asteroid.inventory["raw-metals"];
-  const reserveBefore = asteroid.deposits.find((deposit) => deposit.commodityId === "raw-metals")!.remainingReserveT;
-  initial.companies.forEach((company) => { company.active = false; });
-  asteroid.consumptionPerDay["raw-metals"] = 0;
-  asteroid.productionPerDay["raw-metals"] = 0;
-  asteroid.facilities.forEach((facility) => { facility.productionEnabled = false; });
-
-  const next = advanceHours(initial, 24 * 7);
-  const nextAsteroid = next.locations.find((location) => location.id === "belt-prospect-01")!;
-  assert.ok(Math.abs(nextAsteroid.inventory["raw-metals"] - stockBefore) < 0.0001);
-  assert.equal(nextAsteroid.deposits.find((deposit) => deposit.commodityId === "raw-metals")!.remainingReserveT, reserveBefore);
-});
 
 
 test("a timed physical survey reveals only a pre-existing finite deposit", () => {
@@ -1505,53 +1419,6 @@ test("tick arithmetic rejects unsafe values and accepts the largest safe deadlin
   assert.throws(() => addTicks(0, Number.MAX_SAFE_INTEGER + 1), /Invalid simulation tick duration/);
   assert.throws(() => assertValidSimTick(1.5), /Invalid simulation tick/);
   assert.throws(() => durationHoursToTicks(Number.MAX_VALUE), /safe tick range/);
-});
-
-
-test("facility repair reserves real Machine Parts and completes at its scheduled simulation time", () => {
-  const initial = createInitialState();
-  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
-  const facility = luna.facilities.find((item) => item.definitionId === "metal-refinery-small")!;
-  facility.failureStartedAtHours = initial.simHours;
-  facility.replacementPartsRequiredT = 1;
-  facility.condition = 0.25;
-  luna.inventory.machinery = 1;
-  const beforeCredits = initial.credits;
-
-  const started = startFacilityRepair(initial, luna.id, facility.id);
-  const repair = started.locations.find((location) => location.id === luna.id)!.facilities.find((item) => item.id === facility.id)!;
-  assert.equal(started.locations.find((location) => location.id === luna.id)!.inventory.machinery, 0);
-  assert.equal(repair.repairCompletesAtHours, 24);
-  assert.equal(repair.repairPartsReservedT, 1);
-  assert.equal(started.credits, beforeCredits - 2_500);
-  assert.equal(repair.failureStartedAtHours, initial.simHours);
-
-  const restored = deserializeGameState(serializeGameState(started));
-  const halfway = advanceHours(restored, 23);
-  const halfwayFacility = halfway.locations.find((location) => location.id === luna.id)!.facilities.find((item) => item.id === facility.id)!;
-  assert.equal(halfwayFacility.failureStartedAtHours, 0);
-  assert.equal(halfwayFacility.repairCompletesAtHours, 24);
-
-  const completed = advanceHours(halfway, 1);
-  const repaired = completed.locations.find((location) => location.id === luna.id)!.facilities.find((item) => item.id === facility.id)!;
-  assert.equal(repaired.failureStartedAtHours, undefined);
-  assert.equal(repaired.repairCompletesAtHours, undefined);
-  assert.equal(repaired.repairPartsReservedT, undefined);
-  assert.equal(repaired.replacementPartsRequiredT, undefined);
-  assert.equal(repaired.lastServicedAtHours, 24);
-  assert.equal(repaired.condition, 0.85);
-  assert.ok(completed.activities.some((activity) => activity.message.includes("completed repairs")));
-});
-
-test("facility repairs refuse to start without local physical Machine Parts", () => {
-  const initial = createInitialState();
-  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
-  const facility = luna.facilities.find((item) => item.definitionId === "metal-refinery-small")!;
-  facility.failureStartedAtHours = initial.simHours;
-  facility.replacementPartsRequiredT = 1;
-  luna.inventory.machinery = 0;
-  assert.throws(() => startFacilityRepair(initial, luna.id, facility.id), /Machine Parts/);
-  assert.equal(facility.failureStartedAtHours, initial.simHours);
 });
 
 
@@ -2330,49 +2197,6 @@ test("colony planner rejects an evaluation from a different location", () => {
 
 
 
-test("colony-funded facility repair spends colony funds and local surplus parts, not player credits", () => {
-  const initial = createInitialState();
-  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
-  const colony = luna.colony!;
-  const facility = luna.facilities.find((item) => item.definitionId === "metal-refinery-small")!;
-  facility.failureStartedAtHours = initial.simHours;
-  facility.replacementPartsRequiredT = 1;
-  facility.condition = 0;
-  luna.inventory.machinery = 1;
-  colony.finances.operatingFunds = 100_000;
-  colony.finances.committedFunds = 10_000;
-  colony.finances.annualOperatingCosts = 365_000;
-  const playerCredits = initial.credits;
-  const colonyFunds = colony.finances.operatingFunds;
-
-  const started = startColonyFacilityRepair(initial, luna.id, facility.id);
-  const repairedLocation = started.locations.find((location) => location.id === luna.id)!;
-  const repairedFacility = repairedLocation.facilities.find((item) => item.id === facility.id)!;
-  assert.equal(started.credits, playerCredits);
-  assert.equal(repairedLocation.colony!.finances.operatingFunds, colonyFunds - 2_500);
-  assert.equal(repairedLocation.inventory.machinery, 0);
-  assert.equal(repairedFacility.repairCompletesAtHours, 24);
-  assert.equal(repairedFacility.repairCompletesAtTick, 96, "24 hours schedules exactly 96 quarter-hour ticks later");
-  assert.equal(repairedFacility.repairPartsReservedT, 1);
-  assert.ok(started.activities[0].message.includes("autonomous colony-funded"));
-});
-
-test("colony-funded facility repair protects operating reserve and committed funds", () => {
-  const initial = createInitialState();
-  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
-  const facility = luna.facilities.find((item) => item.definitionId === "metal-refinery-small")!;
-  facility.failureStartedAtHours = initial.simHours;
-  facility.replacementPartsRequiredT = 1;
-  facility.condition = 0;
-  luna.inventory.machinery = 1;
-  luna.colony!.finances.annualOperatingCosts = 365_000;
-  luna.colony!.finances.operatingFunds = 20_000;
-  luna.colony!.finances.committedFunds = 10_000;
-  const before = serializeGameState(initial);
-  assert.throws(() => startColonyFacilityRepair(initial, luna.id, facility.id), /14-day operating reserve or committed funds/);
-  assert.equal(serializeGameState(initial), before, "a rejected repair must not mutate the source state");
-});
-
 test("colony executor records only aggregate capacity proposals and rejects stale or duplicate plans", () => {
   const initial = createInitialState();
   const luna = initial.locations.find((location) => location.id === "luna-surface")!;
@@ -2592,42 +2416,6 @@ test("cargo and workforce contract deadlines migrate to authoritative ticks", ()
   assert.equal(people.arrivalDeadlineTick, Math.ceil(people.arrivalDeadlineHours * 4 - 1e-9));
 });
 
-test("facility repair completion is resolved by its due SimTick", () => {
-  const initial = createInitialState();
-  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
-  const facility = luna.facilities.find((item) => item.definitionId === "metal-refinery-small")!;
-  facility.failureStartedAtHours = initial.simHours;
-  facility.replacementPartsRequiredT = 1;
-  facility.condition = 0;
-  luna.inventory.machinery = 1;
-  const started = startFacilityRepair(initial, luna.id, facility.id);
-  const startedFacility = started.locations.find((item) => item.id === luna.id)!.facilities.find((item) => item.id === facility.id)!;
-  assert.equal(startedFacility.repairCompletesAtTick, 96);
-  const beforeDue = advanceMinutes(started, 24 * 60 - 15);
-  const beforeFacility = beforeDue.locations.find((item) => item.id === luna.id)!.facilities.find((item) => item.id === facility.id)!;
-  assert.equal(beforeFacility.condition, 0);
-  const due = advanceMinutes(beforeDue, 15);
-  const dueFacility = due.locations.find((item) => item.id === luna.id)!.facilities.find((item) => item.id === facility.id)!;
-  assert.equal(due.simTick, 96);
-  assert.equal(dueFacility.condition, 0.85);
-  assert.equal(dueFacility.repairCompletesAtTick, undefined);
-});
-
-
-
-const DEVELOPMENT_TEST_PARAMETERS = {
-  potentialScaleUnits: 10000,
-  machineryRequirementT: 100,
-  populationRequirementPersons: 1000,
-  serviceCapacityRequirementPersons: 1000,
-  workforceRequirementPersons: 100,
-  infrastructureRequirementUnits: 10,
-  investmentWorkUnitsPerPercent: 5,
-  machineryInstallationTPerWorkerDay: 2,
-  roboticsMaximumUnits: 3,
-  roboticsInstallationUnitsPerWorkerDay: 1
-};
-
 test("development potential is absolute scale while development level remains relative", () => {
   const asteroidParameters = { ...DEVELOPMENT_TEST_PARAMETERS, potentialScaleUnits: 12 };
   const planetParameters = { ...DEVELOPMENT_TEST_PARAMETERS, potentialScaleUnits: 12000 };
@@ -2828,7 +2616,7 @@ test("capacity projects require eligible capabilities, real funding, local mater
   assert.ok(luna.productiveCapacities!.some((item) =>
     item.id === capacity.id && item.capability === "agriculture"
   ), "commissioning adds the new aggregate capacity alongside the seeded mirrors");
-  assert.equal(luna.facilities.length, 7, "the transitional legacy production representation is not removed in this stage");
+  assert.equal(luna.facilities.length, 0, "legacy facility state does not survive in runtime");
   assert.equal(luna.colony!.finances.committedFunds, initialCommittedCapital,
     "colony capital stops being committed once the asset is commissioned");
 });
@@ -2968,7 +2756,6 @@ test("aggregate capacity inputs, workforce and energy constrain output without c
 
   const energyLimited = structuredClone(state);
   const energyLuna = energyLimited.locations.find((location) => location.id === "luna-surface")!;
-  energyLuna.facilities.forEach((facility) => { facility.productionEnabled = false; });
   energyLuna.energy = {
     generationMwhPerWeek: 0, consumptionMwhPerWeek: 0, storageMwh: 1, storageCapacityMwh: 1,
     baseGenerationMwhPerWeek: 0, baseConsumptionMwhPerWeek: 0
@@ -3075,29 +2862,38 @@ test("population demand scales only configured per-person commodities", () => {
     "unconfigured per-person commodity rates retain their explicit authored baseline");
 });
 
-test("legacy facilities migrate into aggregate productive capacities without retaining building identities", async () => {
-  const { migrateFacilitiesToProductiveCapacities } = await import("../src/sim/productiveCapacity");
-  const { FACILITY_DEFINITIONS, INDUSTRY_RECIPES } = await import("../src/sim/economy");
-  const state = createInitialState();
-  const luna = state.locations.find((location) => location.id === "luna-surface")!;
-  const capacities = migrateFacilitiesToProductiveCapacities(
-    luna.facilities, FACILITY_DEFINITIONS, INDUSTRY_RECIPES
-  );
-
-  assert.deepEqual(luna.productiveCapacities, capacities,
-    "seed creation provides the aggregate compatibility mirror for existing installations");
-  assert.equal(luna.facilities.length, 7,
-    "legacy facilities remain during the transition and are not claimed to be removed");
-  assert.ok(capacities.some((capacity) => capacity.capability === "extraction"));
-  assert.ok(capacities.some((capacity) => capacity.capability === "agriculture"));
-  assert.ok(capacities.some((capacity) => capacity.capability === "water"));
-  assert.ok(capacities.some((capacity) => capacity.capability === "refining"));
-  assert.ok(capacities.every((capacity) => !("facilityIds" in capacity)));
-  for (const capacity of capacities) {
-    assert.ok(Number.isSafeInteger(capacity.installedAtTick));
-    assert.ok(Object.values(capacity.baseOutputPerDay).every((rate) => Number.isFinite(rate) && rate >= 0));
-    assert.ok(Object.values(capacity.effectiveOutputPerDay).every((rate) => Number.isFinite(rate) && rate >= 0));
+test("legacy facility-only saves migrate once to aggregate capacity and recover batch input stock", () => {
+  const initial = createInitialState();
+  const legacy = JSON.parse(serializeGameState(initial)) as any;
+  legacy.schemaVersion = 18;
+  const luna = legacy.locations.find((location: any) => location.id === "luna-surface");
+  luna.inventory["raw-metals"] = 4;
+  delete luna.productiveCapacities;
+  delete luna.productiveCapacityProjects;
+  luna.facilities = [
+    { id: "legacy-solar", definitionId: "solar-farm-small", name: "Solar farm", commissionedAtHours: 0, condition: 1, operatingMode: "automated", staffedWorkers: 0, productionEnabled: true },
+    { id: "legacy-mine", definitionId: "small-mine", name: "Mine", commissionedAtHours: 0, condition: 0.9, operatingMode: "staffed", staffedWorkers: 2, productionEnabled: true },
+    { id: "legacy-water", definitionId: "water-station-small", name: "Water station", commissionedAtHours: 0, condition: 0.9, operatingMode: "staffed", staffedWorkers: 1, productionEnabled: true },
+    { id: "legacy-hydro", definitionId: "hydroponic-farm-small", name: "Hydroponics", commissionedAtHours: 0, condition: 0.9, operatingMode: "staffed", staffedWorkers: 1, productionEnabled: true },
+    { id: "legacy-refinery", definitionId: "metal-refinery-small", name: "Refinery", commissionedAtHours: 0, condition: 0.9, operatingMode: "staffed", staffedWorkers: 2, productionEnabled: true,
+      activeBatch: { recipeId: "legacy-refining", remainingHours: 60, totalHours: 168, reservedInputs: { "raw-metals": 5 } } },
+    { id: "legacy-machinery", definitionId: "machine-parts-factory-small", name: "Machine parts", commissionedAtHours: 0, condition: 0.9, operatingMode: "staffed", staffedWorkers: 2, productionEnabled: true },
+    { id: "legacy-habitation", definitionId: "habitation-parts-factory-small", name: "Habitation parts", commissionedAtHours: 0, condition: 0.9, operatingMode: "staffed", staffedWorkers: 2, productionEnabled: true }
+  ];
+  const migrated = deserializeGameState(JSON.stringify(legacy));
+  const migratedLuna = migrated.locations.find((location) => location.id === "luna-surface")!;
+  const capacities = migratedLuna.productiveCapacities ?? [];
+  assert.equal(migrated.schemaVersion, 19);
+  assert.equal(migratedLuna.facilities.length, 0);
+  for (const kind of ["extraction", "agriculture", "water", "refining"] as const) {
+    assert.ok(capacities.some((capacity) => capacity.capability === kind), `missing ${kind} capacity`);
   }
+  assert.equal(migratedLuna.inventory["raw-metals"], 9,
+    "partial batch is abandoned but its reserved stock returns to inventory");
+  const loadedAgain = deserializeGameState(serializeGameState(migrated));
+  const loadedAgainLuna = loadedAgain.locations.find((location) => location.id === "luna-surface")!;
+  assert.deepEqual(loadedAgainLuna.productiveCapacities, capacities);
+  assert.equal(loadedAgainLuna.inventory["raw-metals"], 9, "migration cannot return stock twice");
 });
 
 

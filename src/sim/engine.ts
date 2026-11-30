@@ -1,8 +1,11 @@
 import { COMMODITIES, SHIP_DESIGNS } from "./seed";
 import { allocateConcurrentDeliveries, allocateProportionally, quoteMarketPurchase } from "./markets";
-import { FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy";
 import { calculateColonyIndicators, evaluateColonyCdl, refreshPopulationDemand, updateColonyPopulation } from "./colonies";
-import type { AICompany, CargoTransportContract, CommodityId, FacilityDefinition, FacilityInstance, GameState, Location, MarketBidQuote, MarketOrder, PeoplePopulationSource, PeopleTransportContract, ColonyProcurementOrder, Ship, ShipDesign } from "./types";
+import { assessColony } from "./colony-ai/assessment";
+import { evaluateColonyGoals } from "./colony-ai/goalEvaluation";
+import { observeColonyLocation } from "./colony-ai/observer";
+import { planColonyGoals } from "./colony-ai/planning";
+import type { AICompany, CargoTransportContract, CommodityId, GameState, Location, MarketBidQuote, MarketOrder, PeoplePopulationSource, PeopleTransportContract, ColonyProcurementOrder, Ship, ShipDesign } from "./types";
 import { getContractReservedInboundT, refreshCargoContractBoard, refreshNextCargoContractDeadlineTick, refreshPeopleContractBoard, releaseCargoContractEscrow, releasePeopleContractEscrow } from "./contracts";
 import { consumeLocalDemandStock, getMarketAvailableStock, getMarketSurplusTargetT, releaseLocalStock, reserveLocalStock } from "./inventory";
 import { transferCommodity } from "./transactions";
@@ -69,7 +72,6 @@ export function getShipFuelCapacity(design: ShipDesign): number {
   return design.solarSail ? 0 : round3(design.fuelCapacityT);
 }
 
-
 function commodityDefinition(id: CommodityId) {
   const item = COMMODITIES.find((commodity) => commodity.id === id);
   if (!item) throw new Error(`Unknown commodity: ${id}`);
@@ -124,7 +126,6 @@ export function quoteMarketDelivery(location: Location, commodityId: CommodityId
     tiers: result?.tiers ?? []
   };
 }
-
 
 const isActiveMarketOrder = (order: MarketOrder) => order.status === "open" || order.status === "partial";
 const DEFAULT_MARKET_ORDER_DURATION_HOURS = 168;
@@ -404,12 +405,6 @@ export function cancelMarketOrder(state: GameState, orderId: string): GameState 
   return next;
 }
 
-export function getFacilityDefinition(definitionId: string) {
-  const definition = FACILITY_DEFINITIONS.find((item) => item.id === definitionId);
-  if (!definition) throw new Error(`Unknown facility definition: ${definitionId}`);
-  return definition;
-}
-
 function recordMarketTrade(
   state: GameState,
   locationId: string,
@@ -608,7 +603,6 @@ function processCargoContractDeadlines(state: GameState): void {
   }
   refreshNextCargoContractDeadlineTick(state);
 }
-
 
 type PopulationGroupKey = Exclude<PeoplePopulationSource, "general">;
 
@@ -1450,99 +1444,6 @@ export function startResourceSurvey(state: GameState, locationId: string, shipId
   return next;
 }
 
-
-const FACILITY_REPAIR_HOURS_PER_PART = 24;
-const FACILITY_REPAIR_LABOUR_FEE_PER_PART = 2_500;
-
-export function startFacilityRepair(state: GameState, locationId: string, facilityId: string): GameState {
-  const next = structuredClone(state);
-  const location = getLocation(next, locationId);
-  const facility = location.facilities.find((item) => item.id === facilityId);
-  if (!facility) throw new Error("The selected facility is not installed at this location.");
-  if (facility.failureStartedAtHours === undefined) throw new Error("This facility has no active component failure to repair.");
-  if (facility.repairCompletesAtHours !== undefined) throw new Error("A repair is already in progress for this facility.");
-
-  const requiredParts = Math.max(0.1, facility.replacementPartsRequiredT ?? 1);
-  if (getMarketAvailableStock(location, "machinery") + 0.0001 < requiredParts) {
-    throw new Error("The repair requires " + requiredParts.toFixed(2) + " t of surplus Machine Parts at this location; essential reserves and development commitments are protected.");
-  }
-  const labourFee = round3(requiredParts * FACILITY_REPAIR_LABOUR_FEE_PER_PART);
-  if (next.credits + 0.0001 < labourFee) throw new Error("Insufficient company funds for the repair crew and specialist work.");
-
-  // Parts and funds are committed at work start; they cannot be sold, shipped
-  // or spent elsewhere while the repair is underway.
-  location.inventory.machinery = round3(Math.max(0, (location.inventory.machinery ?? 0) - requiredParts));
-  next.credits = round3(next.credits - labourFee);
-  facility.repairStartedAtHours = next.simHours;
-  facility.repairCompletesAtHours = next.simHours + requiredParts * FACILITY_REPAIR_HOURS_PER_PART;
-  facility.repairCompletesAtTick = addTicks(next.simTick, durationHoursToTicks(requiredParts * FACILITY_REPAIR_HOURS_PER_PART));
-  facility.repairPartsReservedT = requiredParts;
-  facility.lastBlockedReason = "repairing";
-  addActivity(next,
-    facility.name + " at " + location.name + " began a " + (requiredParts * FACILITY_REPAIR_HOURS_PER_PART) + "-hour repair using " + requiredParts.toFixed(2) + " t Machine Parts. Specialist labour cost " + labourFee.toLocaleString("en-GB") + " cr.",
-    "economy");
-  return next;
-}
-
-
-/** Starts a failed facility repair using the colony's own operating funds. */
-export function startColonyFacilityRepair(state: GameState, locationId: string, facilityId: string): GameState {
-  const next = structuredClone(state);
-  const location = getLocation(next, locationId);
-  const colony = location.colony;
-  if (!colony) throw new Error("This location has no colony finance account.");
-  const facility = location.facilities.find((item) => item.id === facilityId);
-  if (!facility) throw new Error("The selected facility is not installed at this location.");
-  if (facility.failureStartedAtHours === undefined) throw new Error("This facility has no active component failure to repair.");
-  if (facility.repairCompletesAtHours !== undefined) throw new Error("A repair is already in progress for this facility.");
-
-  const requiredParts = Math.max(0.1, facility.replacementPartsRequiredT ?? 1);
-  if (getMarketAvailableStock(location, "machinery") + 0.0001 < requiredParts) {
-    throw new Error("The repair requires " + requiredParts.toFixed(2) + " t of surplus Machine Parts at this location; essential reserves and development commitments are protected.");
-  }
-  const labourFee = round3(requiredParts * FACILITY_REPAIR_LABOUR_FEE_PER_PART);
-  const operatingReserve = colony.finances.annualOperatingCosts / 365 * 14;
-  const protectedFunds = operatingReserve + colony.finances.committedFunds;
-  if (colony.finances.operatingFunds - protectedFunds + 0.0001 < labourFee) {
-    throw new Error("The colony cannot fund this repair without using its 14-day operating reserve or committed funds.");
-  }
-
-  location.inventory.machinery = round3(Math.max(0, (location.inventory.machinery ?? 0) - requiredParts));
-  colony.finances.operatingFunds = round3(colony.finances.operatingFunds - labourFee);
-  facility.repairStartedAtHours = next.simHours;
-  facility.repairCompletesAtHours = next.simHours + requiredParts * FACILITY_REPAIR_HOURS_PER_PART;
-  facility.repairCompletesAtTick = addTicks(next.simTick, durationHoursToTicks(requiredParts * FACILITY_REPAIR_HOURS_PER_PART));
-  facility.repairPartsReservedT = requiredParts;
-  facility.lastBlockedReason = "repairing";
-  addActivity(next,
-    facility.name + " at " + location.name + " began an autonomous colony-funded "
-      + (requiredParts * FACILITY_REPAIR_HOURS_PER_PART) + "-hour repair using " + requiredParts.toFixed(2)
-      + " t Machine Parts. Colony specialist labour cost " + labourFee.toLocaleString("en-GB") + " cr.",
-    "economy");
-  return next;
-}
-
-function processFacilityRepairs(state: GameState): void {
-  for (const location of state.locations) {
-    for (const facility of location.facilities) {
-      if (facility.repairCompletesAtTick === undefined || state.simTick < facility.repairCompletesAtTick) continue;
-      const partsUsed = facility.repairPartsReservedT ?? facility.replacementPartsRequiredT ?? 1;
-      facility.condition = Math.max(facility.condition, 0.85);
-      facility.failureStartedAtHours = undefined;
-      facility.replacementPartsRequiredT = undefined;
-      facility.repairStartedAtHours = undefined;
-      facility.repairCompletesAtHours = undefined;
-      facility.repairCompletesAtTick = undefined;
-      facility.repairPartsReservedT = undefined;
-      facility.lastServicedAtHours = state.simHours;
-      facility.lastBlockedReason = undefined;
-      addActivity(state,
-        facility.name + " at " + location.name + " completed repairs using " + partsUsed.toFixed(2) + " t Machine Parts. Condition restored to " + Math.round(facility.condition * 100) + "%.",
-        "economy");
-    }
-  }
-}
-
 function processResourceSurveys(state: GameState): void {
   for (const mission of state.surveyMissions) {
     if (mission.status !== "active" || mission.completesAtTick === undefined || state.simTick < mission.completesAtTick) continue;
@@ -1564,301 +1465,17 @@ function processResourceSurveys(state: GameState): void {
   }
 }
 
-const MODE_OUTPUT_FACTOR: Record<FacilityInstance["operatingMode"], number> = {
-  automated: 0.1,
-  maintained: 0.4,
-  staffed: 1
-};
-
-function getFacilityOperatingFactor(facility: FacilityInstance, definition: ReturnType<typeof getFacilityDefinition>): number {
-  if (!facility.productionEnabled || facility.condition <= 0 || facility.failureStartedAtHours !== undefined) return 0;
-  if (definition.category === "power") return clamp(facility.condition, 0, 1);
-  const modeFactor = MODE_OUTPUT_FACTOR[facility.operatingMode];
-  const workforceFactor = facility.operatingMode === "staffed" && definition.workforce > 0
-    ? clamp(facility.staffedWorkers / definition.workforce, 0, 1)
-    : 1;
-  return clamp(facility.condition, 0, 1) * modeFactor * workforceFactor;
-}
-
-function facilityPriority(category: FacilityDefinition["category"]): number {
-  switch (category) {
-    case "life-support": return 0;
-    case "extraction": return 1;
-    case "processing": return 2;
-    case "manufacturing": return 3;
-    case "construction": return 4;
-    case "power": return 5;
-  }
-}
-
-/** Allocate actual six-hour MWh, rather than applying one location-wide ratio. */
-function calculateFacilityPowerFactors(location: Location, elapsedHours: number): Map<string, number> {
-  const factors = new Map<string, number>();
-  for (const facility of location.facilities) factors.set(facility.id, 1);
-  const energy = location.energy;
-  if (!energy) return factors;
-
-  const intervalWeeks = elapsedHours / 168;
-  const baseGeneration = energy.baseGenerationMwhPerWeek ?? energy.generationMwhPerWeek;
-  const baseConsumption = energy.baseConsumptionMwhPerWeek ?? energy.consumptionMwhPerWeek;
-  energy.baseGenerationMwhPerWeek = baseGeneration;
-  energy.baseConsumptionMwhPerWeek = baseConsumption;
-
-  const solarFlux = 1 / Math.pow(Math.max(0.2, location.orbitalRadiusAU ?? 1), 2);
-  let solarGenerationPerWeek = 0;
-  let facilityDemandPerWeek = 0;
-  const powered = location.facilities
-    .map((facility) => ({ facility, definition: FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId) }))
-    .filter((item): item is { facility: FacilityInstance; definition: FacilityDefinition } => !!item.definition);
-
-  for (const { facility, definition } of powered) {
-    if (facility.failureStartedAtHours !== undefined) continue;
-    if (definition.energyMwhPerWeek < 0) {
-      solarGenerationPerWeek += -definition.energyMwhPerWeek * clamp(facility.condition, 0, 1) * solarFlux;
-      continue;
-    }
-    if (!facility.productionEnabled || facility.condition <= 0) continue;
-    const demand = definition.id === "small-mine" && facility.operatingMode === "staffed"
-      ? 10
-      : definition.energyMwhPerWeek;
-    facilityDemandPerWeek += Math.max(0, demand);
-  }
-
-  const generated = Math.max(0, baseGeneration + solarGenerationPerWeek) * intervalWeeks;
-  let available = generated + Math.max(0, energy.storageMwh);
-  const baseDemand = Math.max(0, baseConsumption) * intervalWeeks;
-  const baseUsed = Math.min(available, baseDemand);
-  available -= baseUsed;
-
-  const consumers = powered
-    .filter(({ facility, definition }) => facility.productionEnabled && facility.failureStartedAtHours === undefined && definition.energyMwhPerWeek > 0 && facility.condition > 0)
-    .sort((a, b) =>
-      facilityPriority(a.definition.category) - facilityPriority(b.definition.category)
-      || a.facility.id.localeCompare(b.facility.id)
-    );
-
-  for (const { facility, definition } of consumers) {
-    const weeklyDemand = definition.id === "small-mine" && facility.operatingMode === "staffed"
-      ? 10
-      : definition.energyMwhPerWeek;
-    const demand = Math.max(0, weeklyDemand) * intervalWeeks;
-    const allocated = Math.min(available, demand);
-    factors.set(facility.id, demand > 0 ? clamp(allocated / demand, 0, 1) : 1);
-    available = Math.max(0, available - allocated);
-  }
-
-  energy.generationMwhPerWeek = Math.max(0, baseGeneration + solarGenerationPerWeek);
-  energy.consumptionMwhPerWeek = Math.max(0, baseConsumption + facilityDemandPerWeek);
-  energy.storageMwh = round3(clamp(available, 0, energy.storageCapacityMwh));
-  return factors;
-}
-
-function canStoreRecipeOutputs(
-  location: Location,
-  recipe: (typeof INDUSTRY_RECIPES)[number],
-  excludingFacilityId?: string
-): boolean {
-  for (const [id, amount] of Object.entries(recipe.outputs)) {
-    const commodityId = id as CommodityId;
-    const reservedByOtherBatches = location.facilities.reduce((total, candidate) => {
-      if (candidate.id === excludingFacilityId || !candidate.activeBatch) return total;
-      const activeRecipe = INDUSTRY_RECIPES.find((item) => item.id === candidate.activeBatch!.recipeId);
-      return total + (activeRecipe?.outputs[commodityId] ?? 0);
-    }, 0);
-    const capacity = location.marketNeeds?.[commodityId]?.storageCapacityT
-      ?? location.marketCapacity?.[commodityId]
-      ?? Infinity;
-    if ((location.inventory[commodityId] ?? 0) + reservedByOtherBatches + (amount ?? 0) > capacity + 0.0001) return false;
-  }
-  return true;
-}
-
-function processFacilityBatches(
-  state: GameState,
-  location: Location,
-  powerFactors: Map<string, number>,
-  elapsedHours: number
-): void {
-  for (const facility of location.facilities) {
-    const definition = FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId);
-    const recipe = definition?.recipeId
-      ? INDUSTRY_RECIPES.find((item) => item.id === definition.recipeId)
-      : undefined;
-    if (!definition || !recipe) continue;
-
-    const powerFactor = powerFactors.get(facility.id) ?? 1;
-    const operatingFactor = getFacilityOperatingFactor(facility, definition) * powerFactor;
-    if (!facility.productionEnabled) {
-      facility.lastBlockedReason = "disabled";
-      continue;
-    }
-    if (facility.failureStartedAtHours !== undefined) {
-      facility.lastBlockedReason = "failed";
-      continue;
-    }
-    if (facility.condition <= 0) {
-      facility.lastBlockedReason = "condition";
-      continue;
-    }
-
-    if (!facility.activeBatch) {
-      if (operatingFactor <= 0) {
-        facility.lastBlockedReason = powerFactor <= 0
-          ? "no-power"
-          : facility.operatingMode === "staffed" && facility.staffedWorkers < recipe.workforce
-            ? "understaffed"
-            : "condition";
-        continue;
-      }
-      const hasInputs = Object.entries(recipe.inputs).every(([id, amount]) =>
-        getMarketAvailableStock(location, id as CommodityId) + 0.0001 >= (amount ?? 0)
-      );
-      if (!hasInputs) {
-        facility.lastBlockedReason = "missing-input";
-        continue;
-      }
-      if (!canStoreRecipeOutputs(location, recipe)) {
-        facility.lastBlockedReason = "storage-full";
-        continue;
-      }
-
-      const reservedInputs: Partial<Record<CommodityId, number>> = {};
-      for (const [id, amount] of Object.entries(recipe.inputs)) {
-        const commodityId = id as CommodityId;
-        const quantity = amount ?? 0;
-        location.inventory[commodityId] = round3(Math.max(0, (location.inventory[commodityId] ?? 0) - quantity));
-        reservedInputs[commodityId] = quantity;
-      }
-      facility.activeBatch = {
-        recipeId: recipe.id,
-        remainingHours: recipe.batchHours,
-        totalHours: recipe.batchHours,
-        reservedInputs
-      };
-      facility.lastBlockedReason = undefined;
-      addActivity(state, `${facility.name} at ${location.name} started a ${recipe.batchHours / 24}-day ${recipe.id.replaceAll("-", " ")} batch.`, "economy");
-      continue;
-    }
-
-    // Inputs are reserved at batch start. A batch only accumulates operating
-    // time while the facility has power, working equipment and required labour.
-    if (facility.activeBatch.remainingHours > 0) {
-      if (operatingFactor <= 0) {
-        facility.lastBlockedReason = powerFactor <= 0
-          ? "no-power"
-          : facility.operatingMode === "staffed" && facility.staffedWorkers < recipe.workforce
-            ? "understaffed"
-            : "condition";
-        continue;
-      }
-      facility.activeBatch.remainingHours = round3(
-        Math.max(0, facility.activeBatch.remainingHours - elapsedHours * operatingFactor)
-      );
-      if (facility.activeBatch.remainingHours > 0) {
-        facility.lastBlockedReason = undefined;
-        continue;
-      }
-    }
-
-    // A finished batch waits at zero progress if output storage has filled.
-    if (!canStoreRecipeOutputs(location, recipe, facility.id)) {
-      facility.lastBlockedReason = "storage-full";
-      continue;
-    }
-    for (const [id, amount] of Object.entries(recipe.outputs)) {
-      const commodityId = id as CommodityId;
-      location.inventory[commodityId] = round3((location.inventory[commodityId] ?? 0) + (amount ?? 0));
-    }
-    facility.activeBatch = undefined;
-    facility.lastBlockedReason = undefined;
-    addActivity(state, `${facility.name} at ${location.name} completed its ${recipe.id.replaceAll("-", " ")} batch.`, "economy");
-  }
-}
 function processSixHourEconomy(state: GameState): void {
-  // Economic production, consumption and extraction retain mainline's six-hour cadence.
+  // Aggregate productive capacity is the sole production model. Legacy
+  // facility records are accepted only at the persistence boundary.
   const elapsedHours = 6;
-  const intervalWeeks = elapsedHours / 168;
-  const intervalDays = elapsedHours / 24;
+  const elapsedDays = elapsedHours / 24;
 
   for (const location of state.locations) {
-    // New games and migrated saves with an aggregate capacity catalogue use
-    // the capability engine. Only pre-Stage-2 saves without that field retain
-    // the legacy facility execution path until persistence migration is complete.
-    if (location.productiveCapacities !== undefined) {
-      refreshPopulationDemand(location);
-      for (const commodity of COMMODITIES) {
-        const id = commodity.id;
-        const consumption = (location.consumptionPerDay[id] ?? 0) * intervalDays;
-        const populationUse = consumeLocalDemandStock(location, id, consumption);
-        if (populationUse.reallocatedDevelopmentT > 0) {
-          addActivity(state,
-            location.name + " reallocated " + populationUse.reallocatedDevelopmentT.toFixed(3)
-              + " t of development-committed " + commodityDefinition(id).shortName
-              + " to protect essential population consumption.",
-            "economy");
-        }
-      }
-      processProductiveCapacityTick(location, elapsedHours, state.simHours);
-      continue;
-    }
-
-    const powerFactors = calculateFacilityPowerFactors(location, elapsedHours);
-    processFacilityBatches(state, location, powerFactors, elapsedHours);
-
-    const facilityProduction: Partial<Record<CommodityId, number>> = {};
-    const facilityProducedIds = new Set<CommodityId>();
-
-    for (const facility of location.facilities) {
-      const definition = FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId);
-      if (!definition?.outputPerWeek || !facility.productionEnabled) continue;
-      const operatingFactor = getFacilityOperatingFactor(facility, definition)
-        * (powerFactors.get(facility.id) ?? 1);
-      if (operatingFactor <= 0) continue;
-
-      const ageDays = (state.simHours - facility.commissionedAtHours) / 24;
-      if (definition.id === "hydroponic-farm-small" && ageDays < 42) continue;
-
-      for (const [id, amount] of Object.entries(definition.outputPerWeek)) {
-        const commodityId = id as CommodityId;
-        if (definition.category === "extraction"
-          && !location.deposits.some((deposit) => deposit.discovered && deposit.commodityId === commodityId && deposit.remainingReserveT > 0)) continue;
-        facilityProduction[commodityId] = (facilityProduction[commodityId] ?? 0) + (amount ?? 0) * intervalWeeks * operatingFactor;
-        facilityProducedIds.add(commodityId);
-      }
-    }
-
+    refreshPopulationDemand(location);
     for (const commodity of COMMODITIES) {
       const id = commodity.id;
-      let production = facilityProduction[id] ?? 0;
-      const hasDedicatedExtractor = location.facilities.some((facility) => {
-        const definition = FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId);
-        return definition?.category === "extraction" && (definition.outputPerWeek?.[id] ?? 0) > 0;
-      });
-
-      // Seeded production only represents external supply at locations without
-      // a dedicated extractor. A stopped or unpowered mine creates no stock.
-      if (!facilityProducedIds.has(id) && !hasDedicatedExtractor) {
-        production += (location.productionPerDay[id] ?? 0) * intervalDays;
-      }
-
-      const consumption = (location.consumptionPerDay[id] ?? 0) * intervalDays;
-      const matchingDeposits = location.deposits.filter((deposit) =>
-        deposit.discovered && deposit.commodityId === id && deposit.remainingReserveT > 0
-      );
-
-      if (hasDedicatedExtractor && !facilityProducedIds.has(id)) {
-        production = 0;
-      } else if (matchingDeposits.length) {
-        const sustainableCapacity = matchingDeposits.reduce((sum, deposit) =>
-          sum + Math.min(deposit.remainingReserveT, deposit.baseAnnualExtractionT / 365 * intervalDays), 0);
-        production = Math.min(production, sustainableCapacity);
-      } else if (hasDedicatedExtractor) {
-        production = 0;
-      }
-
-      const capacity = location.marketNeeds?.[id]?.storageCapacityT
-        ?? location.marketCapacity?.[id]
-        ?? Infinity;
+      const consumption = (location.consumptionPerDay[id] ?? 0) * elapsedDays;
       const populationUse = consumeLocalDemandStock(location, id, consumption);
       if (populationUse.reallocatedDevelopmentT > 0) {
         addActivity(state,
@@ -1867,40 +1484,8 @@ function processSixHourEconomy(state: GameState): void {
             + " to protect essential population consumption.",
           "economy");
       }
-      const stockAfterConsumption = location.inventory[id] ?? 0;
-      production = Math.min(production, Math.max(0, capacity - stockAfterConsumption));
-
-      // Debit only accepted output, while enforcing every deposit's own annual rate.
-      let remainingExtraction = production;
-      for (const deposit of matchingDeposits) {
-        const allowance = deposit.baseAnnualExtractionT / 365 * intervalDays;
-        const extracted = Math.min(remainingExtraction, allowance, deposit.remainingReserveT);
-        deposit.remainingReserveT = round3(deposit.remainingReserveT - extracted);
-        remainingExtraction = round3(Math.max(0, remainingExtraction - extracted));
-        if (remainingExtraction <= 0) break;
-      }
-      location.inventory[id] = round6(Math.max(0, (location.inventory[id] ?? 0) + production));
     }
-
-    // Facility faults use each installation's own commissioning or last
-    // completed service date. A repaired installation receives a fresh grace window.
-    for (const facility of location.facilities) {
-      const serviceReferenceHours = facility.lastServicedAtHours ?? facility.commissionedAtHours;
-      const ageDays = (state.simHours - serviceReferenceHours) / 24;
-      if (facility.failureStartedAtHours !== undefined) {
-        const graceDays = (state.simHours - facility.failureStartedAtHours) / 24;
-        if (graceDays > 28) facility.condition = round3(Math.max(0, facility.condition - 0.002));
-        continue;
-      }
-      if (ageDays >= 20) {
-        const dailyChance = ageDays < 30 ? 0.0001 : 0.00025;
-        if (nextRandom(state) < dailyChance / 96) {
-          facility.failureStartedAtHours = state.simHours;
-          facility.replacementPartsRequiredT = 1;
-          addActivity(state, `${facility.name} at ${location.name} has a component fault. Replacement parts are required within 28 days.`, "economy");
-        }
-      }
-    }
+    processProductiveCapacityTick(location, elapsedHours, state.simHours);
   }
 }
 
@@ -2198,7 +1783,6 @@ function processAICompanyReview(state: GameState): void {
   }
   refreshAICompanyMarketOrders(state);
 }
-
 
 const isActiveColonyProcurementOrder = (order: ColonyProcurementOrder) =>
   order.status === "open" || order.status === "partial";
@@ -2505,6 +2089,42 @@ function processWeeklyReview(state: GameState): void {
     if (cdlReport.nextCdlEligible) {
       addActivity(state, `${location.name} meets the capability thresholds for CDL ${Math.min(5, colony.cdl + 1)}. Further investment and administrative approval are required.`, "economy");
     }
+
+    const observation = observeColonyLocation(state, location);
+    if (observation) {
+      const assessment = assessColony(observation);
+      const evaluation = evaluateColonyGoals(observation);
+      const planning = planColonyGoals(observation, evaluation);
+      const previousController = colony.controllerState;
+      colony.controllerState = {
+        lastReviewedAtTick: state.simTick,
+        lastReviewedAtHours: state.simHours,
+        overallStatus: assessment.overallStatus,
+        highestPriority: evaluation.highestPriority,
+        primaryGoalId: evaluation.primaryGoalId,
+        goals: evaluation.goals.map((goal) => ({
+          id: goal.id, priority: goal.priority, subject: goal.subject,
+          utilityScore: goal.utilityScore, reasons: [...goal.reasons]
+        })),
+        plans: planning.plans.map((plan) => ({
+          goalId: plan.goalId, priority: plan.priority, subject: plan.subject,
+          status: plan.status, rationale: [...plan.rationale],
+          steps: plan.steps.map((step) => ({
+            id: step.id, kind: step.kind, description: step.description,
+            prerequisites: [...step.prerequisites], status: step.status
+          }))
+        }))
+      };
+      if (!previousController
+        || previousController.overallStatus !== assessment.overallStatus
+        || previousController.primaryGoalId !== evaluation.primaryGoalId) {
+        const subject = evaluation.goals[0]?.subject;
+        addActivity(state,
+          `${location.name} colony controller review: ${assessment.overallStatus}${subject ? ` · ${subject}` : " · no immediate intervention identified"}.`,
+          "economy");
+      }
+    }
+
     const reserveYears = location.deposits.filter((deposit) => deposit.discovered && deposit.remainingReserveT > 0)
       .map((deposit) => deposit.remainingReserveT / Math.max(0.001, deposit.baseAnnualExtractionT));
     if (reserveYears.length && Math.min(...reserveYears) < 4) {
@@ -2527,7 +2147,6 @@ function tickSimulation(state: GameState): void {
   // continuous progression. Events due between ticks resolve on this tick.
   processMarketOrderExpiries(state);
   processResourceSurveys(state);
-  processFacilityRepairs(state);
   processCargoContractDeadlines(state);
 
   for (const order of [...state.productionOrders]) {
@@ -2646,6 +2265,6 @@ export function createDiagnostics(state: GameState) {
     quarterHourBoundary: Math.abs(state.simHours * 4 - state.simTick) < 1e-7,
     colonyCount: state.locations.filter((location) => !!location.colony).length,
     depositTonnes: round3(state.locations.reduce((sum, location) => sum + location.deposits.reduce((total, deposit) => total + deposit.remainingReserveT, 0), 0)),
-    facilityCount: state.locations.reduce((sum, location) => sum + location.facilities.length, 0)
+    productiveCapacityCount: state.locations.reduce((sum, location) => sum + (location.productiveCapacities?.length ?? 0), 0)
   };
 }

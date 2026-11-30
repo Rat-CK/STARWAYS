@@ -143,9 +143,30 @@ export function calculateColonyIndicators(location: Location, simHours: number):
     : essentialResilience;
   const resilienceAndLogistics = logisticsResilience;
 
-  const adminBaseline = (colony.cdl / 5) * 65;
-  const researchCapacity = productiveCapacities.some((capacity) => capacity.capability === "research");
-  const administrationAndResearch = clamp(adminBaseline + (researchCapacity ? 20 : 0) + (finance.availableCapital > 50000 ? 15 : 0));
+  const projectExecutionScores = (location.productiveCapacityProjects ?? [])
+    .filter((project) => project.status !== "cancelled")
+    .map((project) => {
+      if (project.status === "commissioned") return 100;
+      if (project.status === "ready-to-commission") return 90;
+      if (project.status === "materials-ready") return 45;
+      if (project.status === "funded") return 25;
+      if (project.status === "planning") return 10;
+      const progress = project.constructionWorkerDaysRequired > 0
+        ? clamp(project.constructionWorkerDaysCompleted / project.constructionWorkerDaysRequired * 100)
+        : 0;
+      return 40 + progress * 0.5;
+    });
+  const projectExecution = projectExecutionScores.length > 0
+    ? projectExecutionScores.reduce((sum, score) => sum + score, 0) / projectExecutionScores.length
+    : 0;
+  const researchCapability = productiveCapacities.some((capacity) => capacity.capability === "research");
+  // Institutional maturity is assessed from observable research and project delivery,
+  // never the current CDL value that this indicator helps qualify.
+  const administrationAndResearch = clamp(
+    (colony.foundingGrantReceived ? 10 : 0)
+      + projectExecution * 0.55
+      + (researchCapability ? 35 : 0)
+  );
 
   return {
     populationAndCivic: round3(populationAndCivic),

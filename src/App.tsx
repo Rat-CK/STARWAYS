@@ -7,12 +7,12 @@ import {
   acceptCargoContract, acceptPeopleContract, advanceMinutes, boardPeopleContract, buyShip, cancelMarketOrder, commissionShip, completeCargoContract,
   formatDuration, formatGameClock, formatGameDate, getCargoLoadLimit, getShipFuelCapacity, calculateShipJourney, setShipSailOrientation, refuelShip,
   getDesign, getMarketPrice, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, sellCargoToMarket,
-  startAutomatedRoute, startFacilityRepair, startResourceSurvey, stopAutomatedRoute
+  startAutomatedRoute, startResourceSurvey, stopAutomatedRoute
 } from "./sim/engine";
 import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./sim/seed";
 import { CELESTIAL_BODIES, getEconomicLocationsForBody } from "./sim/celestialBodies";
 import { deserializeGameState, SAVE_KEY, serializeGameState } from "./sim/persistence";
-import { FACILITY_DEFINITIONS, getDepositLifeYears } from "./sim/economy";
+import { getDepositLifeYears } from "./sim/economy";
 import { quoteMarketPurchase } from "./sim/markets";
 import { marketHistoryKey } from "./sim/marketHistory";
 import { getMarketAvailableStock, getMarketSurplusTargetT, getStockBuckets } from "./sim/inventory";
@@ -25,6 +25,22 @@ type Page = "system" | "worlds" | "colonies" | "markets" | "contracts" | "econom
 const currency = (value: number) => `₡ ${Math.round(value).toLocaleString("en-GB")}`;
 const tonnes = (value: number) => `${value.toLocaleString("en-GB", { maximumFractionDigits: 1 })} t`;
 const minutesPerDay = 1440;
+
+type LocationCapacity = NonNullable<Location["productiveCapacities"]>[number];
+function capacityOutputTotal(capacity: LocationCapacity, field: "baseOutputPerDay" | "effectiveOutputPerDay"): number {
+  return Object.values(capacity[field]).reduce((sum, amount) => sum + Math.max(0, amount ?? 0), 0);
+}
+function capacityOutputLabel(capacity: LocationCapacity): string {
+  const outputs = Object.entries(capacity.effectiveOutputPerDay)
+    .filter(([, amount]) => (amount ?? 0) > 0)
+    .map(([id, amount]) => `${COMMODITIES.find((item) => item.id === id)?.shortName ?? id} ${(amount ?? 0).toFixed(3)} t/day`);
+  return outputs.length ? outputs.join(" · ") : "Research or strategic capability";
+}
+function capacityPerformanceLabel(capacity: LocationCapacity): string {
+  const rated = capacityOutputTotal(capacity, "baseOutputPerDay");
+  const effective = capacityOutputTotal(capacity, "effectiveOutputPerDay");
+  return rated > 0 ? `${Math.min(100, effective / rated * 100).toFixed(0)}% EFFECTIVE` : "RESEARCH";
+}
 const WORLD_FLAVOUR: Record<string, string> = {
   sol: "The system’s constant, indifferent source of light and energy.",
   mercury: "A scorched world of extremes, where sunlight is an industrial hazard.",
@@ -468,15 +484,16 @@ function App() {
                   )}
                   {informationTab === "colony" && (
                     selectedLocation.colony ? <div className="intel-section">
-                      <div className="panel-top compact"><div><span className="eyebrow">COLONY ADMINISTRATION · {selectedLocation.kind.toUpperCase()}</span><h3>{selectedLocation.name}</h3><p>{selectedLocation.population.toLocaleString("en-GB")} population · {selectedLocation.facilities.length} facilities</p></div><span className="cdl-pill">CDL {selectedLocation.colony.cdl}</span></div>
+                      <div className="panel-top compact"><div><span className="eyebrow">COLONY ADMINISTRATION · {selectedLocation.kind.toUpperCase()}</span><h3>{selectedLocation.name}</h3><p>{selectedLocation.population.toLocaleString("en-GB")} population · {selectedLocation.productiveCapacities?.length ?? 0} productive capabilities</p></div><span className="cdl-pill">CDL {selectedLocation.colony.cdl}</span></div>
                       <div className="intel-metric-grid">
                         <div><span>POPULATION</span><strong>{selectedLocation.population.toLocaleString("en-GB")}</strong></div>
                         <div><span>KNOWN DEPOSITS</span><strong>{selectedLocation.deposits.filter((deposit) => deposit.discovered).length}</strong></div>
-                        <div><span>FACILITIES</span><strong>{selectedLocation.facilities.length}</strong></div>
+                        <div><span>CAPABILITIES</span><strong>{selectedLocation.productiveCapacities?.length ?? 0}</strong></div>
                         <div><span>POWER BALANCE</span><strong>{selectedLocation.energy ? `${(selectedLocation.energy.generationMwhPerWeek - selectedLocation.energy.consumptionMwhPerWeek >= 0 ? "+" : "") + (selectedLocation.energy.generationMwhPerWeek - selectedLocation.energy.consumptionMwhPerWeek).toFixed(1)} MWh/wk` : "N/A"}</strong></div>
                       </div>
-                      <div className="section-line"><span>INDUSTRIAL STATUS</span><strong>{selectedLocation.facilities.filter((facility) => facility.productionEnabled && facility.condition > 0 && !facility.lastBlockedReason).length} / {selectedLocation.facilities.length} ACTIVE</strong></div>
-                      {selectedLocation.facilities.map((facility) => <div className="colony-facility-row" key={facility.id}><div><strong>{facility.name}</strong><small>{facility.operatingMode.toUpperCase()} · {Math.round(facility.condition * 100)}% condition</small></div><span className={facility.productionEnabled && facility.condition > 0 && !facility.lastBlockedReason ? "positive" : "negative"}>{facility.lastBlockedReason ? facility.lastBlockedReason.replaceAll("-", " ").toUpperCase() : facility.productionEnabled ? "OPERATING" : "STOPPED"}</span></div>)}
+                      <div className="section-line"><span>PRODUCTIVE CAPABILITIES</span><strong>{selectedLocation.productiveCapacities?.length ?? 0} INSTALLED</strong></div>
+                      {(selectedLocation.productiveCapacities ?? []).map((capacity) => <div className="colony-facility-row" key={capacity.id}><div><strong>{capacity.capability.toUpperCase()}</strong><small>{capacityOutputLabel(capacity)}</small></div><span className={capacityOutputTotal(capacity, "effectiveOutputPerDay") > 0 || capacity.capability === "research" ? "positive" : "negative"}>{capacityPerformanceLabel(capacity)}</span></div>)}
+                      {!(selectedLocation.productiveCapacities?.length) && <p className="empty-note">No productive capacity is installed at this location.</p>}
                       <div className="section-line"><span>ESSENTIAL SUPPLIES</span><strong>LOCAL COVERAGE</strong></div>
                       {(["food", "water", "medicine"] as const).map((id) => { const item = COMMODITIES.find((commodity) => commodity.id === id)!; const stock = selectedLocation.inventory[id] ?? 0; const use = selectedLocation.consumptionPerDay[id] ?? 0; const days = use > 0 ? stock / use : Infinity; const target = selectedLocation.targetStock[id] ?? 0; const coverage = target > 0 ? Math.min(100, stock / target * 100) : stock > 0 ? 100 : 0; return <div className="colony-supply-row" key={id}><div><strong>{item.name}</strong><small>{tonnes(stock)} · {Number.isFinite(days) ? `${days.toFixed(1)} days cover` : "No recorded daily use"}</small></div><div className="progress-track"><i style={{width:`${coverage}%`}}/></div></div>; })}
                       <div className="finance-grid"><div><span>OPERATING FUNDS</span><strong>{currency(selectedLocation.colony.finances.operatingFunds)}</strong></div><div><span>COMMITTED FUNDS</span><strong>{currency(selectedLocation.colony.finances.committedFunds)}</strong></div><div><span>AVAILABLE CAPITAL</span><strong>{currency(selectedLocation.colony.finances.availableCapital)}</strong></div></div>
@@ -1091,7 +1108,7 @@ function App() {
                         <div className="world-linked-location-stats">
                           <div><span>POPULATION</span><strong>{location.population.toLocaleString("en-GB")}</strong></div>
                           <div><span>KNOWN DEPOSITS</span><strong>{location.deposits.filter((deposit) => deposit.discovered).length} / {location.deposits.length}</strong></div>
-                          <div><span>FACILITIES</span><strong>{location.facilities.length}</strong></div>
+                          <div><span>CAPABILITIES</span><strong>{location.productiveCapacities?.length ?? 0}</strong></div>
                           <div><span>POWER BALANCE</span><strong>{location.energy ? `${(location.energy.generationMwhPerWeek - location.energy.consumptionMwhPerWeek >= 0 ? "+" : "") + (location.energy.generationMwhPerWeek - location.energy.consumptionMwhPerWeek).toFixed(1)} MWh/wk` : "NOT MODELLED"}</strong></div>
                         </div>
                         <div className="panel-actions context-inline-actions">
@@ -1137,7 +1154,7 @@ function App() {
                   <div className="colony-overview-strip">
                     <div><span>TOTAL POPULATION</span><strong>{location.population.toLocaleString("en-GB")}</strong></div>
                     <div><span>AVAILABLE EMPLOYMENT</span><strong>{Math.max(0, (capacity?.employmentSlots ?? 0) - groups.contractWorkers - groups.rotationalWorkers).toLocaleString("en-GB")}</strong></div>
-                    <div><span>FACILITIES</span><strong>{location.facilities.length}</strong></div>
+                    <div><span>CAPABILITIES</span><strong>{location.productiveCapacities?.length ?? 0}</strong></div>
                     <div><span>KNOWN DEPOSITS</span><strong>{location.deposits.filter((deposit) => deposit.discovered).length}</strong></div>
                     <div><span>LOCAL POWER</span><strong>{location.energy ? `${(location.energy.generationMwhPerWeek - location.energy.consumptionMwhPerWeek >= 0 ? "+" : "") + (location.energy.generationMwhPerWeek - location.energy.consumptionMwhPerWeek).toFixed(1)} MWh/wk` : "N/A"}</strong></div>
                   </div>
@@ -1158,12 +1175,12 @@ function App() {
                   <div className="cdl-readiness"><div><span>NEXT LEVEL · CDL {Math.min(5, colony.cdl + 1)}</span><strong>{cdlReport.nextCdlReadiness.toFixed(1)}% readiness</strong></div><p>{cdlReport.nextCdlEligible ? "Capability thresholds met. Administrative approval and a funded development decision are still required." : cdlReport.unmetRequirements.join(" ")}</p></div>
                   <div className="colony-operational-columns">
                     <section>
-                      <div className="section-line"><span>LOCAL INDUSTRIAL CAPABILITY</span><strong>{location.facilities.length} FACILITIES</strong></div>
-                      {location.facilities.length === 0 && <p className="empty-note">No installed facilities currently support local production.</p>}
-                      {location.facilities.map((facility) => <div className="colony-facility-row" key={facility.id}>
-                        <div><strong>{facility.name}</strong><small>{facility.operatingMode.toUpperCase()} · {Math.round(facility.condition * 100)}% condition</small></div>
-                        <span className={facility.productionEnabled && facility.condition > 0 ? "positive" : "negative"}>{facility.lastBlockedReason ? facility.lastBlockedReason.replaceAll("-", " ").toUpperCase() : facility.productionEnabled ? "OPERATING" : "STOPPED"}</span>
+                      <div className="section-line"><span>LOCAL PRODUCTIVE CAPABILITY</span><strong>{location.productiveCapacities?.length ?? 0} INSTALLED</strong></div>
+                      {(location.productiveCapacities ?? []).map((capacity) => <div className="colony-facility-row" key={capacity.id}>
+                        <div><strong>{capacity.capability.toUpperCase()}</strong><small>{capacityOutputLabel(capacity)}</small></div>
+                        <span className={capacityOutputTotal(capacity, "effectiveOutputPerDay") > 0 || capacity.capability === "research" ? "positive" : "negative"}>{capacityPerformanceLabel(capacity)}</span>
                       </div>)}
+                      {!(location.productiveCapacities?.length) && <p className="empty-note">No installed productive capacity currently supports local output.</p>}
                     </section>
                     <section>
                       <div className="section-line"><span>ESSENTIAL SUPPLY COVERAGE</span><strong>LOCAL STOCK POSITION</strong></div>
@@ -1238,10 +1255,14 @@ function App() {
                   {!activeSurvey && undiscoveredDeposits.length === 0 && <p>No unclassified local targets remain. A survey cannot create additional deposits.</p>}
                   {localSurveyHistory.filter((mission) => mission.status !== "active").slice(-3).map((mission) => <small key={mission.id}>{mission.id}: {mission.status === "revealed" ? "resource target confirmed" : "no commercial reserve confirmed"}</small>)}
                 </div>}
-                <div className="section-line"><span>LOCAL FACILITIES</span><strong>{selectedLocation.facilities.length} INSTALLED · {tonnes(selectedLocation.inventory.machinery ?? 0)} MACHINE PARTS LOCAL</strong></div>
-                {selectedLocation.facilities.map((facility) => <div className="facility-row" key={facility.id}><div className="facility-icon"><Factory size={16}/></div><div><strong>{facility.name}</strong><small>{FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId)?.name ?? facility.definitionId}</small>{facility.activeBatch && <small>Batch: {facility.activeBatch.remainingHours <= 0 ? "complete · awaiting storage" : `${formatDuration(facility.activeBatch.remainingHours)} remaining`}</small>}{facility.repairCompletesAtHours !== undefined && <small>Repair underway · {formatDuration(Math.max(0, facility.repairCompletesAtHours - game.simHours))} remaining</small>}{facility.failureStartedAtHours !== undefined && facility.repairCompletesAtHours === undefined && <small className="facility-state">Failed · requires {(facility.replacementPartsRequiredT ?? 1).toFixed(2)} t Machine Parts</small>}{facility.lastBlockedReason && facility.lastBlockedReason !== "repairing" && <small className="facility-state">Paused: {facility.lastBlockedReason.replaceAll("-", " ")}</small>}</div><span>{facility.operatingMode.toUpperCase()}</span><b>{Math.round(facility.condition * 100)}%</b>{facility.failureStartedAtHours !== undefined && facility.repairCompletesAtHours === undefined && <button className="text-action" disabled={(selectedLocation.inventory.machinery ?? 0) + 0.0001 < (facility.replacementPartsRequiredT ?? 1)} onClick={() => perform(() => startFacilityRepair(game, selectedLocation.id, facility.id))}>Repair · { (facility.replacementPartsRequiredT ?? 1).toFixed(1)} t</button>}</div>)}
-                {selectedLocation.facilities.length === 0 && <p className="empty-note">No industrial facilities currently installed.</p>}
-                {selectedLocation.energy && <div className="energy-line"><Gauge size={15}/><span>POWER BALANCE</span><strong>{selectedLocation.energy.generationMwhPerWeek - selectedLocation.energy.consumptionMwhPerWeek >= 0 ? "+" : ""}{(selectedLocation.energy.generationMwhPerWeek - selectedLocation.energy.consumptionMwhPerWeek).toFixed(1)} MWh / week</strong><small>{selectedLocation.energy.storageMwh.toFixed(0)} / {selectedLocation.energy.storageCapacityMwh} MWh stored</small></div>}
+                <div className="section-line"><span>PRODUCTIVE CAPACITIES</span><strong>{selectedLocation.productiveCapacities?.length ?? 0} INSTALLED · {tonnes(selectedLocation.inventory.machinery ?? 0)} MACHINE PARTS LOCAL</strong></div>
+                {(selectedLocation.productiveCapacities ?? []).map((capacity) => <div className="colony-facility-row" key={capacity.id}><div><strong>{capacity.capability.toUpperCase()}</strong><small>{capacityOutputLabel(capacity)} · {capacity.workforceRequired.toFixed(1)} workforce required</small></div><span>{capacityPerformanceLabel(capacity)}</span></div>)}
+                {!(selectedLocation.productiveCapacities?.length) && <p className="empty-note">No productive capacities are currently installed.</p>}
+                {(selectedLocation.productiveCapacityProjects ?? []).length > 0 && <>
+                  <div className="section-line"><span>CAPACITY PROJECTS</span><strong>{selectedLocation.productiveCapacityProjects!.length} RECORDED</strong></div>
+                  {selectedLocation.productiveCapacityProjects!.map((project) => <div className="colony-facility-row" key={project.id}><div><strong>{project.capacity.capability.toUpperCase()}</strong><small>{project.id} · {project.status.replaceAll("-", " ")}</small></div><span>{project.constructionWorkerDaysRequired > 0 ? `${(project.constructionWorkerDaysCompleted / project.constructionWorkerDaysRequired * 100).toFixed(0)}% WORK COMPLETED` : project.status.toUpperCase()}</span></div>)}
+                </>}
+                <div className="energy-line"><Gauge size={15}/><span>POWER BALANCE</span><strong>{selectedLocation.energy.generationMwhPerWeek - selectedLocation.energy.consumptionMwhPerWeek >= 0 ? "+" : ""}{(selectedLocation.energy.generationMwhPerWeek - selectedLocation.energy.consumptionMwhPerWeek).toFixed(1)} MWh / week</strong><small>{selectedLocation.energy.storageMwh.toFixed(0)} / {selectedLocation.energy.storageCapacityMwh} MWh stored</small></div>}
               </div>
             </section>
             <aside className="panel event-panel">

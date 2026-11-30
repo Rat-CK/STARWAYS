@@ -207,7 +207,7 @@ export function createInitialState(): GameState {
   });
 
   const initialState: GameState = {
-    schemaVersion: 18,
+    schemaVersion: 19,
     simTick: 0,
     simHours: 0,
     credits: 400000,
@@ -357,16 +357,13 @@ export function createInitialState(): GameState {
     nextColonyProcurementOrderNumber: 1,
     randomSeed: 2080
   };
-  // Stage 2 compatibility mirror: create aggregate records from authored legacy
-  // installations once at seed time. The six-hour engine still runs the legacy
-  // facilities until Stage 3 switches production to aggregate capacity, so these
-  // mirrored records must not also be executed by the runtime yet.
+  // Convert authored installation data into aggregate capability records,
+  // then discard the legacy representation before runtime begins.
   for (const location of initialState.locations) {
     location.productiveCapacities = migrateFacilitiesToProductiveCapacities(
-      location.facilities,
-      FACILITY_DEFINITIONS,
-      INDUSTRY_RECIPES
+      location.facilities, FACILITY_DEFINITIONS, INDUSTRY_RECIPES
     );
+    location.facilities = [];
   }
 
   refreshCargoContractBoard(initialState, SHIP_DESIGNS);

@@ -195,6 +195,36 @@ export interface ColonyIndicators {
   updatedAtHours: number;
 }
 
+export type ColonyControllerPriority = "survival" | "future-security" | "growth";
+export interface ColonyControllerState {
+  lastReviewedAtTick: number;
+  lastReviewedAtHours: number;
+  overallStatus: "critical" | "strained" | "stable";
+  highestPriority: ColonyControllerPriority | null;
+  primaryGoalId: string | null;
+  goals: Array<{
+    id: string;
+    priority: ColonyControllerPriority;
+    subject: string;
+    utilityScore: number;
+    reasons: string[];
+  }>;
+  plans: Array<{
+    goalId: string;
+    priority: ColonyControllerPriority;
+    subject: string;
+    status: "ready" | "conditional" | "blocked";
+    rationale: string[];
+    steps: Array<{
+      id: string;
+      kind: string;
+      description: string;
+      prerequisites: string[];
+      status: "ready" | "conditional" | "blocked";
+    }>;
+  }>;
+}
+
 export interface ColonyFinances {
   operatingFunds: number;
   committedFunds: number;
@@ -219,6 +249,7 @@ export interface ColonyProfile {
   populationGroups?: PopulationGroups;
   capacities?: ColonyCapacities;
   indicators?: ColonyIndicators;
+  controllerState?: ColonyControllerState;
   naturalBirthsPerThousandAnnual?: number;
   naturalDeathsPerThousandAnnual?: number;
   immigrationPerThousandAnnual?: number;
@@ -326,6 +357,7 @@ export interface Location {
   productiveCapacityProjects?: ProductiveCapacityProject[];
   /** Optional relative development and installed planetary assets. */
   development?: SettlementDevelopment;
+  /** Legacy-save migration input only; empty in current runtime state. */
   facilities: FacilityInstance[];
   energy?: EnergyProfile;
   orbitalRadiusAU?: number;
@@ -592,7 +624,7 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 18;
+  schemaVersion: 19;
   marketPriceHistory: import("./marketHistory").MarketPriceHistory;
   marketTrades: MarketTrade[];
   nextMarketTradeNumber: number;
