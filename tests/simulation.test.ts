@@ -2690,8 +2690,10 @@ test("capacity projects require eligible capabilities, real funding, local mater
   assert.equal(capacity.installedCapitalCredits, 10000);
   assert.equal(luna.inventory.machinery, originalMachinery - 2);
   assert.equal(luna.inventory.metals, originalMetals - 4);
-  assert.equal(luna.productiveCapacities!.length, 1);
-  assert.equal(luna.productiveCapacities![0].capability, "agriculture");
+  assert.equal(luna.productiveCapacities!.length, initialCapacityCount + 1);
+  assert.ok(luna.productiveCapacities!.some((item) =>
+    item.id === capacity.id && item.capability === "agriculture"
+  ), "commissioning adds the new aggregate capacity alongside the seeded mirrors");
   assert.equal(luna.facilities.length, 7, "the transitional legacy production representation is not removed in this stage");
   assert.equal(luna.colony!.finances.committedFunds, initialCommittedCapital,
     "colony capital stops being committed once the asset is commissioned");
