@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "../src/sim/markets";
 import { COMMODITIES, createInitialState } from "../src/sim/seed";
-import { acceptCargoContract, acceptPeopleContract, advanceHours, boardPeopleContract, cancelMarketOrder, calculateShipJourney, setShipSailOrientation, getShipFuelCapacity, getDesign, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, refuelShip, sellCargoToMarket, startAutomatedRoute, startColonyFacilityRepair, startFacilityRepair, startResourceSurvey } from "../src/sim/engine";
+import { acceptCargoContract, acceptPeopleContract, advanceHours, advanceMinutes, boardPeopleContract, cancelMarketOrder, calculateShipJourney, setShipSailOrientation, getShipFuelCapacity, getDesign, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, refuelShip, sellCargoToMarket, startAutomatedRoute, startColonyFacilityRepair, startFacilityRepair, startResourceSurvey } from "../src/sim/engine";
 import { calculateTravel } from "../src/sim/travel";
 import { getLocationPositionAU } from "../src/sim/orbits";
 import { getJourneyPosition } from "../src/sim/travel";
@@ -2094,9 +2094,10 @@ test("colony executor starts only the current highest-priority failed-facility r
   const evaluation = evaluateColonyGoals(observation);
   const planning = planColonyGoals(observation, evaluation);
   assert.equal(evaluation.primaryGoalId, "survival-facility-" + facility.id);
-  const stale = executeColonyPlan({ ...initial, simHours: initial.simHours + 1 }, luna.id, evaluation, planning);
+  const staleInput = { ...initial, simHours: initial.simHours + 1 };
+  const stale = executeColonyPlan(staleInput, luna.id, evaluation, planning);
   assert.equal(stale.status, "rejected");
-  assert.equal(stale.state, initial);
+  assert.equal(stale.state, staleInput);
 
   const result = executeColonyPlan(initial, luna.id, evaluation, planning);
   assert.equal(result.status, "started");
@@ -2105,4 +2106,15 @@ test("colony executor starts only the current highest-priority failed-facility r
   assert.equal(duplicate.status, "rejected");
   assert.equal(duplicate.state, result.state);
   assert.match(duplicate.reason, /stale|priorities changed|already in progress/);
+});
+
+
+test("simulation advances on fixed 15-minute ticks and never skips a quiet tick", () => {
+  const initial = createInitialState();
+  assert.equal(advanceMinutes(initial, 0).simHours, 0, "zero elapsed time does not advance the clock");
+  const partialRequest = advanceMinutes(initial, 1);
+  assert.equal(partialRequest.simHours, 0.25, "a request within the first tick resolves at the next 15-minute boundary");
+  const hour = advanceHours(initial, 1);
+  assert.equal(hour.simHours, 1, "one hour consists of four processed 15-minute ticks");
+  assert.equal(advanceMinutes(hour, 15).simHours, 1.25, "subsequent advancement remains on the same tick grid");
 });
