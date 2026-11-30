@@ -1,3 +1,22 @@
+## Stage 4 — Market and logistics integration
+
+**Branch:** `feature/0.8-aggregate-productive-capacity`  
+**Status:** Aggregate production, physical stock reservations, local markets and existing freight workflows verified together under Node.js 24.
+
+Implemented and verified:
+- Aggregate output is added to the same physical location inventory used by the existing price, procurement and market-order systems. No parallel market stock is maintained.
+- New output can be listed for local sale. The unfilled sell quantity is marked as `marketReservedT`; physical tonnes remain in inventory until the existing market matching workflow executes.
+- Industrial process inputs are consumed only from unreserved surplus. Regression coverage confirms project-committed, market-reserved and freight-reserved tonnes remain unavailable to refining.
+- The earlier Stage 2 reservation fix preserves all three independent allocation buckets for the same commodity.
+- Location-specific physical inventories and planetary markets remain separate. Capacity production does not inspect remote stocks, dispatch freight or teleport goods; existing ship/cargo contracts and unloading remain responsible for inter-location movement.
+
+**Verification:** GitHub Actions run #706 at commit `7d27a9f2e316d002278e619f10f1282c023f6afc` passed all 110/110 simulation tests, TypeScript type-check and Vite production build under Node.js 24.
+
+Remaining:
+- Continue the colony progression rebuild using aggregate capacity and location-level development data in Stage 5.
+- Keep procurement and freight decisions within the colony controller (Stage 6); no new hard-coded transport route is introduced here.
+- Long-duration inter-location trade balance and stock flow are part of Stage 8 integrated verification.
+
 ## Stage 3 — Production and population-driven demand
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
