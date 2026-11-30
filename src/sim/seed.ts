@@ -1,5 +1,6 @@
 import type { CommodityDefinition, CommodityId, CommodityStock, GameState, Location, ShipDesign } from "./types";
-import { createDeposit } from "./economy";
+import { createDeposit, FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy";
+import { migrateFacilitiesToProductiveCapacities } from "./productiveCapacity";
 import { assertWorldCatalogueValid, WORLD_PROFILES } from "./worlds";
 import { assertCelestialCatalogueValid } from "./celestialBodies";
 import { refreshCargoContractBoard, refreshPeopleContractBoard } from "./contracts";
@@ -351,6 +352,18 @@ export function createInitialState(): GameState {
     nextColonyProcurementOrderNumber: 1,
     randomSeed: 2080
   };
+  // Stage 2 compatibility mirror: create aggregate records from authored legacy
+  // installations once at seed time. The six-hour engine still runs the legacy
+  // facilities until Stage 3 switches production to aggregate capacity, so these
+  // mirrored records must not also be executed by the runtime yet.
+  for (const location of initialState.locations) {
+    location.productiveCapacities = migrateFacilitiesToProductiveCapacities(
+      location.facilities,
+      FACILITY_DEFINITIONS,
+      INDUSTRY_RECIPES
+    );
+  }
+
   refreshCargoContractBoard(initialState, SHIP_DESIGNS);
   refreshPeopleContractBoard(initialState);
   return initialState;
