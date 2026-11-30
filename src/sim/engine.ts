@@ -1,7 +1,7 @@
 import { COMMODITIES, SHIP_DESIGNS } from "./seed";
 import { allocateConcurrentDeliveries, allocateProportionally, quoteMarketPurchase } from "./markets";
 import { FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy";
-import { calculateColonyIndicators, evaluateColonyCdl, updateColonyPopulation } from "./colonies";
+import { calculateColonyIndicators, evaluateColonyCdl, refreshPopulationDemand, updateColonyPopulation } from "./colonies";
 import type { AICompany, CargoTransportContract, CommodityId, FacilityDefinition, FacilityInstance, GameState, Location, MarketBidQuote, MarketOrder, PeoplePopulationSource, PeopleTransportContract, ColonyProcurementOrder, Ship, ShipDesign } from "./types";
 import { getContractReservedInboundT, refreshCargoContractBoard, refreshNextCargoContractDeadlineTick, refreshPeopleContractBoard, releaseCargoContractEscrow, releasePeopleContractEscrow } from "./contracts";
 import { consumeLocalDemandStock, getMarketAvailableStock, getMarketSurplusTargetT, releaseLocalStock, reserveLocalStock } from "./inventory";
@@ -11,6 +11,7 @@ import { marketHistoryKey, recordMarketPricePoint } from "./marketHistory";
 import { findCrossCompanyMatches } from "./marketOrderMatching";
 import { calculateShipTravel, calculateTravel, getJourneyPhase, getJourneyPosition, getJourneyVelocity, journeyFuelBurnBetween } from "./travel";
 import { tickToHours, durationHoursToTicks, addTicks, assertValidSimTick, SIM_TICK_MINUTES, SIM_TICKS_PER_DAY, SIM_TICKS_PER_SIX_HOURS, SIM_TICKS_PER_WEEK } from "./time";
+import { processProductiveCapacityTick } from "./capacityProduction";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const round6 = (value: number) => Math.round((value + Number.EPSILON) * 1_000_000) / 1_000_000;
@@ -1780,6 +1781,27 @@ function processSixHourEconomy(state: GameState): void {
   const intervalDays = elapsedHours / 24;
 
   for (const location of state.locations) {
+    // New games and migrated saves with an aggregate capacity catalogue use
+    // the capability engine. Only pre-Stage-2 saves without that field retain
+    // the legacy facility execution path until persistence migration is complete.
+    if (location.productiveCapacities !== undefined) {
+      refreshPopulationDemand(location);
+      for (const commodity of COMMODITIES) {
+        const id = commodity.id;
+        const consumption = (location.consumptionPerDay[id] ?? 0) * intervalDays;
+        const populationUse = consumeLocalDemandStock(location, id, consumption);
+        if (populationUse.reallocatedDevelopmentT > 0) {
+          addActivity(state,
+            location.name + " reallocated " + populationUse.reallocatedDevelopmentT.toFixed(3)
+              + " t of development-committed " + commodityDefinition(id).shortName
+              + " to protect essential population consumption.",
+            "economy");
+        }
+      }
+      processProductiveCapacityTick(location, elapsedHours, state.simHours);
+      continue;
+    }
+
     const powerFactors = calculateFacilityPowerFactors(location, elapsedHours);
     processFacilityBatches(state, location, powerFactors, elapsedHours);
 
