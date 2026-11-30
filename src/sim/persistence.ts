@@ -50,7 +50,7 @@ function mergeColonyProfile(seed: ColonyProfile | undefined, value: unknown): Co
     indicators: mergeRecord(base.indicators, old.indicators),
     consumptionPerPersonPerDay: mergeRecord(base.consumptionPerPersonPerDay, old.consumptionPerPersonPerDay),
     lastStrategicReviewTick: Number.isSafeInteger(old.lastStrategicReviewTick) && Number(old.lastStrategicReviewTick) >= 0
-      ? Number(old.lastStrategicReviewTick) : hoursToTicks(isFiniteNumber(old.lastStrategicReviewHours) ? old.lastStrategicReviewHours : 0),
+      ? Number(old.lastStrategicReviewTick) : Math.max(0, Math.ceil((isFiniteNumber(old.lastStrategicReviewHours) ? old.lastStrategicReviewHours : 0) * 4 - 1e-9)),
     expansionCooldownUntilTick: Number.isSafeInteger(old.expansionCooldownUntilTick) && Number(old.expansionCooldownUntilTick) >= 0
       ? Number(old.expansionCooldownUntilTick)  : Math.max(0, Math.ceil((isFiniteNumber(old.expansionCooldownUntilHours) ? old.expansionCooldownUntilHours : 0) * 4 - 1e-9))
   } as ColonyProfile;
@@ -433,7 +433,7 @@ function isMarketTrade(value: unknown): value is MarketTrade {
       ...(contract.workEndsAtHours !== undefined && !Number.isSafeInteger(contract.workEndsAtTick)
         ? { workEndsAtTick: Math.max(fresh.simTick, Math.ceil(contract.workEndsAtHours * 4 - 1e-9)) } : {}),
       ...(contract.lastReturnAttemptHours !== undefined && !Number.isSafeInteger(contract.lastReturnAttemptTick)
-        ? { lastReturnAttemptTick: Math.max(0, hoursToTicks(contract.lastReturnAttemptHours)) } : {})
+        ? { lastReturnAttemptTick: Math.max(0, Math.ceil(contract.lastReturnAttemptHours * 4 - 1e-9)) } : {})
     }));
   }
   if (Array.isArray(saved.colonyProcurementOrders)) {
