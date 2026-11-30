@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeftRight, ArrowUpRight, CalendarClock, ClipboardList, Factory, Gauge, Info, Package,
-  PackageCheck, Pause, Play, Rocket, ShoppingCart, Ship as ShipIcon, X
+  PackageCheck, Pause, Play, RefreshCw, Rocket, ShoppingCart, Ship as ShipIcon, X
 } from "lucide-react";
 import {
   acceptCargoContract, acceptPeopleContract, advanceMinutes, boardPeopleContract, buyShip, cancelMarketOrder, commissionShip, completeCargoContract,
@@ -9,7 +9,7 @@ import {
   getDesign, getMarketPrice, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, sellCargoToMarket,
   startAutomatedRoute, startFacilityRepair, startResourceSurvey, stopAutomatedRoute
 } from "./sim/engine";
-import { COMMODITIES, SHIP_DESIGNS } from "./sim/seed";
+import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./sim/seed";
 import { CELESTIAL_BODIES, getEconomicLocationsForBody } from "./sim/celestialBodies";
 import { deserializeGameState, SAVE_KEY, serializeGameState } from "./sim/persistence";
 import { FACILITY_DEFINITIONS, getDepositLifeYears } from "./sim/economy";
@@ -305,6 +305,40 @@ function App() {
     setPaused(true);
     setGame((current) => advanceMinutes(current, minutes));
   }
+  function startNewGame() {
+    const confirmed = window.confirm(
+      "Start a new STARWAYS campaign? This will replace your current autosaved campaign with a fresh start in 2080. This cannot be undone."
+    );
+    if (!confirmed) return;
+
+    const freshGame = createInitialState();
+    try { localStorage.setItem(SAVE_KEY, serializeGameState(freshGame)); } catch { /* Local saves are optional. */ }
+    setGame(freshGame);
+    setPage("system");
+    setPaused(true);
+    setSpeed(1);
+    setNotice("New campaign started in 2080. The simulation is paused and ready for a fresh playtest.");
+    setMarketLocationId("earth-surface");
+    setMarketPurchaseQuantity(1);
+    setMarketOrderCommodity("food");
+    setMarketOrderSide("buy");
+    setMarketOrderQuantity(1);
+    setMarketOrderLimitPrice(0);
+    setSelectedWorldId("mars");
+    setSelectedLocationId("luna-surface");
+    setSelectedBodyId("luna");
+    setInformationTab("world");
+    setMarketChartRange(30);
+    setSelectedShipId("");
+    setContractShipId("SW-001");
+    setDestinationId("luna-surface");
+    setCargoId("food");
+    setCargoQuantity(1);
+    setRouteDestinationId("luna-surface");
+    setRouteManifest({ food: 1, water: 5, medicine: 0, "raw-metals": 0, "rare-metals": 0, volatiles: 0, "raw-fuels": 0, metals: 0, machinery: 0, "habitation-parts": 0, "ship-parts": 0, "refined-fuels": 0, "luxury-1": 0, "luxury-2": 0, "luxury-3": 0 });
+    setRouteReturnManifest({ food: 0, water: 0, medicine: 0, "raw-metals": 0, "rare-metals": 0, volatiles: 0, "raw-fuels": 0, metals: 0, machinery: 0, "habitation-parts": 0, "ship-parts": 0, "refined-fuels": 0, "luxury-1": 0, "luxury-2": 0, "luxury-3": 0 });
+    setRepeatRoute(true);
+  }
   function submitMarketOrder() {
     perform(() => placeMarketOrder(game, marketLocation.id, marketOrderCommodity, marketOrderSide, marketOrderQuantity, marketOrderLimit));
   }
@@ -362,6 +396,7 @@ function App() {
           {tabs.map((tab) => <button key={tab.id} className={page === tab.id ? "active" : ""} onClick={() => setPage(tab.id)}>{tab.label}</button>)}
         </nav>
         <div className="capital-chip"><span>AVAILABLE CAPITAL</span><strong>{currency(game.credits)}</strong></div>
+        <button className="time-play" onClick={startNewGame} title="Start a fresh campaign"><RefreshCw size={14}/><span>New Game</span></button>
       </header>
 
       <section className="timebar">
