@@ -181,6 +181,10 @@ export interface EnergyProfile {
 }
 export interface StockAllocation {
   developmentCommittedT: number;
+  /** Physical stock reserved by active market sell orders; remains in the local stockpile. */
+  marketReservedT?: number;
+  /** Physical stock reserved by accepted freight contracts; remains in the local stockpile. */
+  freightReservedT?: number;
 }
 
 export interface Location {
@@ -190,9 +194,8 @@ export interface Location {
   kind: LocationKind;
   logistics?: MarketLogistics;
   inventory: CommodityStock;
-  /** Allocation metadata over inventory; never a second physical stock pool. */
+  /** Reservation/allocation metadata over inventory; never a second physical stock pool. */
   stockAllocations?: Partial<Record<CommodityId, StockAllocation>>;
-  companyInventory: CommodityStock;
   targetStock: CommodityStock;
   marketCapacity: CommodityStock;
   productionPerDay: Partial<Record<CommodityId, number>>;
@@ -220,12 +223,6 @@ export interface AICompany {
   dailyOperatingCostCredits: number;
   lastMarketReviewHours: number;
   active: boolean;
-  /** Physical goods owned by this company, indexed by local warehouse. */
-  warehouseInventory?: Record<string, Partial<Record<CommodityId, number>>>;
-  /** Aggregate physical storage available to this company across local warehouses. */
-  warehouseCapacityT?: number;
-  /** Quantity-weighted acquisition cost per tonne for each local warehouse commodity. */
-  warehouseAverageCostCreditsPerT?: Record<string, Partial<Record<CommodityId, number>>>;
 }
 export type PropulsionFamily = "Solar" | "Chemical" | "Nuclear" | "Ion";
 export type JourneyPhase = "acceleration" | "coasting" | "braking" | "approach" | "docking";
