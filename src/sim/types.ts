@@ -187,6 +187,32 @@ export interface StockAllocation {
   freightReservedT?: number;
 }
 
+export type ProductiveCapability =
+  | "agriculture"
+  | "water"
+  | "extraction"
+  | "refining"
+  | "manufacturing"
+  | "medicine"
+  | "research";
+
+/**
+ * Aggregate installed capability at an economic location.
+ * Rates are physical tonnes per simulation day at reference conditions.
+ * This deliberately has no per-facility identity or operating-state list.
+ */
+export interface ProductiveCapacity {
+  id: string;
+  capability: ProductiveCapability;
+  baseOutputPerDay: Partial<Record<CommodityId, number>>;
+  effectiveOutputPerDay: Partial<Record<CommodityId, number>>;
+  inputPerDay: Partial<Record<CommodityId, number>>;
+  energyMwhPerWeek: number;
+  workforceRequired: number;
+  installedAtTick: number;
+  recipeId?: string;
+}
+
 export interface Location {
   id: string;
   name: string;
@@ -204,6 +230,8 @@ export interface Location {
   population: number;
   colony?: ColonyProfile;
   deposits: ResourceDeposit[];
+  /** Aggregate productive capability; legacy facilities are migration input only. */
+  productiveCapacities?: ProductiveCapacity[];
   facilities: FacilityInstance[];
   energy?: EnergyProfile;
   orbitalRadiusAU?: number;
