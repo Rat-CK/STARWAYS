@@ -1,6 +1,5 @@
 import { COMMODITIES } from "./seed";
 import type { Location } from "./types";
-import { hoursToTicks } from "./time";
 
 /**
  * Rebuild market demand from physical stock, consumption, storage and colony
