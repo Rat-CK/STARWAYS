@@ -62,7 +62,7 @@ Remaining:
 ## Stage 5 — Colony Development Level rebuild
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Status:** Six-indicator CDL evaluation uses aggregate capabilities and scale-relative civic capacity; a circular administration/research score has been removed. Numeric balancing remains provisional.
+**Status:** Six-indicator CDL evaluation uses aggregate capabilities and scale-relative civic capacity; a circular administration/research score has been removed. Provisional indicator weights, project-execution scores and progression gates now live in an injectable editable policy (`src/sim/colony-ai/configuration/cdl-policy.ts`), separate from calculation logic.
 
 Implemented:
 - Preserved the six separate minimum-gate indicators and next-level eligibility requirements.
