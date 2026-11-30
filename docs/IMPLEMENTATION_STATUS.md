@@ -1,7 +1,7 @@
 ## Stage 2 — Productive capacities
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Status:** Aggregate capacity investment and seed compatibility foundation implemented; active production remains on the legacy path until Stage 3.
+**Status:** Aggregate capacity investment and seed compatibility foundation implemented and verified under Node.js 24; active production remains on the legacy path until Stage 3.
 
 Implemented:
 - Added aggregate investment-project state and lifecycle without per-building identities: planning, partial/full funding, local materials-ready, construction, ready-to-commission, commissioned and cancelled.
@@ -13,6 +13,8 @@ Implemented:
 - Seed creation performs a one-time conversion of the seven Luna legacy installations into aggregate capacity records. The seven facility records remain unchanged as a temporary compatibility source; the six-hour engine continues executing only the legacy route until Stage 3.
 - Fixed development reservation updates so they preserve any simultaneous market and freight reservations in the same stock account.
 
+**Verification:** GitHub Actions run #657 at commit `85fc273b8f4bb7956055e3c721328d1486bd2e15` passed all 104/104 simulation tests, TypeScript type-check and Vite production build under Node.js 24.
+
 Remaining:
 - Move production, extraction and energy/workforce/input/storage constraints to the aggregate engine in Stage 3; do not execute the seed mirror before then.
 - Populate class-specific capacity potential and investment cost/rates only when workbook OPEN parameters are agreed.
@@ -22,7 +24,7 @@ Remaining:
 ## Stage 1 — Development model
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Status:** Core development model implemented and verified under Node.js 24. Numerical class values remain intentionally OPEN; funded project execution is connected through the next productive-capacity stage.
+**Status:** Core development model implemented and verified under Node.js 24. Numerical class values remain intentionally OPEN; capacity-project funding and construction are represented in Stage 2, while settlement-level percentage progression remains a separate OPEN policy.
 
 Implemented:
 - Added separate location-level development state and class-specific, data-driven development parameters. No class values are populated while the workbook's machinery, population/service, infrastructure and scale parameters remain OPEN.
