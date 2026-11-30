@@ -1,7 +1,7 @@
 import type { CargoTransportContract, CommodityId, GameState, PeopleTransportContract, PeopleTransportPurpose, ShipDesign } from "./types";
 import { getMarketAvailableStock } from "./inventory";
 import { calculateTravel } from "./travel";
-import { addTicks, durationHoursToTicks } from "./time";
+import { addTicks, durationHoursToTicks, SIM_TICKS_PER_30_DAYS } from "./time";
 
 interface ContractCommoditySeed {
   commodityId: CommodityId;
@@ -162,7 +162,7 @@ const PEOPLE_CONTRACT_SEEDS: Array<{
   { purpose: "passenger", passengerCount: 3, rewardCredits: 2_400 },
   { purpose: "workforce", passengerCount: 4, rewardCredits: 5_000 }
 ];
-const PEOPLE_OFFER_COOLDOWN_HOURS = 30 * 24;
+const PEOPLE_OFFER_COOLDOWN_TICKS = SIM_TICKS_PER_30_DAYS;
 const MAX_PEOPLE_CONTRACT_HISTORY = 300;
 
 export function isOpenPeopleContract(status: PeopleTransportContract["status"]): boolean {
@@ -186,7 +186,7 @@ export function refreshPeopleContractBoard(state: GameState): void {
       const recentlyPublished = state.peopleContracts.some((contract) =>
         contract.destinationId === destination.id
         && contract.purpose === seed.purpose
-        && state.simHours - contract.createdAtHours < PEOPLE_OFFER_COOLDOWN_HOURS
+        && state.simTick - (contract.createdAtTick ?? Math.floor(contract.createdAtHours * 4)) < PEOPLE_OFFER_COOLDOWN_TICKS
       );
       if (alreadyOpen || recentlyPublished || origin.population < seed.passengerCount) continue;
 
@@ -217,6 +217,7 @@ export function refreshPeopleContractBoard(state: GameState): void {
         passengerCount: seed.passengerCount,
         rewardCredits: seed.rewardCredits,
         createdAtHours: state.simHours,
+        createdAtTick: state.simTick,
         departureDeadlineHours: state.simHours + 5 * 24,
         arrivalDeadlineHours: state.simHours + 18 * 24,
         departureDeadlineTick: addTicks(state.simTick, durationHoursToTicks(5 * 24)),
