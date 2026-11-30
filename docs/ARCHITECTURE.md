@@ -15,11 +15,10 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 - `src/sim/markets.ts` — marginal purchase quotes and proportional same-minute delivery allocation.
 - `src/sim/marketOrderMatching.ts` — pure deterministic cross-company price-time matching; settlement remains in the engine.
 - `src/sim/marketHistory.ts` — bounded daily local price observations.
-- `src/sim/companyWarehouse.ts` — finite AI warehouse stock, weighted acquisition cost and sell-stock reservations.
 - `src/sim/transactions.ts` — atomic physical commodity transfers.
 - `src/sim/procurement.ts` — extracted local market demand-profile policy.
 - `src/sim/contracts.ts` — colony-funded freight-board generation, inbound-capacity reservations and escrow release.
-- `src/sim/persistence.ts` — whole-state JSON serialization, seeded-default migration, and validation of saved contracts, market orders, local price history, AI warehouse state and market trade history.
+- `src/sim/persistence.ts` — whole-state JSON serialization, seeded-default migration, and validation of saved contracts, market orders, local price history and market trade history, including migration of legacy stock accounts into the shared location stockpile.
 - `src/sim/engine.ts` — physical inventory operations, market transactions, ship control, freight-contract transitions, integer tick clock and scheduled processing.
 - `src/components/mapNavigation.ts` — pure cursor-anchored zoom and viewport-centering transforms used by the strategic system map.
 - `src/components/SolarSystemView.tsx` — orbital plotting, planetary positions, asteroid depots, ship tracks and selection.
@@ -51,17 +50,17 @@ Facility maintenance design: commissioning establishes a 30-day due interval; su
 
 ## Physical inventory and market settlement
 
-Goods exist in a local market inventory, company inventory, finite AI warehouse, ship manifest or an explicitly modelled production/deposit state. Transfers use a shared atomic transaction service: quantity is removed from one physical account and added to the next exactly once, while rejected transfers leave both accounts unchanged.
+Each economic location has exactly one physical local stockpile. Every ship has its own independent physical cargo inventory. Goods move between a location stockpile and a ship only through an atomic transfer; production and deposits are explicit sources. Development, market and freight reservations are metadata over the stockpile and never create or move goods.
 
 Market purchase quotes price successive quantities at marginal stock-coverage bands. Same-minute arrivals at a destination/commodity are cleared together so suppliers share scarce demand proportionally. The market accepts only eligible quantities within local demand and capacity; rejected cargo remains aboard. Contract-reserved inbound capacity is excluded from ordinary market deliveries.
 
-Each location also has an executable order book. Buy orders escrow funds; sell orders reserve uncommitted physical company stock. Player and AI orders cross between distinct companies using deterministic price-time priority, partial fills and the earlier resting order's price. AI buy orders may also acquire local market stock within their available funds and finite warehouse capacity. AI sell orders are backed by reserved warehouse stock and use weighted acquisition cost plus a configured minimum margin to set their limit price. Self-trading is prohibited. Unfilled buy escrow and sell stock are returned to the owning account on expiry; AI sell reservations also preserve and restore their cost basis.
+Each location also has one executable order book. Buy orders escrow funds; sell orders reserve uncommitted tonnes in the same local stockpile. Player and AI orders cross between distinct companies using deterministic price-time priority, partial fills and the earlier resting order's price. Buy orders settle only when a compatible buyer vessel is docked; purchased goods transfer directly into that ship's cargo. Sell-order fills remove reserved stock from the location stockpile and credit the seller. Self-trading is prohibited. Unfilled buy escrow is refunded and unfilled sell reservations are released on expiry or withdrawal.
 
-Rival companies maintain local warehouses and participate in both sides of the market. They do not create stock or funds: receipts update the warehouse ledger and weighted average cost, sell orders remove physical inventory into reservation, and settlement transfers the exact quantity to the buyer. Speculative market buying is constrained by warehouse capacity and avoids goods already committed to fleet cargo. Local price history records daily stock and marginal prices separately by location and commodity (180-point history); the Markets screen shows recent observations and the latest ten settled local trades. The persistent trade tape records counterparties, quantities, execution prices and values and is bounded to 300 entries.
+Rival companies participate in both sides of the same local order book. They do not create stock or funds: sell orders reserve existing local stockpile goods, while buy orders escrow funds and require a docked company vessel for physical collection. Acquired goods transfer directly into the collecting ship's independent cargo inventory; there is no company warehouse or parallel stock account. Local price history records daily stock and marginal prices separately by location and commodity (180-point history); the Markets screen shows recent observations and the latest ten settled local trades. The persistent trade tape records counterparties, quantities, execution prices and values and is bounded to 300 entries.
 
 ## Competing companies
 
-The seeded rival carriers maintain their own funds, operating reserves, fleets, local warehouses and warehouse capacity. They participate in freight and colony procurement, buy local stock and publish sell orders backed by physically reserved goods. Their market transactions use the same price-time matching, escrow and inventory settlement path as player orders. AI warehouse receipts maintain weighted acquisition cost; sell prices protect a configured minimum margin. This is a bounded Alpha-scale trading controller, not a complete simulation of extractors, processors, investment portfolios or complex commercial strategies.
+The seeded rival carriers maintain their own funds, operating reserves and fleets. They participate in freight and colony procurement, buy local stock and publish sell orders backed by physically reserved goods. Their market transactions use the same price-time matching, escrow and inventory settlement path as player orders. AI sell prices protect a configured minimum margin. This is a bounded Alpha-scale trading controller, not a complete simulation of extractors, processors, investment portfolios or complex commercial strategies.
 
 ## One-off physical freight contracts
 
@@ -69,8 +68,8 @@ The Alpha freight-board slice is implemented as a separate contract obligation r
 
 1. A colony publishes an offer only when the origin has enough physical market stock, the destination has receiving capacity and the colony can fund the reward.
 2. The reward moves from available colony capital into committed funds as escrow.
-3. Acceptance moves the required goods from origin market stock into company inventory, reserving them at the origin without loading the ship.
-4. Pickup transfers the reserved quantity from company inventory into the assigned ship manifest.
+3. Acceptance reserves the required goods in the origin stockpile without moving them or loading the ship.
+4. Pickup transfers the reserved quantity from the origin stockpile into the assigned ship's independent cargo inventory.
 5. The ship can depart only after pickup and is constrained to the contract destination.
 6. At arrival, the destination receives the contracted physical goods and escrow is credited to the carrier only when the deadline, manifest and capacity checks pass.
 7. Expired or breached jobs release escrow back to the issuer; uncollected reserved stock is returned to the origin. A late-delivery breach leaves the physical cargo with the carrier.
@@ -87,7 +86,7 @@ The primary navigation exposes System, Worlds, Colonies, Markets, Economy, Compa
 
 ## Persistence and validation
 
-The browser application saves state locally through the shared persistence adapter. Automated tests cover round-trip preservation of dynamic inventories, deposits, facilities, colony finances/population, ships and manifests, companies, AI warehouse capacity/cost basis, shipyard stock, production orders, contract escrow, market orders, price history, the bounded trade tape and simulation counters. Legacy saves receive current schema defaults without inheriting phantom new-game escrow offers; corrupt saves fall back to a fresh scenario. Browser restart/manual validation and broader no-duplication invariants remain outstanding. The deterministic invariant suite now advances the same seeded world through 1-, 5- and 10-year checkpoints; detailed metric reports and multi-seed balance analysis remain outstanding.
+The browser application saves state locally through the shared persistence adapter. Automated tests cover round-trip preservation of dynamic inventories, deposits, facilities, colony finances/population, ships and manifests, companies, legacy stock-account migration, shipyard stock, production orders, contract escrow, market orders, price history, the bounded trade tape and simulation counters. Legacy saves receive current schema defaults without inheriting phantom new-game escrow offers; corrupt saves fall back to a fresh scenario. Browser restart/manual validation and broader no-duplication invariants remain outstanding. The deterministic invariant suite now advances the same seeded world through 1-, 5- and 10-year checkpoints; detailed metric reports and multi-seed balance analysis remain outstanding.
 
 Run locally:
 
