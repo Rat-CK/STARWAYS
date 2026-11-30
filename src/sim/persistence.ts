@@ -3,6 +3,7 @@ import type {
 } from "./types";
 import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./seed";
 import { normaliseStockAllocations } from "./inventory";
+import { assertValidSimTick, hoursToTicks } from "./time";
 
 export const SAVE_KEY = "starways-save-v1";
 const CURRENT_SCHEMA_VERSION = 17;
@@ -47,7 +48,11 @@ function mergeColonyProfile(seed: ColonyProfile | undefined, value: unknown): Co
     populationGroups: mergeRecord(base.populationGroups, old.populationGroups),
     capacities: mergeRecord(base.capacities, old.capacities),
     indicators: mergeRecord(base.indicators, old.indicators),
-    consumptionPerPersonPerDay: mergeRecord(base.consumptionPerPersonPerDay, old.consumptionPerPersonPerDay)
+    consumptionPerPersonPerDay: mergeRecord(base.consumptionPerPersonPerDay, old.consumptionPerPersonPerDay),
+    lastStrategicReviewTick: Number.isSafeInteger(old.lastStrategicReviewTick) && Number(old.lastStrategicReviewTick) >= 0
+      ? Number(old.lastStrategicReviewTick) : hoursToTicks(isFiniteNumber(old.lastStrategicReviewHours) ? old.lastStrategicReviewHours : 0),
+    expansionCooldownUntilTick: Number.isSafeInteger(old.expansionCooldownUntilTick) && Number(old.expansionCooldownUntilTick) >= 0
+      ? Number(old.expansionCooldownUntilTick) : hoursToTicks(isFiniteNumber(old.expansionCooldownUntilHours) ? old.expansionCooldownUntilHours : 0)
   } as ColonyProfile;
 }
 
@@ -118,6 +123,7 @@ function isPeopleContract(value: unknown): value is PeopleTransportContract {
     && (value.employmentTermHours === undefined || (isFiniteNumber(value.employmentTermHours) && value.employmentTermHours > 0))
     && (value.workEndsAtHours === undefined || isFiniteNumber(value.workEndsAtHours))
     && (value.lastReturnAttemptHours === undefined || isFiniteNumber(value.lastReturnAttemptHours))
+    && (value.lastReturnAttemptTick === undefined || (Number.isSafeInteger(value.lastReturnAttemptTick) && Number(value.lastReturnAttemptTick) >= 0))
     && (value.breachedAtHours === undefined || isFiniteNumber(value.breachedAtHours))
     && (value.boardedAtHours === undefined || isFiniteNumber(value.boardedAtHours))
     && (value.arrivedAtHours === undefined || isFiniteNumber(value.arrivedAtHours))
@@ -233,9 +239,11 @@ export function deserializeGameState(raw: string | null): GameState {
   if (isFiniteNumber(saved.simHours) && saved.simHours >= 0) fresh.simHours = saved.simHours;
   // Older saves retain their exact displayed time; the first new tick advances
   // to the next quarter-hour boundary without inventing elapsed work.
-  fresh.simTick = isFiniteNumber(saved.simTick) && saved.simTick >= 0
-    ? Math.floor(saved.simTick)
-    : Math.floor(fresh.simHours * 4 + 1e-7);
+  const restoredTick = Number.isSafeInteger(saved.simTick) && Number(saved.simTick) >= 0
+    ? Number(saved.simTick)
+    : hoursToTicks(Math.floor(fresh.simHours * 4 + 1e-7) / 4);
+  assertValidSimTick(restoredTick);
+  fresh.simTick = restoredTick;
   // Backfill active repair deadlines for saves created before tick scheduling.
   for (const location of fresh.locations) {
     for (const facility of location.facilities) {
@@ -413,12 +421,16 @@ function isMarketTrade(value: unknown): value is MarketTrade {
     }
     fresh.peopleContracts = [...unique.values()].map((contract) => ({
       ...contract,
+      createdAtTick: Number.isSafeInteger(contract.createdAtTick) && (contract.createdAtTick ?? -1) >= 0
+        ? contract.createdAtTick : Math.max(0, hoursToTicks(contract.createdAtHours)),
       departureDeadlineTick: Number.isSafeInteger(contract.departureDeadlineTick) && (contract.departureDeadlineTick ?? -1) >= 0
         ? contract.departureDeadlineTick : Math.max(fresh.simTick, Math.ceil(contract.departureDeadlineHours * 4 - 1e-9)),
       arrivalDeadlineTick: Number.isSafeInteger(contract.arrivalDeadlineTick) && (contract.arrivalDeadlineTick ?? -1) >= 0
         ? contract.arrivalDeadlineTick : Math.max(fresh.simTick, Math.ceil(contract.arrivalDeadlineHours * 4 - 1e-9)),
       ...(contract.workEndsAtHours !== undefined && !Number.isSafeInteger(contract.workEndsAtTick)
-        ? { workEndsAtTick: Math.max(fresh.simTick, Math.ceil(contract.workEndsAtHours * 4 - 1e-9)) } : {})
+        ? { workEndsAtTick: Math.max(fresh.simTick, Math.ceil(contract.workEndsAtHours * 4 - 1e-9)) } : {}),
+      ...(contract.lastReturnAttemptHours !== undefined && !Number.isSafeInteger(contract.lastReturnAttemptTick)
+        ? { lastReturnAttemptTick: Math.max(0, hoursToTicks(contract.lastReturnAttemptHours)) } : {})
     }));
   }
   if (Array.isArray(saved.colonyProcurementOrders)) {
