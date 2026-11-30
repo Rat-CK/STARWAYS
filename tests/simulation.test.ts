@@ -1967,3 +1967,56 @@ test("growth goal is only a review signal when readiness indicators meet policy"
   assert.ok(growth);
   assert.ok(growth!.reasons.some((reason) => reason.includes("no project viability")));
 });
+
+
+import { planColonyGoals } from "../src/sim/colony-ai/planning";
+
+test("colony planner proposes a wait-and-reassess sequence for timely inbound essentials", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.inventory.food = 5;
+  luna.consumptionPerDay.food = 1;
+  luna.targetStock.food = 20;
+  const ship = state.ships[0];
+  ship.status = "in_transit";
+  ship.destinationId = luna.id;
+  ship.journeyRemainingHours = 48;
+  ship.cargo = { food: 10 };
+  const before = serializeGameState(state);
+  const observation = observeColony(state, luna.id)!;
+  const evaluation = evaluateColonyGoals(observation);
+  const planning = planColonyGoals(observation, evaluation);
+  const plan = planning.plans.find((item) => item.goalId === "survival-essential-food");
+  assert.ok(plan);
+  assert.equal(plan!.steps[0].kind, "monitor-inbound");
+  assert.equal(plan!.steps[0].status, "ready");
+  assert.equal(planning.executionEnabled, false);
+  assert.equal(serializeGameState(state), before, "planning must not mutate simulation state");
+});
+
+test("colony planner does not assume missing suppliers, funds or transport", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.inventory.food = 1;
+  luna.consumptionPerDay.food = 1;
+  const observation = observeColony(state, luna.id)!;
+  const evaluation = evaluateColonyGoals(observation);
+  const planning = planColonyGoals(observation, evaluation);
+  const plan = planning.plans.find((item) => item.goalId === "survival-essential-food");
+  assert.ok(plan);
+  assert.equal(plan!.status, "conditional");
+  assert.ok(plan!.steps.some((step) => step.kind === "verify-supply"));
+  assert.ok(plan!.steps.some((step) => step.kind === "secure-funding"));
+  assert.ok(plan!.steps.some((step) => step.kind === "arrange-transport"));
+  assert.ok(plan!.steps.every((step) => step.status !== "ready"),
+    "an unverified supply chain must not be represented as an executable plan");
+});
+
+test("colony planner rejects an evaluation from a different location", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  const mars = state.locations.find((location) => location.id === "mars-surface")!;
+  const lunaObservation = observeColony(state, luna.id)!;
+  const marsEvaluation = evaluateColonyGoals(observeColony(state, mars.id)!);
+  assert.throws(() => planColonyGoals(lunaObservation, marsEvaluation), /does not match/);
+});
