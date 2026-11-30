@@ -1964,7 +1964,7 @@ function dispatchAICompanyCargoContract(state: GameState, company: AICompany, sh
     .filter((contract) =>
       contract.status === "available"
       && contract.originId === ship.locationId
-      && state.simHours <= contract.pickupDeadlineHours
+      && state.simTick <= (contract.pickupDeadlineTick ?? Math.ceil(contract.pickupDeadlineHours * 4 - 1e-9))
       && company.preferredCommodities.includes(contract.commodityId)
       && design.compatible.includes(contract.commodityId)
     )
@@ -1986,7 +1986,7 @@ function dispatchAICompanyCargoContract(state: GameState, company: AICompany, sh
         && Math.abs(contract.quantityT / design.slotSizeT - Math.round(contract.quantityT / design.slotSizeT)) <= 0.0001
         && getMarketAvailableStock(origin, contract.commodityId) + 0.0001 >= contract.quantityT
         && (destination.inventory[contract.commodityId] ?? 0) + inbound + contract.quantityT <= capacity + 0.0001
-        && feasible && state.simHours + plannedDurationHours <= contract.deliveryDeadlineHours + 0.0001
+        && feasible && addTicks(state.simTick, durationHoursToTicks(plannedDurationHours)) <= (contract.deliveryDeadlineTick ?? Math.ceil(contract.deliveryDeadlineHours * 4 - 1e-9))
         && company.credits + 0.0001 >= fuelCost
         && (ship.fuelT ?? 0) + 0.0001 >= fuelRequiredT
         && margin >= company.minimumMarginCredits;
