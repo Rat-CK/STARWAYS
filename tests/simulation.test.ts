@@ -2925,6 +2925,7 @@ test("aggregate production inputs cannot consume market, freight or project allo
   const state = createInitialState();
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
   luna.inventory["raw-metals"] = 6;
+  luna.productionPerDay["raw-metals"] = 0;
   luna.stockAllocations = {};
   reserveLocalStock(luna, "raw-metals", 2, "marketReservedT");
   reserveLocalStock(luna, "raw-metals", 2, "freightReservedT");
