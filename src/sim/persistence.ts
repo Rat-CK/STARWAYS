@@ -2,11 +2,13 @@ import type {
   CargoTransportContract, ColonyProfile, CommodityId, GameState, Location, ResourceSurveyMission, MarketOrder, MarketTrade, PeopleTransportContract, ColonyProcurementOrder
 } from "./types";
 import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./seed";
+import { FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy";
+import { migrateFacilitiesToProductiveCapacities } from "./productiveCapacity";
 import { normaliseStockAllocations } from "./inventory";
 import { assertValidSimTick, hoursToTicks, tickToHours } from "./time";
 
 export const SAVE_KEY = "starways-save-v1";
-const CURRENT_SCHEMA_VERSION = 18;
+const CURRENT_SCHEMA_VERSION = 19;
 const COMMODITY_IDS = new Set<string>(COMMODITIES.map((commodity) => commodity.id));
 const CONTRACT_STATUSES = new Set([
   "available", "accepted", "picked_up", "completed", "expired", "breached"
@@ -56,9 +58,46 @@ function mergeColonyProfile(seed: ColonyProfile | undefined, value: unknown): Co
   } as ColonyProfile;
 }
 
+function isLegacyFacilityInstance(value: unknown): value is FacilityInstance {
+  if (!isRecord(value)) return false;
+  return typeof value.id === "string"
+    && typeof value.definitionId === "string"
+    && typeof value.name === "string"
+    && isFiniteNumber(value.commissionedAtHours)
+    && isFiniteNumber(value.condition)
+    && (value.operatingMode === "automated" || value.operatingMode === "maintained" || value.operatingMode === "staffed")
+    && isFiniteNumber(value.staffedWorkers)
+    && typeof value.productionEnabled === "boolean";
+}
+
+function isProductiveCapacity(value: unknown): value is ProductiveCapacity {
+  if (!isRecord(value)) return false;
+  const capabilities = new Set(["agriculture", "water", "extraction", "refining", "manufacturing", "medicine", "research"]);
+  const numericMap = (candidate: unknown) => isRecord(candidate)
+    && Object.values(candidate).every((amount) => isFiniteNumber(amount) && amount >= 0);
+  return typeof value.id === "string"
+    && capabilities.has(String(value.capability))
+    && numericMap(value.baseOutputPerDay)
+    && numericMap(value.effectiveOutputPerDay)
+    && numericMap(value.inputPerDay)
+    && isFiniteNumber(value.energyMwhPerWeek) && value.energyMwhPerWeek >= 0
+    && isFiniteNumber(value.workforceRequired) && value.workforceRequired >= 0
+    && Number.isSafeInteger(value.installedAtTick) && Number(value.installedAtTick) >= 0;
+}
+
 function mergeLocation(seed: Location, value: unknown): Location {
   if (!isRecord(value)) return seed;
   const old = value;
+  const legacyFacilities = Array.isArray(old.facilities)
+    ? old.facilities.filter(isLegacyFacilityInstance)
+    : (seed.facilities ?? []);
+  const savedCapacities = Array.isArray(old.productiveCapacities)
+    ? old.productiveCapacities.filter(isProductiveCapacity)
+    : migrateFacilitiesToProductiveCapacities(
+      legacyFacilities,
+      FACILITY_DEFINITIONS,
+      INDUSTRY_RECIPES
+    );
   const merged = {
     ...seed,
     ...old,
@@ -68,13 +107,37 @@ function mergeLocation(seed: Location, value: unknown): Location {
     marketCapacity: { ...seed.marketCapacity, ...(isRecord(old.marketCapacity) ? old.marketCapacity : {}) },
     productionPerDay: { ...seed.productionPerDay, ...(isRecord(old.productionPerDay) ? old.productionPerDay : {}) },
     consumptionPerDay: { ...seed.consumptionPerDay, ...(isRecord(old.consumptionPerDay) ? old.consumptionPerDay : {}) },
+    consumptionPerPersonPerDay: mergeRecord(seed.consumptionPerPersonPerDay, old.consumptionPerPersonPerDay),
     marketNeeds: { ...seed.marketNeeds, ...(isRecord(old.marketNeeds) ? old.marketNeeds : {}) },
     colony: mergeColonyProfile(seed.colony, old.colony),
     deposits: Array.isArray(old.deposits) ? old.deposits : seed.deposits,
-    facilities: Array.isArray(old.facilities) ? old.facilities : seed.facilities,
+    productiveCapacities: savedCapacities,
+    productiveCapacityProjects: Array.isArray(old.productiveCapacityProjects)
+      ? old.productiveCapacityProjects : (seed.productiveCapacityProjects ?? []),
+    development: mergeRecord(seed.development, old.development),
     energy: mergeRecord(seed.energy, old.energy),
     logistics: mergeRecord(seed.logistics, old.logistics)
   } as Location;
+
+  // Legacy facility records are conversion input only. They are never returned
+  // to the active simulation or written back into the current save schema.
+  delete (merged as unknown as Record<string, unknown>).facilities;
+  delete (merged as unknown as Record<string, unknown>).legacyFacilitiesForMigration;
+
+  if (isRecord(old.energy)) {
+    const energy = merged.energy;
+    if (energy) {
+      if (!isFiniteNumber(old.energy.baseGenerationMwhPerWeek)) {
+        energy.baseGenerationMwhPerWeek = isFiniteNumber(old.energy.generationMwhPerWeek)
+          ? old.energy.generationMwhPerWeek : 0;
+      }
+      if (!isFiniteNumber(old.energy.baseConsumptionMwhPerWeek)) {
+        // The former facility engine included legacy facility demand in this
+        // total; aggregate capacity records now account for that demand.
+        energy.baseConsumptionMwhPerWeek = 0;
+      }
+    }
+  }
 
   // Legacy company-owned local stock becomes part of the single planetary stockpile.
   if (isRecord(old.companyInventory)) {
