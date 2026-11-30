@@ -2075,7 +2075,14 @@ function processDailyReview(state: GameState): void {
   recordDailyMarketHistory(state);
   refreshColonyProcurementOrders(state);
   for (const location of state.locations) {
-    if (location.colony) executeColonyProjectCycle(state, location, 1);
+    if (!location.colony) continue;
+    const projectAction = executeColonyProjectCycle(state, location, 1);
+    if (projectAction.action !== "none" && projectAction.action !== "waiting") {
+      addActivity(state,
+        location.name + " colony controller " + projectAction.action.replace(/-/g, " ")
+          + " for capacity project " + projectAction.projectId + ". " + projectAction.reason,
+        "economy");
+    }
   }
   processAICompanyReview(state);
   refreshCargoContractBoard(state, SHIP_DESIGNS);

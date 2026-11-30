@@ -79,6 +79,15 @@ export function executeColonyProjectCycle(
       }
     }
     fundProductiveCapacityProject(state, location, project.id, remainingCapital);
+  }
+
+  if (project.status === "funded") {
+    for (const [commodityId, required] of Object.entries(project.requiredMaterialT)) {
+      if ((getStockBuckets(location, commodityId as keyof typeof location.inventory).surplusT + EPSILON) < (required ?? 0)) {
+        return { projectId: project.id, previousStatus, status: project.status, action: "waiting",
+          reason: "The fully funded project is waiting for its complete physical material requirement to become available locally." };
+      }
+    }
     reserveProductiveCapacityProjectMaterials(location, project.id);
   }
 
