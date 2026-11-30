@@ -572,7 +572,7 @@ test("save/load round-trip preserves dynamic world, colony, industry, fleet, fin
   playerShip.cargo[contract.commodityId] = contract.quantityT;
 
   state.companies[0].credits = 321_000;
-  state.productionOrders.push({ id: "ORD-TEST", designId: "light-courier", remainingHours: 36, totalHours: 72 });
+  state.productionOrders.push({ id: "ORD-TEST", designId: "light-courier", remainingHours: 36, totalHours: 72, completesAtTick: 530 });
   state.shipyardMaterials.metals = 8.25;
   state.shipyardStock["light-courier"] = 2;
   state.nextContractNumber = 29;
@@ -912,6 +912,7 @@ test("a timed physical survey reveals only a pre-existing finite deposit", () =>
   const site = completed.locations.find((location) => location.id === asteroid.id)!;
   assert.equal(completed.surveyMissions[0].status, "revealed");
   assert.equal(completed.surveyMissions[0].resolvedAtHours, 168);
+  assert.equal(completed.surveyMissions[0].resolvedAtTick, 672);
   assert.equal(site.deposits.find((deposit) => deposit.id === hidden.id)!.discovered, true);
   assert.equal(site.deposits.length, count, "survey reveals an existing reserve without creating one");
   assert.throws(() => startResourceSurvey(completed, asteroid.id, vessel.id), /No unclassified/);
