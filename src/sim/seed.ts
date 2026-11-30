@@ -309,7 +309,7 @@ export function createInitialState(): GameState {
           { id: "luna-machine-factory-01", definitionId: "machine-parts-factory-small", name: "Machine Parts Line 01", commissionedAtHours: 0, condition: 0.94, operatingMode: "staffed", staffedWorkers: 2, productionEnabled: true },
           { id: "luna-habitation-factory-01", definitionId: "habitation-parts-factory-small", name: "Habitation Parts Line 01", commissionedAtHours: 0, condition: 0.95, operatingMode: "staffed", staffedWorkers: 2, productionEnabled: true }
         ],
-        energy: { generationMwhPerWeek: 0, consumptionMwhPerWeek: 0, storageMwh: 40, storageCapacityMwh: 120 }
+        energy: { generationMwhPerWeek: 50, consumptionMwhPerWeek: 0, storageMwh: 40, storageCapacityMwh: 120, baseGenerationMwhPerWeek: 50, baseConsumptionMwhPerWeek: 0 }
       },
       ...ASTEROID_SITES
     ],
