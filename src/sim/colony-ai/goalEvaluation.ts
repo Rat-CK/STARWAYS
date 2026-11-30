@@ -40,7 +40,6 @@ const weightedScore = (urgency: number, weight: number) => Math.round(clamp(urge
 
 function addGoal(
   goals: ColonyGoal[],
-  policy: ColonyGoalPolicy,
   input: Omit<ColonyGoal, "utilityScore">,
   weight: number,
   urgency: number
@@ -74,7 +73,7 @@ export function evaluateColonyGoals(
     const urgency = policy.thresholds.essentialCoverageTargetDays > 0
       ? (policy.thresholds.essentialCoverageTargetDays - coverage) / policy.thresholds.essentialCoverageTargetDays * 100
       : 100;
-    addGoal(goals, policy, {
+    addGoal(goals, {
       id: "survival-essential-" + commodity.id,
       priority: "survival",
       kind: "essential-supply",
