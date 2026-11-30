@@ -1492,6 +1492,43 @@ export function startFacilityRepair(state: GameState, locationId: string, facili
   return next;
 }
 
+
+/** Starts a failed facility repair using the colony's own operating funds. */
+export function startColonyFacilityRepair(state: GameState, locationId: string, facilityId: string): GameState {
+  const next = structuredClone(state);
+  const location = getLocation(next, locationId);
+  const colony = location.colony;
+  if (!colony) throw new Error("This location has no colony finance account.");
+  const facility = location.facilities.find((item) => item.id === facilityId);
+  if (!facility) throw new Error("The selected facility is not installed at this location.");
+  if (facility.failureStartedAtHours === undefined) throw new Error("This facility has no active component failure to repair.");
+  if (facility.repairCompletesAtHours !== undefined) throw new Error("A repair is already in progress for this facility.");
+
+  const requiredParts = Math.max(0.1, facility.replacementPartsRequiredT ?? 1);
+  if (getMarketAvailableStock(location, "machinery") + 0.0001 < requiredParts) {
+    throw new Error("The repair requires " + requiredParts.toFixed(2) + " t of surplus Machine Parts at this location; essential reserves and development commitments are protected.");
+  }
+  const labourFee = round3(requiredParts * FACILITY_REPAIR_LABOUR_FEE_PER_PART);
+  const operatingReserve = colony.finances.annualOperatingCosts / 365 * 14;
+  const protectedFunds = operatingReserve + colony.finances.committedFunds;
+  if (colony.finances.operatingFunds - protectedFunds + 0.0001 < labourFee) {
+    throw new Error("The colony cannot fund this repair without using its 14-day operating reserve or committed funds.");
+  }
+
+  location.inventory.machinery = round3(Math.max(0, (location.inventory.machinery ?? 0) - requiredParts));
+  colony.finances.operatingFunds = round3(colony.finances.operatingFunds - labourFee);
+  facility.repairStartedAtHours = next.simHours;
+  facility.repairCompletesAtHours = next.simHours + requiredParts * FACILITY_REPAIR_HOURS_PER_PART;
+  facility.repairPartsReservedT = requiredParts;
+  facility.lastBlockedReason = "repairing";
+  addActivity(next,
+    facility.name + " at " + location.name + " began an autonomous colony-funded "
+      + (requiredParts * FACILITY_REPAIR_HOURS_PER_PART) + "-hour repair using " + requiredParts.toFixed(2)
+      + " t Machine Parts. Colony specialist labour cost " + labourFee.toLocaleString("en-GB") + " cr.",
+    "economy");
+  return next;
+}
+
 function processFacilityRepairs(state: GameState): void {
   for (const location of state.locations) {
     for (const facility of location.facilities) {
