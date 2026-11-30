@@ -1,4 +1,4 @@
-import type { BodyArchetypeDefinition, BodyClass, WorldProfile } from "./types";
+import type { BodyArchetypeDefinition, BodyClass, CelestialBody, ProductiveCapability, WorldProfile } from "./types";
 
 /**
  * Bump this when the deterministic archetype/class selection algorithm or its
@@ -20,6 +20,7 @@ export const BODY_ARCHETYPES: readonly BodyArchetypeDefinition[] = [
     validCelestialKinds: ["asteroid"],
     validParentKinds: ["star", "planet"],
     environmentalClasses: [0, 1, 2],
+    capabilityEligibility: ["water", "extraction", "refining", "manufacturing", "research"],
     generationWeight: 1,
     generationWeightStatus: "provisional",
     parameterStatus: "open",
@@ -36,6 +37,7 @@ export const BODY_ARCHETYPES: readonly BodyArchetypeDefinition[] = [
     validCelestialKinds: ["moon"],
     validParentKinds: ["planet"],
     environmentalClasses: [0, 1, 2],
+    capabilityEligibility: ["agriculture", "water", "extraction", "refining", "manufacturing", "medicine", "research"],
     generationWeight: 1,
     generationWeightStatus: "provisional",
     parameterStatus: "open",
@@ -52,6 +54,7 @@ export const BODY_ARCHETYPES: readonly BodyArchetypeDefinition[] = [
     validCelestialKinds: ["planet"],
     validParentKinds: ["star"],
     environmentalClasses: [0, 1, 2, 3, 4, 5],
+    capabilityEligibility: ["agriculture", "water", "extraction", "refining", "manufacturing", "medicine", "research"],
     generationWeight: 1,
     generationWeightStatus: "provisional",
     parameterStatus: "open",
@@ -69,6 +72,7 @@ export const BODY_ARCHETYPES: readonly BodyArchetypeDefinition[] = [
     validCelestialKinds: ["planet"],
     validParentKinds: ["star"],
     environmentalClasses: [0, 1, 2, 3, 4, 5],
+    capabilityEligibility: ["agriculture", "water", "extraction", "refining", "manufacturing", "medicine", "research"],
     generationWeight: 1,
     generationWeightStatus: "provisional",
     parameterStatus: "open",
@@ -85,6 +89,7 @@ export const BODY_ARCHETYPES: readonly BodyArchetypeDefinition[] = [
     validCelestialKinds: ["planet"],
     validParentKinds: ["star"],
     environmentalClasses: [0, 1],
+    capabilityEligibility: ["extraction", "research"],
     generationWeight: 1,
     generationWeightStatus: "provisional",
     parameterStatus: "open",
@@ -100,6 +105,7 @@ export const BODY_ARCHETYPES: readonly BodyArchetypeDefinition[] = [
     validCelestialKinds: ["asteroid"],
     validParentKinds: ["star", "planet"],
     environmentalClasses: [0],
+    capabilityEligibility: ["extraction", "refining", "research"],
     generationWeight: 1,
     generationWeightStatus: "provisional",
     parameterStatus: "open",
@@ -159,6 +165,30 @@ export function validateBodyArchetypeAssignment(profile: WorldProfile): string[]
   }
 
   return errors;
+}
+
+
+/** Validate an authored physical profile against its selected family and class. */
+export function validateBodyArchetypeForCelestialBody(
+  profile: WorldProfile,
+  body: CelestialBody,
+  parent?: CelestialBody
+): string[] {
+  const errors = validateBodyArchetypeAssignment(profile);
+  const archetype = ARCHETYPES_BY_ID.get(getBodyArchetypeIdForProfile(profile));
+  if (!archetype) return errors;
+  if (!archetype.validCelestialKinds.includes(body.kind)) {
+    errors.push(`${body.name}: ${archetype.displayName} cannot use celestial kind ${body.kind}.`);
+  }
+  if (body.parentBodyId && parent && !archetype.validParentKinds.includes(parent.kind)) {
+    errors.push(`${body.name}: ${archetype.displayName} cannot orbit a ${parent.kind}.`);
+  }
+  return errors;
+}
+
+/** Capability eligibility is descriptive configuration, never a planet-name branch. */
+export function isCapabilityEligible(archetypeId: string, capability: ProductiveCapability): boolean {
+  return getBodyArchetype(archetypeId).capabilityEligibility.includes(capability);
 }
 
 export function assertBodyArchetypeCatalogueValid(
