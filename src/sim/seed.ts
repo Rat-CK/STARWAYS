@@ -148,7 +148,7 @@ function makeAsteroidSite(
         ? [createDeposit("belt-prospect-01-deposit-02", "Unclassified metal-bearing zone", "raw-metals", 120, 20, 6, 18, "moderate", false)]
         : [])
     ],
-    facilities: [
+    legacyFacilitiesForMigration: [
       { id: `${id}-mine-01`, definitionId: "small-mine", name: "Automated Extraction Unit 01", commissionedAtHours: 0, condition: 0.96, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true },
       { id: `${id}-mine-02`, definitionId: "small-mine", name: "Automated Extraction Unit 02", commissionedAtHours: 0, condition: 0.93, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true },
       { id: `${id}-mine-03`, definitionId: "small-mine", name: "Automated Extraction Unit 03", commissionedAtHours: 0, condition: 0.91, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true },
@@ -207,7 +207,7 @@ export function createInitialState(): GameState {
   });
 
   const initialState: GameState = {
-    schemaVersion: 18,
+    schemaVersion: 19,
     simTick: 0,
     simHours: 0,
     credits: 400000,
@@ -363,10 +363,11 @@ export function createInitialState(): GameState {
   // mirrored records must not also be executed by the runtime yet.
   for (const location of initialState.locations) {
     location.productiveCapacities = migrateFacilitiesToProductiveCapacities(
-      location.facilities,
+      location.legacyFacilitiesForMigration ?? [],
       FACILITY_DEFINITIONS,
       INDUSTRY_RECIPES
     );
+    delete location.legacyFacilitiesForMigration;
   }
 
   refreshCargoContractBoard(initialState, SHIP_DESIGNS);
