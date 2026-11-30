@@ -1,6 +1,5 @@
 import type { CommodityId, Location, ProductiveCapacity, ProductiveCapability } from "./types";
 import { consumeProductionInputStock, getStockBuckets } from "./inventory";
-import { FACILITY_DEFINITIONS } from "./economy";
 import { tickToHours } from "./time";
 
 const EPSILON = 0.000001;
@@ -84,15 +83,6 @@ function getOutputStorageSpace(location: Location, commodityId: CommodityId): nu
   return Math.max(0, capacity - (location.inventory[commodityId] ?? 0));
 }
 
-function getSolarGenerationMwhPerWeek(location: Location): number {
-  const solarFlux = 1 / Math.pow(Math.max(0.2, location.orbitalRadiusAU ?? 1), 2);
-  return location.facilities.reduce((total, facility) => {
-    if (facility.failureStartedAtHours !== undefined || !facility.productionEnabled) return total;
-    const definition = FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId);
-    if (!definition || definition.category !== "power" || definition.energyMwhPerWeek >= 0) return total;
-    return total + (-definition.energyMwhPerWeek) * clamp01(facility.condition) * solarFlux;
-  }, 0);
-}
 
 /**
  * Resolve one six-hour production interval from aggregate capabilities.
@@ -142,8 +132,8 @@ export function processProductiveCapacityTick(
     energy.baseGenerationMwhPerWeek = baseGeneration;
     energy.baseConsumptionMwhPerWeek = baseConsumption;
   }
-  const solarGeneration = getSolarGenerationMwhPerWeek(location);
-  result.solarGenerationMwhPerWeek = round3(solarGeneration);
+  // Power generation is now location-level infrastructure data, not a legacy facility execution.
+  const solarGeneration = 0;
   const generatedMwh = Math.max(0, baseGeneration + solarGeneration) * elapsedWeeks;
   const baselineDemandMwh = Math.max(0, baseConsumption) * elapsedWeeks;
   let availableEnergyMwh = energy
