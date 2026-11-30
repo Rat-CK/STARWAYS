@@ -40,12 +40,20 @@ export function forecastColony(observation: ColonyAIObservation): ColonyForecast
       : null
   }));
 
-  const facilityConstraints = observation.facilities.flatMap((facility) => {
-    const constraints: string[] = [];
-    if (!facility.productionEnabled) constraints.push(facility.name + ": production disabled");
-    if (facility.condition <= 0) constraints.push(facility.name + ": failed");
-    if (facility.lastBlockedReason) constraints.push(facility.name + ": " + facility.lastBlockedReason);
-    return constraints;
+  const capacityConstraints = observation.productiveCapacities.map((capacity) => {
+    const ratedOutput = Object.values(capacity.baseOutputPerDay)
+      .reduce((sum, value) => sum + Math.max(0, value ?? 0), 0);
+    const effectiveOutput = Object.values(capacity.effectiveOutputPerDay)
+      .reduce((sum, value) => sum + Math.max(0, value ?? 0), 0);
+    const outputCoveragePercent = ratedOutput > 0
+      ? round2(Math.min(100, effectiveOutput / ratedOutput * 100))
+      : capacity.capability === "research" ? 100 : 0;
+    return {
+      capacityId: capacity.id,
+      capability: capacity.capability,
+      outputCoveragePercent,
+      workforceRequired: Math.max(0, capacity.workforceRequired)
+    };
   });
 
   const energyCoveragePercent = observation.energy && observation.energy.consumptionMwhPerWeek > 0
@@ -57,7 +65,7 @@ export function forecastColony(observation: ColonyAIObservation): ColonyForecast
     netAnnualOperatingResult: round2(finances.expectedAnnualRevenue - finances.annualOperatingCosts),
     commodities,
     deposits,
-    facilityConstraints,
+    capacityConstraints,
     energyCoveragePercent
   };
 }
