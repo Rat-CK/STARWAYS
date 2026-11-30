@@ -5,6 +5,7 @@ import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./seed";
 import { normaliseStockAllocations } from "./inventory";
 import { FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy";
 import { migrateFacilitiesToProductiveCapacities } from "./productiveCapacity";
+import { BODY_GENERATOR_CONFIG_VERSION } from "./bodyArchetypes";
 import { assertValidSimTick, hoursToTicks, tickToHours } from "./time";
 
 export const SAVE_KEY = "starways-save-v1";
@@ -329,6 +330,10 @@ export function deserializeGameState(raw: string | null): GameState {
     }
   }
   fresh.locations = restoredLocations;
+  fresh.bodyGeneratorConfigVersion =
+    Number.isSafeInteger(saved.bodyGeneratorConfigVersion) && Number(saved.bodyGeneratorConfigVersion) > 0
+      ? Number(saved.bodyGeneratorConfigVersion)
+      : null;
 
   if (isFiniteNumber(saved.simHours) && saved.simHours >= 0) fresh.simHours = saved.simHours;
   // Older saves retain their exact displayed time; the first new tick advances

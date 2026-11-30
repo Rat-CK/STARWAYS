@@ -25,7 +25,7 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 - `src/sim/transactions.ts` — atomic physical commodity transfers.
 - `src/sim/procurement.ts` — extracted local market demand-profile policy.
 - `src/sim/contracts.ts` — colony-funded freight-board generation, inbound-capacity reservations and escrow release.
-- `src/sim/persistence.ts` — schema-19 save/load, aggregate capacity/project/development/controller validation, one-time legacy facility conversion, and existing contract/market/freight/inventory migrations.
+- `src/sim/persistence.ts` — schema-19 save/load, aggregate capacity/project/development/controller validation, body-archetype config version metadata (unknown for historic saves), one-time legacy facility conversion, and existing contract/market/freight/inventory migrations.
 - `src/sim/engine.ts` — aggregate six-hour production, scheduled daily/weekly reviews, persisted colony-controller assessment/planning, physical inventory, market transactions, ship control, freight transitions and integer tick clock.
 - `src/components/mapNavigation.ts` — pure cursor-anchored zoom and viewport-centering transforms used by the strategic system map.
 - `src/components/SolarSystemView.tsx` — orbital plotting, planetary positions, asteroid depots, ship tracks and selection.

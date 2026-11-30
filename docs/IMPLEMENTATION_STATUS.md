@@ -22,7 +22,7 @@ Still required:
 **Status:** Schema-19 migration and runtime facility retirement implemented; integrated CI verification pending.
 
 Implemented:
-- Bumped the save schema to version 19 and persist aggregate productive capacities, capacity projects, settlement development assets and the last colony-controller review.
+- Bumped the save schema to version 19 and persist aggregate productive capacities, capacity projects, settlement development assets, the last colony-controller review and the body-archetype generator configuration version. Historical saves without that field are explicitly marked unknown (`null`).
 - Older facility-only saves are converted once through the capability adapter. Facility identities, operating condition and active batch state do not survive into the live simulation.
 - Inputs reserved by an unfinished legacy production batch are returned to the location's physical stockpile when that batch is retired. No incomplete output is created, and a subsequent load cannot return the same inputs twice.
 - Existing locations retain inventories, deposits, market stock, reservations, population and finance; additional saved locations use the same migration boundary.
@@ -32,7 +32,7 @@ Implemented:
 
 Remaining:
 - Validate real schema-17/18 campaign fixtures, including mid-project and in-transit campaigns, rather than assuming synthetic migration fixtures cover every historic save.
-- Persist the world-generator configuration version once the physical generator's versioned output is integrated into campaign state.
+- The archetype selector's configuration version is stored in new campaigns. Full physical body-generation output is still not implemented, so no per-instance generated profile/version migration is claimed.
 - Remove the empty legacy `facilities` type/property only after the one-time migration window and compatibility requirements are formally closed.
 
 ## Stage 6 — Autonomous Colony Controller rebuild

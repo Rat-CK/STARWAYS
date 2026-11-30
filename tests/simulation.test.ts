@@ -910,6 +910,7 @@ test("save/load round-trip preserves dynamic world, colony, industry, fleet, fin
   assert.deepEqual(restored.peopleContracts.find((item) => item.id === peopleContract.id), peopleContract);
   assert.equal(restored.ships.find((ship) => ship.id === "HF-001")!.activePeopleContractId, peopleContract.id);
   assert.equal(restored.randomSeed, 991_827);
+  assert.equal(restored.bodyGeneratorConfigVersion, state.bodyGeneratorConfigVersion);
 });
 
 test("legacy save migration keeps saved stocks and time without inventing new-game escrow offers", () => {
@@ -928,6 +929,7 @@ test("legacy save migration keeps saved stocks and time without inventing new-ga
   const luna = restored.locations.find((location) => location.id === "luna-surface")!;
 
   assert.equal(restored.schemaVersion, 19);
+  assert.equal(restored.bodyGeneratorConfigVersion, null, "older campaigns record an unknown generator version");
   assert.equal(restored.simHours, 48);
   assert.equal(restored.credits, 12_345);
   assert.equal(earth.inventory.food, 125);
@@ -2879,6 +2881,7 @@ test("legacy facility-only saves migrate once to aggregate capacity and recover 
   const initial = createInitialState();
   const legacy = JSON.parse(serializeGameState(initial)) as any;
   legacy.schemaVersion = 18;
+  delete legacy.bodyGeneratorConfigVersion;
   const luna = legacy.locations.find((location: any) => location.id === "luna-surface");
   luna.inventory["raw-metals"] = 4;
   delete luna.productiveCapacities;
@@ -2897,6 +2900,7 @@ test("legacy facility-only saves migrate once to aggregate capacity and recover 
   const migratedLuna = migrated.locations.find((location) => location.id === "luna-surface")!;
   const capacities = migratedLuna.productiveCapacities ?? [];
   assert.equal(migrated.schemaVersion, 19);
+  assert.equal(migrated.bodyGeneratorConfigVersion, null);
   assert.equal(migratedLuna.facilities.length, 0);
   for (const kind of ["extraction", "agriculture", "water", "refining"] as const) {
     assert.ok(capacities.some((capacity) => capacity.capability === kind), `missing ${kind} capacity`);

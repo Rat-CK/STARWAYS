@@ -625,6 +625,8 @@ export interface MarketBidQuote {
 }
 export interface GameState {
   schemaVersion: 19;
+  /** Body-archetype generator configuration version; null means an older campaign's version is unknown. */
+  bodyGeneratorConfigVersion: number | null;
   marketPriceHistory: import("./marketHistory").MarketPriceHistory;
   marketTrades: MarketTrade[];
   nextMarketTradeNumber: number;

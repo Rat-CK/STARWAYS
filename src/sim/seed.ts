@@ -3,6 +3,7 @@ import { createDeposit, FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy
 import { migrateFacilitiesToProductiveCapacities } from "./productiveCapacity";
 import { assertWorldCatalogueValid, WORLD_PROFILES } from "./worlds";
 import { assertCelestialCatalogueValid } from "./celestialBodies";
+import { BODY_GENERATOR_CONFIG_VERSION } from "./bodyArchetypes";
 import { refreshCargoContractBoard, refreshPeopleContractBoard } from "./contracts";
 
 export const COMMODITIES: CommodityDefinition[] = [
@@ -208,6 +209,7 @@ export function createInitialState(): GameState {
 
   const initialState: GameState = {
     schemaVersion: 19,
+    bodyGeneratorConfigVersion: BODY_GENERATOR_CONFIG_VERSION,
     simTick: 0,
     simHours: 0,
     credits: 400000,
