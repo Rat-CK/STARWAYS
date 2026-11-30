@@ -16,6 +16,7 @@ import { findCrossCompanyMatches } from "./marketOrderMatching";
 import { calculateShipTravel, calculateTravel, getJourneyPhase, getJourneyPosition, getJourneyVelocity, journeyFuelBurnBetween } from "./travel";
 import { tickToHours, durationHoursToTicks, addTicks, assertValidSimTick, SIM_TICK_MINUTES, SIM_TICKS_PER_DAY, SIM_TICKS_PER_SIX_HOURS, SIM_TICKS_PER_WEEK } from "./time";
 import { processProductiveCapacityTick } from "./capacityProduction";
+import { DEFAULT_COLONY_PROCUREMENT_POLICY } from "./colony-ai/configuration/procurement-policy";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -1858,19 +1859,25 @@ function refreshColonyProcurementOrders(state: GameState): void {
         + getUncontractedInboundT(state, location.id, commodityId);
       const freeCapacity = Math.max(0, capacity - stock - reservedInbound);
       const shortage = Math.max(0, target - stock - reservedInbound);
-      const desiredTopUp = Math.max(1, dailyUse * 14, target * 0.08);
+      const desiredTopUp = Math.max(
+        DEFAULT_COLONY_PROCUREMENT_POLICY.minimumOrderQuantityT,
+        dailyUse * DEFAULT_COLONY_PROCUREMENT_POLICY.topUpConsumptionDays,
+        target * DEFAULT_COLONY_PROCUREMENT_POLICY.topUpTargetFraction
+      );
       const quantityT = Math.floor(Math.min(shortage, freeCapacity, desiredTopUp) + 0.000001);
-      if (quantityT < 1) continue;
+      if (quantityT < DEFAULT_COLONY_PROCUREMENT_POLICY.minimumOrderQuantityT) continue;
 
       const coverageDays = dailyUse > 0 ? stock / dailyUse : Infinity;
-      const priority: ColonyProcurementOrder["priority"] = coverageDays <= 3
+      const priority: ColonyProcurementOrder["priority"] = coverageDays <= DEFAULT_COLONY_PROCUREMENT_POLICY.emergencyCoverageDays
         ? "emergency"
-        : coverageDays <= 14 ? "operational" : "reserve";
-      const multiplier = priority === "emergency" ? 1.85
-        : priority === "operational" ? 1.25 : 0.97;
-      const limitPrice = Math.max(1, Math.round(commodity.basePrice * multiplier));
+        : coverageDays <= DEFAULT_COLONY_PROCUREMENT_POLICY.operationalCoverageDays ? "operational" : "reserve";
+      const multiplier = DEFAULT_COLONY_PROCUREMENT_POLICY.limitPriceMultipliers[priority];
+      const limitPrice = Math.max(DEFAULT_COLONY_PROCUREMENT_POLICY.minimumLimitPriceCreditsPerT,
+        Math.round(commodity.basePrice * multiplier));
       const escrow = round3(quantityT * limitPrice);
-      const operatingReserve = colony.finances.annualOperatingCosts / 365 * 14;
+      const operatingReserve = colony.finances.annualOperatingCosts
+        / DEFAULT_COLONY_PROCUREMENT_POLICY.daysPerYear
+        * DEFAULT_COLONY_PROCUREMENT_POLICY.operatingReserveDays;
       if (colony.finances.operatingFunds - operatingReserve + 0.0001 < escrow) continue;
 
       candidates.push({ commodityId, quantityT, priority, coverageDays, limitPrice, escrow });
@@ -1890,8 +1897,10 @@ function refreshColonyProcurementOrders(state: GameState): void {
     // A colony can issue at most two new standing procurement orders per
     // daily review. This keeps its demand funded and prioritised rather than
     // bidding for every missing tonne at once.
-    for (const candidate of candidates.slice(0, 2)) {
-      const liveOperatingReserve = colony.finances.annualOperatingCosts / 365 * 14;
+    for (const candidate of candidates.slice(0, DEFAULT_COLONY_PROCUREMENT_POLICY.maximumNewOrdersPerDailyReview)) {
+      const liveOperatingReserve = colony.finances.annualOperatingCosts
+        / DEFAULT_COLONY_PROCUREMENT_POLICY.daysPerYear
+        * DEFAULT_COLONY_PROCUREMENT_POLICY.operatingReserveDays;
       if (colony.finances.operatingFunds - liveOperatingReserve + 0.0001 < candidate.escrow) continue;
       const number = state.nextColonyProcurementOrderNumber ?? 1;
       const order: ColonyProcurementOrder = {
@@ -1903,8 +1912,8 @@ function refreshColonyProcurementOrders(state: GameState): void {
         priority: candidate.priority,
         limitPriceCreditsPerT: candidate.limitPrice,
         createdAtHours: state.simHours,
-        expiresAtHours: state.simHours + 14 * 24,
-        expiresAtTick: addTicks(state.simTick, durationHoursToTicks(14 * 24)),
+        expiresAtHours: state.simHours + DEFAULT_COLONY_PROCUREMENT_POLICY.orderDurationDays * 24,
+        expiresAtTick: addTicks(state.simTick, durationHoursToTicks(DEFAULT_COLONY_PROCUREMENT_POLICY.orderDurationDays * 24)),
         status: "open",
         escrowedFundsCredits: candidate.escrow
       };
