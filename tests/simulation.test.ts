@@ -2247,6 +2247,10 @@ test("cargo and workforce contract deadlines migrate to authoritative ticks", ()
   const people = restored.peopleContracts[0];
   assert.equal(cargo.pickupDeadlineTick, Math.ceil(cargo.pickupDeadlineHours * 4 - 1e-9));
   assert.equal(cargo.deliveryDeadlineTick, Math.ceil(cargo.deliveryDeadlineHours * 4 - 1e-9));
+  assert.equal(restored.nextCargoContractDeadlineTick, Math.min(...restored.contracts.flatMap((item) =>
+    item.status === "available" || item.status === "accepted" ? [item.pickupDeadlineTick!]
+      : item.status === "picked_up" ? [item.deliveryDeadlineTick!] : []
+  )));
   assert.equal(people.departureDeadlineTick, Math.ceil(people.departureDeadlineHours * 4 - 1e-9));
   assert.equal(people.arrivalDeadlineTick, Math.ceil(people.arrivalDeadlineHours * 4 - 1e-9));
 });
