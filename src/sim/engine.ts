@@ -303,7 +303,7 @@ function processMarketOrderExpiries(state: GameState): void {
   let nextExpiry = Infinity;
   for (const order of state.marketOrders) {
     if (!isActiveMarketOrder(order)) continue;
-    const expiryTick = order.expiresAtTick ?? hoursToTicks(order.expiresAtHours);
+    const expiryTick = order.expiresAtTick ?? Math.ceil(order.expiresAtHours * 4 - 1e-9);
     if (state.simTick < expiryTick) {
       nextExpiry = Math.min(nextExpiry, expiryTick);
       continue;
