@@ -326,7 +326,8 @@ export interface Location {
   productiveCapacityProjects?: ProductiveCapacityProject[];
   /** Optional relative development and installed planetary assets. */
   development?: SettlementDevelopment;
-  facilities: FacilityInstance[];
+  /** Legacy save payload only; seed migration consumes and deletes this field. */
+  legacyFacilitiesForMigration?: FacilityInstance[];
   energy?: EnergyProfile;
   orbitalRadiusAU?: number;
   orbitalPhaseDeg?: number;
