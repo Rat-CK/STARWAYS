@@ -40,6 +40,20 @@ export function getContractReservedInboundT(
   }, 0);
 }
 
+/** Cache the next active cargo-contract deadline so the engine only scans
+ * contract history when a scheduled transition is due. */
+export function refreshNextCargoContractDeadlineTick(state: GameState): void {
+  let next = Infinity;
+  for (const contract of state.contracts) {
+    if (contract.status === "available" || contract.status === "accepted") {
+      next = Math.min(next, contract.pickupDeadlineTick ?? Math.ceil(contract.pickupDeadlineHours * 4 - 1e-9));
+    } else if (contract.status === "picked_up") {
+      next = Math.min(next, contract.deliveryDeadlineTick ?? Math.ceil(contract.deliveryDeadlineHours * 4 - 1e-9));
+    }
+  }
+  state.nextCargoContractDeadlineTick = Number.isFinite(next) ? next : -1;
+}
+
 /**
  * Publish a small number of physically supportable freight opportunities.
  * The colony escrows its reward at publication; offers do not reserve cargo
@@ -48,7 +62,10 @@ export function getContractReservedInboundT(
 export function refreshCargoContractBoard(state: GameState, shipDesigns: ShipDesign[] = []): void {
   if (!Array.isArray(state.contracts)) state.contracts = [];
   let openCount = state.contracts.filter((contract) => isOpenCargoContract(contract.status)).length;
-  if (openCount >= MAX_OPEN_CONTRACTS) return;
+  if (openCount >= MAX_OPEN_CONTRACTS) {
+    refreshNextCargoContractDeadlineTick(state);
+    return;
+  }
 
   for (const destination of state.locations) {
     const colony = destination.colony;
@@ -57,7 +74,10 @@ export function refreshCargoContractBoard(state: GameState, shipDesigns: ShipDes
     if (!defaultOrigin || defaultOrigin.id === destination.id) continue;
 
     for (const offerSeed of CONTRACT_COMMODITIES) {
-      if (openCount >= MAX_OPEN_CONTRACTS) return;
+      if (openCount >= MAX_OPEN_CONTRACTS) {
+        refreshNextCargoContractDeadlineTick(state);
+        return;
+      }
       const origin = offerSeed.commodityId === "raw-metals"
         ? state.locations.find((location) =>
           location.kind === "asteroid"
@@ -134,6 +154,7 @@ export function refreshCargoContractBoard(state: GameState, shipDesigns: ShipDes
       openCount += 1;
     }
   }
+  refreshNextCargoContractDeadlineTick(state);
 }
 
 /** Release a contract's reserved payment. Completed work pays the carrier; a
