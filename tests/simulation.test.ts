@@ -3054,6 +3054,14 @@ test("daily colony review advances a funded controller project through the simul
   luna.consumptionPerDay.food = 0;
   luna.consumptionPerDay.water = 0;
   luna.consumptionPerDay.medicine = 0;
+  luna.consumptionPerPersonPerDay = { food: 0, water: 0, medicine: 0 };
+  luna.colony!.consumptionPerPersonPerDay = { food: 0, water: 0, medicine: 0 };
+  if (luna.energy) {
+    luna.energy.generationMwhPerWeek = 0;
+    luna.energy.consumptionMwhPerWeek = 0;
+    luna.energy.baseGenerationMwhPerWeek = 0;
+    luna.energy.baseConsumptionMwhPerWeek = 0;
+  }
   luna.colony!.finances.availableCapital = 20000;
   luna.colony!.finances.annualOperatingCosts = 0;
   luna.inventory.machinery = 10;
