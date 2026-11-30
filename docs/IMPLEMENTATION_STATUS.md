@@ -12,7 +12,7 @@ The initial branch CI run completed the type-check and production build under No
 
 ### Verification state
 
-The corrections are committed to the 0.6.4 iteration branch. GitHub Actions run #465 at commit `c903c94ed5e46dee7021d6785dab098f690bd8c8` passed all 61/61 simulation tests, TypeScript type-check and Vite production build under Node.js 24. This includes the market-order price-priority, expiry and escrow-refund assertions. Automated CI is green; browser playtesting remains outstanding. The branch remains pre-merge; no changes are made to main.
+The corrections are committed to the 0.6.4 iteration branch. GitHub Actions run #465 at commit `c903c94ed5e46dee7021d6785dab098f690bd8c8` passed all 61/61 simulation tests, TypeScript type-check and Vite production build under Node.js 24. This includes the market-order price-priority, expiry and escrow-refund assertions. Automated CI is green; browser playtesting remains outstanding. A confirmed New Game control now replaces the single local autosave with a clean 2080 seed, resets campaign-facing interface selections and pauses the simulation for controlled playtesting. The branch remains pre-merge; no changes are made to main.
 
 # STARWAYS 0.6.4 — Implementation Status
 
