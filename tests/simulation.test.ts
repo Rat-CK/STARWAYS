@@ -2941,7 +2941,7 @@ test("aggregate production inputs cannot consume market, freight or project allo
   const result = processProductiveCapacityTick(luna, 6, 0);
   assert.equal(result.consumedInputsT["raw-metals"], 1);
   assert.equal(luna.inventory["raw-metals"], 5);
-  assert.deepEqual(luna.stockAllocations!.["raw-metals"], {
+  assert.deepEqual(luna.stockAllocations!["raw-metals"], {
     marketReservedT: 2,
     freightReservedT: 2,
     developmentCommittedT: 1
