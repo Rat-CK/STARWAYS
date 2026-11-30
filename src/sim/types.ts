@@ -266,6 +266,8 @@ export interface ProductiveCapacity {
   workforceRequired: number;
   installedAtTick: number;
   recipeId?: string;
+  /** Optional biological/process maturation delay after commissioning. */
+  maturationDays?: number;
   /** Installed physical construction mass, unknown for legacy conversions. */
   installedMaterialMassT?: number;
   /** Capital committed to this installed capability, if known. */
@@ -312,6 +314,8 @@ export interface Location {
   marketCapacity: CommodityStock;
   productionPerDay: Partial<Record<CommodityId, number>>;
   consumptionPerDay: Partial<Record<CommodityId, number>>;
+  /** Explicit population-scaled rates; absent commodities retain their seeded daily rates. */
+  consumptionPerPersonPerDay?: Partial<Record<CommodityId, number>>;
   marketNeeds: Partial<Record<CommodityId, MarketNeedProfile>>;
   population: number;
   colony?: ColonyProfile;
