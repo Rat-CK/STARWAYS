@@ -359,6 +359,8 @@ export interface CargoTransportContract {
   createdAtHours: number;
   pickupDeadlineHours: number;
   deliveryDeadlineHours: number;
+  pickupDeadlineTick?: number;
+  deliveryDeadlineTick?: number;
   status: CargoTransportContractStatus;
   assignedShipId?: string;
   pickedUpAtHours?: number;
@@ -385,8 +387,11 @@ export interface PeopleTransportContract {
   createdAtHours: number;
   departureDeadlineHours: number;
   arrivalDeadlineHours: number;
+  departureDeadlineTick?: number;
+  arrivalDeadlineTick?: number;
   employmentTermHours?: number;
   workEndsAtHours?: number;
+  workEndsAtTick?: number;
   lastReturnAttemptHours?: number;
   breachedAtHours?: number;
   sourcePopulation?: Partial<Record<PeoplePopulationSource, number>>;
