@@ -203,3 +203,12 @@ Do not promote this branch to Alpha based on build success or interface complete
 ## Browser startup regression follow-up
 
 The initial route preview now skips journey calculation when a restored vessel's current location matches the selected route destination. The travel calculator retains its same-origin/destination validation; only the UI preview guards the unconfigured route. Browser reload verification remains outstanding.
+
+
+## Solar System viewer and starting-economy iteration
+
+- **Orbital display direction:** the map's final canvas projection now inverts its vertical axis so prograde planetary motion appears anti-clockwise when viewed from above the Sun's north pole. The underlying orbital elements, periods and travel coordinates are unchanged. Venus's retrograde axial spin is not an orbital-direction exception.
+- **Starting account:** fresh campaigns begin with 400,000 credits rather than 620,000, retaining one player-owned Wayfarer 01 as a safety-net vessel. The Small Solar Vessel is priced at 148,000 credits; two additional units therefore cost 296,000 credits before operating expenses, leaving 104,000 credits from the initial balance.
+- **Vessel tracker:** tracker visibility is now explicit UI state. Dismissing the inspector no longer causes the fallback first player vessel to reopen it. Starting a new campaign resets the inspector to closed.
+- **Camera lock:** the map now has a persistent lock toggle that follows the selected celestial body or selected player vessel as its position changes. Manual dragging releases the lock; reset also unlocks.
+- **Verification still required:** run the full Node.js 24 CI suite and browser-playtest orbital direction, selection/dismissal, body/vessel camera lock, and new-campaign starting balance. No merge until these checks pass.
