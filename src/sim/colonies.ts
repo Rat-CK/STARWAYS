@@ -1,4 +1,5 @@
 import type { ColonyIndicators, Location, PopulationGroups } from "./types";
+import { DEFAULT_COLONY_CDL_POLICY, type ColonyCdlPolicy } from "./configuration/cdl-policy";
 
 const clamp = (value: number, minimum = 0, maximum = 100) =>
   Math.min(maximum, Math.max(minimum, Number.isFinite(value) ? value : 0));
@@ -13,17 +14,6 @@ export interface ColonyIndicatorReport {
   unmetRequirements: string[];
 }
 
-// Provisional minimum-indicator and workforce gates. Population is assessed
-// relative to the settlement's own support capacity below; never use universal
-// headcount thresholds, which would make specialised small colonies unviable.
-const CDL_REQUIREMENTS: Record<number, { minimum: number; workforce: number }> = {
-  1: { minimum: 15, workforce: 0.25 },
-  2: { minimum: 30, workforce: 0.4 },
-  3: { minimum: 45, workforce: 0.55 },
-  4: { minimum: 60, workforce: 0.65 },
-  5: { minimum: 75, workforce: 0.75 }
-};
-
 function totalPopulation(groups: PopulationGroups): number {
   return Math.max(0, groups.residents + groups.contractWorkers + groups.rotationalWorkers + groups.dependants + groups.visitors);
 }
@@ -32,7 +22,11 @@ function safeRatio(numerator: number, denominator: number): number {
   return denominator > 0 ? Math.max(0, numerator / denominator) : 1;
 }
 
-export function calculateColonyIndicators(location: Location, simHours: number): ColonyIndicators {
+export function calculateColonyIndicators(
+  location: Location,
+  simHours: number,
+  policy: ColonyCdlPolicy = DEFAULT_COLONY_CDL_POLICY
+): ColonyIndicators {
   const colony = location.colony;
   if (!colony) {
     return {
@@ -80,7 +74,9 @@ export function calculateColonyIndicators(location: Location, simHours: number):
     ? clamp(safeRatio(workforceAvailable, requiredWorkforce) * 100)
     : 100;
   const populationAndCivic = clamp(
-    populationCapability * 0.35 + housingCapability * 0.25 + workforceCoverage * 0.4
+    populationCapability * policy.indicatorWeights.populationCapability
+      + housingCapability * policy.indicatorWeights.housingCapability
+      + workforceCoverage * policy.indicatorWeights.workforceCoverage
   );
 
   const ratedOutput = productiveCapacities.reduce(
@@ -106,7 +102,9 @@ export function calculateColonyIndicators(location: Location, simHours: number):
     ? clamp(location.energy.generationMwhPerWeek / location.energy.consumptionMwhPerWeek * 100)
     : 100;
   const productionReliability = clamp(
-    capacityPerformance * 0.65 + functioningShare * 0.15 + powerCoverage * 0.2
+    capacityPerformance * policy.indicatorWeights.capacityPerformance
+      + functioningShare * policy.indicatorWeights.functioningShare
+      + powerCoverage * policy.indicatorWeights.powerCoverage
   );
 
   const finance = colony.finances;
@@ -114,47 +112,52 @@ export function calculateColonyIndicators(location: Location, simHours: number):
   const surplusMargin = finance.annualOperatingCosts > 0
     ? netAnnualSurplus / finance.annualOperatingCosts
     : netAnnualSurplus > 0 ? 1 : 0;
-  const economicSurplus = clamp(50 + surplusMargin * 50);
+  const economicSurplus = clamp(policy.indicatorWeights.economicSurplusBase
+    + surplusMargin * policy.indicatorWeights.economicSurplusRange);
 
   const runwayYears = finance.annualOperatingCosts > 0
     ? finance.operatingFunds / finance.annualOperatingCosts
-    : 2;
+    : policy.indicatorWeights.financialRunwayTargetYears;
   const committedShare = finance.operatingFunds + finance.committedFunds + finance.availableCapital > 0
     ? finance.availableCapital / (finance.operatingFunds + finance.committedFunds + finance.availableCapital)
     : 0;
-  const financialHealth = clamp(runwayYears / 2 * 70 + committedShare * 30);
+  const financialHealth = clamp(runwayYears / policy.indicatorWeights.financialRunwayTargetYears
+    * policy.indicatorWeights.financialRunwayWeight
+    + committedShare * policy.indicatorWeights.availableCapitalWeight);
 
   const essentials = ["food", "water", "medicine"] as const;
   const essentialCoverage = essentials.map((id) => {
     const use = location.consumptionPerDay[id] ?? 0;
     const target = location.targetStock[id] ?? 0;
     const stock = location.inventory[id] ?? 0;
-    const daysOfStock = use > 0 ? stock / use : 365;
-    const targetDays = use > 0 ? target / use : 365;
+    const daysOfStock = use > 0 ? stock / use : policy.indicatorWeights.noConsumptionReserveDays;
+    const targetDays = use > 0 ? target / use : policy.indicatorWeights.noConsumptionReserveDays;
     return targetDays > 0 ? clamp(daysOfStock / targetDays * 100) : 100;
   });
   const essentialResilience = Math.min(...essentialCoverage);
   const depositYears = location.deposits
     .filter((deposit) => deposit.remainingReserveT > 0 && deposit.baseAnnualExtractionT > 0)
     .map((deposit) => deposit.remainingReserveT / deposit.baseAnnualExtractionT);
-  const resourceLongevity = depositYears.length ? clamp(Math.min(...depositYears) / 5 * 100) : 100;
+  const resourceLongevity = depositYears.length ? clamp(Math.min(...depositYears) / policy.indicatorWeights.depositRunwayTargetYears * 100) : 100;
   const logisticsResilience = productiveCapacities.length > 0
-    ? clamp((essentialResilience * 0.65) + (resourceLongevity * 0.35))
+    ? clamp((essentialResilience * policy.indicatorWeights.essentialResilience)
+      + (resourceLongevity * policy.indicatorWeights.resourceLongevity))
     : essentialResilience;
   const resilienceAndLogistics = logisticsResilience;
 
   const projectExecutionScores = (location.productiveCapacityProjects ?? [])
     .filter((project) => project.status !== "cancelled")
     .map((project) => {
-      if (project.status === "commissioned") return 100;
-      if (project.status === "ready-to-commission") return 90;
-      if (project.status === "materials-ready") return 45;
-      if (project.status === "funded") return 25;
-      if (project.status === "planning") return 10;
+      if (project.status === "commissioned") return policy.projectExecutionScores.commissioned;
+      if (project.status === "ready-to-commission") return policy.projectExecutionScores.readyToCommission;
+      if (project.status === "materials-ready") return policy.projectExecutionScores.materialsReady;
+      if (project.status === "funded") return policy.projectExecutionScores.funded;
+      if (project.status === "planning") return policy.projectExecutionScores.planning;
       const progress = project.constructionWorkerDaysRequired > 0
         ? clamp(project.constructionWorkerDaysCompleted / project.constructionWorkerDaysRequired * 100)
         : 0;
-      return 40 + progress * 0.5;
+      return policy.projectExecutionScores.constructingBase
+        + progress * policy.projectExecutionScores.constructingProgressWeight;
     });
   const projectExecution = projectExecutionScores.length > 0
     ? projectExecutionScores.reduce((sum, score) => sum + score, 0) / projectExecutionScores.length
@@ -163,9 +166,9 @@ export function calculateColonyIndicators(location: Location, simHours: number):
   // Institutional maturity is assessed from observable research and project delivery,
   // never the current CDL value that this indicator helps qualify.
   const administrationAndResearch = clamp(
-    (colony.foundingGrantReceived ? 10 : 0)
-      + projectExecution * 0.55
-      + (researchCapability ? 35 : 0)
+    (colony.foundingGrantReceived ? policy.indicatorWeights.foundingGrantPoints : 0)
+      + projectExecution * policy.indicatorWeights.projectExecution
+      + (researchCapability ? policy.indicatorWeights.researchCapabilityPoints : 0)
   );
 
   return {
@@ -184,7 +187,11 @@ export function calculateColonyIndicators(location: Location, simHours: number):
  * and workforce thresholds are contextual early-Alpha baselines; no single
  * strong indicator can compensate for an essential system being inadequate.
  */
-export function evaluateColonyCdl(location: Location, indicators: ColonyIndicators): ColonyIndicatorReport {
+export function evaluateColonyCdl(
+  location: Location,
+  indicators: ColonyIndicators,
+  policy: ColonyCdlPolicy = DEFAULT_COLONY_CDL_POLICY
+): ColonyIndicatorReport {
   const colony = location.colony;
   if (!colony) {
     return {
@@ -204,7 +211,7 @@ export function evaluateColonyCdl(location: Location, indicators: ColonyIndicato
   const minimumIndicator = Math.min(...values);
   const averageIndicator = values.reduce((sum, value) => sum + value, 0) / values.length;
   const nextCdl = Math.min(5, colony.cdl + 1);
-  const requirement = CDL_REQUIREMENTS[nextCdl];
+  const requirement = policy.levelRequirements[nextCdl];
   if (!requirement) {
     return {
       indicators, minimumIndicator, averageIndicator,
@@ -214,7 +221,7 @@ export function evaluateColonyCdl(location: Location, indicators: ColonyIndicato
   }
 
   const unmetRequirements: string[] = [];
-  if (minimumIndicator < requirement.minimum) unmetRequirements.push(`All six indicators must reach at least ${requirement.minimum}; weakest is ${minimumIndicator.toFixed(1)}.`);
+  if (minimumIndicator < requirement.minimumIndicator) unmetRequirements.push(`All six indicators must reach at least ${requirement.minimumIndicator}; weakest is ${minimumIndicator.toFixed(1)}.`);
   const groups = colony.populationGroups ?? {
     residents: Math.max(0, location.population - colony.contractWorkers),
     contractWorkers: colony.contractWorkers,
@@ -227,12 +234,12 @@ export function evaluateColonyCdl(location: Location, indicators: ColonyIndicato
   );
   const workforceAvailable = groups.contractWorkers + groups.rotationalWorkers;
   const workerCoverage = requiredWorkforce > 0 ? safeRatio(workforceAvailable, requiredWorkforce) : 1;
-  if (workerCoverage < requirement.workforce) {
-    unmetRequirements.push(`Available workforce must cover at least ${Math.round(requirement.workforce * 100)}% of installed productive-capacity requirements.`);
+  if (workerCoverage < requirement.workforceCoverage) {
+    unmetRequirements.push(`Available workforce must cover at least ${Math.round(requirement.workforceCoverage * 100)}% of installed productive-capacity requirements.`);
   }
   const nextCdlReadiness = clamp(Math.min(
-    minimumIndicator / requirement.minimum * 100,
-    workerCoverage / requirement.workforce * 100
+    minimumIndicator / requirement.minimumIndicator * 100,
+    workerCoverage / requirement.workforceCoverage * 100
   ));
   return {
     indicators,
