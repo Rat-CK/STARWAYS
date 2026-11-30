@@ -211,7 +211,7 @@ function projectMapPosition(position: { x: number; y: number; z: number }, simHo
   // The Earth–Luna system is too small to inspect at system-map scale.
   // Stretch this local region consistently for bodies, locations and ships.
   const stretch = localDistance > 1e-8 && localDistance < 0.01 ? MOON_VISUAL_STRETCH : 1;
-  return { x: earth.x + offsetX * stretch, y: earth.y + offsetY * stretch };
+  return { x: earth.x + offsetX * stretch, y: -(earth.y + offsetY * stretch) };
 }
 
 function getSystemPositions(simHours: number): SystemPositions {
