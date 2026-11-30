@@ -65,6 +65,12 @@ Stock allocations remain reservations over physical stock: market sell orders re
 
 A location does not satisfy another location's input requirement by itself. The user/logistics workflow must arrange and execute physical freight through ships, contracts and destination unloading. No direct remote inventory reads or automatic shipment have been added to capacity projects or production. Separate planetary markets and stocks remain separate.
 
+## Colony Development Level — Stage 5
+
+CDL continues to use six separate capability indicators and a minimum-gate progression rule: a high score in one area cannot compensate for a critical shortfall in another. The source of production reliability, staffing demand and research presence is now the aggregate productive-capacity catalogue rather than individual facility records. Production reliability compares rated and effective aggregate output and includes location energy coverage; workforce coverage compares available contracted/rotational workers with the combined workforce requirement of installed capabilities. Research presence is identified by the configured research capability. Essential-stock coverage and remaining finite-deposit longevity continue to inform resilience.
+
+The next-CDL gates remain explicit requirements for population, workforce coverage and all six minimum indicators. This change removes facility-centred measurement; it does not introduce new numeric CDL targets beyond the existing configured progression thresholds. Population, housing, life-support and service capacity continue to be assessed separately.
+
 ## Time model
 
 **Authoritative clock:** `GameState.simTick` is an integer count of 15-minute simulation intervals. `simHours` is a derived compatibility and presentation value; it must not be independently advanced. The conversion boundary is centralised in `src/sim/time.ts`. Playback speed changes how many ticks the UI submits per real second, never the duration or rules of a tick. Current playback controls expose 1×, 2×, 3×, 4×, 8× and 16×.
