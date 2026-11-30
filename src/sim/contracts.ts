@@ -186,7 +186,7 @@ export function refreshPeopleContractBoard(state: GameState): void {
       const recentlyPublished = state.peopleContracts.some((contract) =>
         contract.destinationId === destination.id
         && contract.purpose === seed.purpose
-        && state.simTick - (contract.createdAtTick ?? Math.floor(contract.createdAtHours * 4)) < PEOPLE_OFFER_COOLDOWN_TICKS
+        && state.simTick - (contract.createdAtTick ?? Math.ceil(contract.createdAtHours * 4 - 1e-9)) < PEOPLE_OFFER_COOLDOWN_TICKS
       );
       if (alreadyOpen || recentlyPublished || origin.population < seed.passengerCount) continue;
 
