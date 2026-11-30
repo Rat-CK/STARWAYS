@@ -28,15 +28,22 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 
 ## Time model
 
-The displayed clock is minute-resolved. Playback speed changes the rate at which simulation minutes pass; manual stepping can advance by 1 minute, 1 hour, 6 hours or 1–4 days.
+The engine owns one authoritative simulation clock with a fixed **15-minute tick**. At Speed ×1 the application processes one tick per real-world second; higher speed settings process the corresponding number of 15-minute ticks per second. Every tick is processed, including quiet ticks. The engine never skips to a future event timestamp.
 
-Simulation processing is separate from display time:
-- Every six simulation hours: local production, consumption, deposit extraction, power/condition processing and inventory updates.
-- Every midnight: due day-aligned contract deadlines, colony population and financial/continuity review, demand recalculation and AI company review.
-- Every seven days: colony capability and strategic review.
-- Ship travel, arrivals and shipyard progress use minute-resolution time. Current freight offers use whole-day pickup/delivery windows, so their deadline events are processed on the exact matching midnight boundary rather than scanning contract history every minute.
+Each tick:
+1. Advances simulation time to the next 15-minute boundary.
+2. Resolves due events (market-order expiry, surveys, repairs, shipyard completion and arrivals) against that timestamp.
+3. Advances continuous work by the measured elapsed simulation hours (ship travel, construction, production batches, extraction, consumption and inventory).
+4. Matches market orders against the resulting physical state.
+5. Runs daily or weekly reviews when the tick lands on those calendar boundaries.
 
-Arrival checks include a small floating-point tolerance so a vessel does not remain in transit at its exact nominal arrival boundary due to accumulated fractional-minute error. The six-hour cadence is never exposed as a forced clock jump.
+The 15-minute interval is the simulation resolution, not a requirement to scan every entity or redraw every interface panel. Systems may use event/dirty-state triggers or longer scheduled reviews where appropriate, but all timing is derived from the same clock. Quiet ticks still advance time and perform minimal necessary processing. UI rendering is separate from simulation execution.
+
+The public engine advancement API accepts a requested duration and processes every intervening 15-minute tick. If a legacy save is at a minute that is not divisible by 15, the next tick advances to the next quarter-hour boundary; elapsed-time systems receive the actual partial interval, so no work is invented or skipped. Events due between ticks resolve on the first tick at or after their due time.
+
+Daily reviews remain aligned to midnight; weekly strategic reviews remain aligned to the seven-day boundary. Market price history remains a daily observation. These are scheduled jobs on the central clock, not separate clocks.
+
+Facility maintenance design: commissioning establishes a 30-day due interval; subsequent intervals run from the previous completed maintenance. The requirement is deterministic and configured per facility definition. Mine 1's agreed baseline example is one maintenance part per interval. Exact requirements for other facility types, technology interval modifiers, and the response to unavailable maintenance stock remain design/configuration work.
 
 ## Physical inventory and market settlement
 
