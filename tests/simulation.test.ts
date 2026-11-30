@@ -315,6 +315,8 @@ test("AI sell orders reserve the shared local stockpile and expire without movin
 
 test("AI buy orders wait for an assigned vessel and collect goods into that ship's own cargo", () => {
   const initial = createInitialState();
+  initial.contracts = [];
+  initial.peopleContracts = [];
   const helios = initial.companies.find((company) => company.id === "helios-freight")!;
   helios.shipIds = ["HF-001"];
   helios.preferredCommodities = ["food"];
