@@ -1,42 +1,33 @@
-# STARWAYS 0.5.5 development
+# STARWAYS — 1.0 Pre-Alpha outlook
 
 ## Status
 
-STARWAYS is **Pre-Alpha**. The 0.5 prototype is a preserved stepping stone; work towards the bundled 0.5.5 overhaul is governed by the [Master Design Document](docs/MASTER_DESIGN_DOCUMENT.md). The project must not be labelled Alpha until the integrated behaviour and playtest criteria in §48 are met.
+STARWAYS is **Pre-Alpha**. The current design outlook targets 1.0 Pre-Alpha, building on the 0.6.4 simulation foundation. The [Master Design Document](docs/MASTER_DESIGN_DOCUMENT.md) is the concise authority for the game's identity, established lore, simulation rules and forward direction. It describes intended design, not a claim that every system is implemented.
 
-A continuous Solar System transport and economic simulation beginning in 2080. The player operates an independent interplanetary carrier inside a developing, autonomous economy.
+STARWAYS is a continuous-time Solar System transport and economic simulation beginning in 2080. The player operates an independent interplanetary carrier within a developing economy of autonomous colonies, markets and competing companies.
 
 ## Current implemented foundations
 
-- A minute-resolved simulation clock with 1×–4× playback and manual time steps.
-- Earth, Luna, Mars and asteroid world/market profiles, with environmental class data and finite resource deposits.
-- Aggregate lunar population, six colony capability indicators, colony finances and an early facility/production simulation.
-- Local physical market inventories, marginal purchase quotations and fair allocation of same-minute deliveries.
-- Player ships with physical manifests, manual loading/dispatch, physical propellant tanks, local-market refuelling, basic repeatable round trips and time/material-based ship commissioning.
-- Two rival commercial actors with finite accounts and basic physical-market trading.
-- A working one-off freight-contract slice: colony-funded offers, escrow, physical stock reservation, pickup, ship transport, delivery, payment and expiry handling.
-- Passenger and fixed-term workforce transport: aggregate people occupy berths, leave the origin, arrive physically, work at a colony for its baseline term and return aboard the assigned ship.
-- Autonomous colony procurement: shortages and coverage drive funded, price-limited local buy orders; player and rival carriers can physically fulfil them, with proportional settlement for simultaneous arrivals.
-- Player buy/sell limit orders with reserved cash or stock, partial fills, price priority, cancellation and expiry.
-- Ordered multi-waypoint player routes that purchase cargo at each origin and return to base or finish at an explicit final stop.
-- Whole-state local persistence with current-schema migration, tested JSON round-trip, legacy-save defaults and corrupt-save fallback.
-- A confirmed New Game action that replaces the single autosave with a clean 2080 campaign and pauses the simulation for a controlled playtest.
-- A Solar System viewer with prograde planetary motion displayed anti-clockwise, a dismissible vessel tracker and a persistent camera lock for following the selected body or vessel.
-- A revised 400,000-credit starting account alongside one company vessel; the 148,000-credit Small Solar Vessel price means two additional solar vessels are within starting-capital reach before other expenditure.
-- Deterministic 1-, 5- and 10-year simulation invariant checkpoints, alongside industrial, survey, passenger/workforce, market-order and procurement integration scenarios in the 61-test regression suite.
-- Navigation to System, Worlds, Colonies, Markets, Economy, Companies, Contracts, Fleet, Shipyard and Industry views, including a dedicated player Company account and operations dossier.
+- Minute-resolved simulation time with accelerated playback and manual stepping.
+- Earth, Luna, Mars and asteroid world/location foundations, environmental profiles and finite resource deposits.
+- Aggregate colony population, capability indicators, finances and facility/production simulation.
+- Independent local physical markets, fluctuating local prices and price history.
+- Player and rival buy/sell orders, escrow, physical stock reservation and market matching.
+- Physical ship cargo, propellant, calculated travel, arrival and docking progression.
+- Freight, passenger and workforce transport, including contracts and settlement.
+- Colony procurement and rival freight/trade behaviour.
+- Production facilities, industrial recipes, resource extraction and maintenance/repair foundations.
+- Multi-waypoint routes, ship commissioning and company operations views.
+- Save/load migration, corruption handling and a confirmed New Game flow.
+- Deterministic multi-year simulation checks and a 61-test regression baseline recorded for the 0.6.4 stabilisation work.
 
-The implemented systems are deliberately bounded. They do not yet constitute the complete game loop described by the Master Design Document.
+These are bounded implemented foundations, not a complete 1.0 game loop. See [Implementation Status](docs/IMPLEMENTATION_STATUS.md) for verified slices, evidence and outstanding work.
 
-## Interface and design direction
+## Design direction
 
-The command interface is flat 2D, information-first and restrained. The orbital/system view is a strategic spatial tool; markets, worlds, colonies, industry and commercial operations remain accessible through their own dossiers.
+The 0.7 direction develops a modular Autonomous Colony Controller and a connected economy of independent local markets. Colonies should evolve beyond their founding mandates, invest and specialise within real constraints, and be capable of growth, stagnation, contraction, failure and possible re-founding. Economic autonomy is distinct from political independence.
 
-## Remaining 0.5.5 work
-
-The major outstanding areas are a unified deterministic event scheduler with exact-boundary tests; AI resting orders and inter-company order crossing; richer procurement forecasting, substitution and interrupted-shipment handling; deeper power allocation, maintenance and industrial-chain validation; autonomous survey and replacement-supply planning; route waits and explicit waypoint action queues; wider colony crisis/recovery and rival-company strategies; browser restart/manual save validation; and richer multi-seed economic reports and balance analysis.
-
-See the [Implementation Status](docs/IMPLEMENTATION_STATUS.md) for requirement-by-requirement progress and evidence.
+The interface remains flat 2D, information-first and operational. STARWAYS prioritises economic causality and physical logistics over salvage, item-level durability or unnecessary micromanagement.
 
 ## Local development
 
