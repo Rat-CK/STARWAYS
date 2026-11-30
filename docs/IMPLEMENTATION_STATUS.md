@@ -239,3 +239,20 @@ Implemented slice:
 - Added regression tests for deterministic read-only evaluation, strict priority ordering despite deliberately extreme weights, within-priority scoring, configurable thresholds and growth readiness.
 - No autonomous action, procurement, spending, construction, project creation, scheduler integration or save-schema change is included.
 - **Verification pending:** Node.js 24 simulation tests, TypeScript check and production build via CI.
+
+
+## 0.7.3 — Autonomous Colony Controller, Part 3: Conservative Planning
+
+**Implementation branch:** `feature/0.7.3-colony-planning` (stacked on 0.7.2 goal evaluation).
+
+Implemented slice:
+- Added a read-only planning layer that converts ranked goals into explicit, ordered action proposals.
+- Plans preserve the MDD priority order inherited from goal evaluation.
+- Each step records its purpose, prerequisites and readiness state. Plans are classified as ready, conditional or blocked.
+- Essential-supply planning considers known physical inbound shipments and their arrival times against current stock coverage. When a shipment is due in time, the controller proposes waiting for receipt and reassessing rather than duplicating a purchase.
+- Where supply is not confirmed, the plan explicitly requires supplier/price/quantity verification, funding checks and a physically feasible transport arrangement.
+- Other goal types receive conservative assessment sequences for finance, facility repair, power, capacity, resource security and development. Unknown requirements remain explicit prerequisites; the planner does not invent costs, suppliers, ships, construction options or project returns.
+- Rejects a goal evaluation associated with a different colony observation.
+- Added regression tests for inbound-aware wait/reassess, conditional supply planning, location consistency and read-only behaviour.
+- **No execution:** no spending, procurement, repair, construction, surveys, route assignment, scheduler integration or save-schema changes.
+- **Verification pending:** Node.js 24 simulation tests, TypeScript check and production build via CI.
