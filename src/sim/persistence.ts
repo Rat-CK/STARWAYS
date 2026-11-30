@@ -3,7 +3,7 @@ import type {
 } from "./types";
 import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./seed";
 import { normaliseStockAllocations } from "./inventory";
-import { assertValidSimTick, hoursToTicks } from "./time";
+import { assertValidSimTick, hoursToTicks, tickToHours } from "./time";
 
 export const SAVE_KEY = "starways-save-v1";
 const CURRENT_SCHEMA_VERSION = 17;
@@ -52,7 +52,7 @@ function mergeColonyProfile(seed: ColonyProfile | undefined, value: unknown): Co
     lastStrategicReviewTick: Number.isSafeInteger(old.lastStrategicReviewTick) && Number(old.lastStrategicReviewTick) >= 0
       ? Number(old.lastStrategicReviewTick) : hoursToTicks(isFiniteNumber(old.lastStrategicReviewHours) ? old.lastStrategicReviewHours : 0),
     expansionCooldownUntilTick: Number.isSafeInteger(old.expansionCooldownUntilTick) && Number(old.expansionCooldownUntilTick) >= 0
-      ? Number(old.expansionCooldownUntilTick) : hoursToTicks(isFiniteNumber(old.expansionCooldownUntilHours) ? old.expansionCooldownUntilHours : 0)
+      ? Number(old.expansionCooldownUntilTick)  : Math.max(0, Math.ceil((isFiniteNumber(old.expansionCooldownUntilHours) ? old.expansionCooldownUntilHours : 0) * 4 - 1e-9))
   } as ColonyProfile;
 }
 
@@ -244,6 +244,9 @@ export function deserializeGameState(raw: string | null): GameState {
     : hoursToTicks(Math.floor(fresh.simHours * 4 + 1e-7) / 4);
   assertValidSimTick(restoredTick);
   fresh.simTick = restoredTick;
+  if (Number.isSafeInteger(saved.simTick) && Number(saved.simTick) >= 0) {
+    fresh.simHours = tickToHours(restoredTick);
+  }
   // Backfill active repair deadlines for saves created before tick scheduling.
   for (const location of fresh.locations) {
     for (const facility of location.facilities) {
@@ -422,7 +425,7 @@ function isMarketTrade(value: unknown): value is MarketTrade {
     fresh.peopleContracts = [...unique.values()].map((contract) => ({
       ...contract,
       createdAtTick: Number.isSafeInteger(contract.createdAtTick) && (contract.createdAtTick ?? -1) >= 0
-        ? contract.createdAtTick : Math.max(0, hoursToTicks(contract.createdAtHours)),
+        ? contract.createdAtTick : Math.max(0, Math.ceil(contract.createdAtHours * 4 - 1e-9)),
       departureDeadlineTick: Number.isSafeInteger(contract.departureDeadlineTick) && (contract.departureDeadlineTick ?? -1) >= 0
         ? contract.departureDeadlineTick : Math.max(fresh.simTick, Math.ceil(contract.departureDeadlineHours * 4 - 1e-9)),
       arrivalDeadlineTick: Number.isSafeInteger(contract.arrivalDeadlineTick) && (contract.arrivalDeadlineTick ?? -1) >= 0
