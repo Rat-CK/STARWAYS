@@ -6,6 +6,17 @@ export const SIM_TICKS_PER_DAY = 24 * SIM_TICKS_PER_HOUR;
 export const SIM_TICKS_PER_WEEK = 7 * SIM_TICKS_PER_DAY;
 export const SIM_TICKS_PER_30_DAYS = 30 * SIM_TICKS_PER_DAY;
 
+/**
+ * Fractional game hours used only to smooth the view between authoritative
+ * ticks. At 1x, one real second represents one 15-minute simulation tick.
+ */
+export function getRenderInterpolationHours(elapsedRealSeconds: number, speed: number, paused: boolean): number {
+  if (paused || !Number.isFinite(elapsedRealSeconds) || !Number.isFinite(speed) || speed <= 0) return 0;
+  const tickHours = SIM_TICK_MINUTES / 60;
+  const maximumAdvanceHours = tickHours * speed;
+  return Math.min(maximumAdvanceHours, Math.max(0, elapsedRealSeconds) * maximumAdvanceHours);
+}
+
 /** Reject invalid clock values rather than allowing silent precision loss. */
 export function assertValidSimTick(tick: number): void {
   if (!Number.isSafeInteger(tick) || tick < 0) {
