@@ -3126,7 +3126,7 @@ test("daily colony review does not commit unassigned growth capital", () => {
   state.companies.forEach((company) => { company.active = false; });
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
   for (const id of Object.keys(luna.inventory) as CommodityId[]) {
-    luna.inventory[id] = luna.targetStock[id] ?? 0;
+    luna.inventory[id] = (luna.targetStock[id] ?? 0) + 10000;
   }
   for (const deposit of luna.deposits) {
     deposit.discovered = true;
@@ -3139,4 +3139,5 @@ test("daily colony review does not commit unassigned growth capital", () => {
   assert.equal(reviewed.colony!.finances.availableCapital, availableCapital);
   assert.equal(reviewed.colony!.finances.committedFunds, committedFunds);
   assert.equal(reviewed.productiveCapacityProjects!.length, luna.productiveCapacityProjects!.length);
+  assert.equal(next.colonyProcurementOrders.length, 0, "the test isolates investment accounting from legitimate supply escrow");
 });
