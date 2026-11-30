@@ -2887,6 +2887,68 @@ test("aggregate capacity inputs, workforce and energy constrain output without c
   assert.equal(energyLuna.energy.storageMwh, 0);
 });
 
+
+test("aggregate production feeds the local market without bypassing physical sell reservations", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.productiveCapacities = [{
+    id: "test-market-metals-capacity",
+    capability: "manufacturing",
+    baseOutputPerDay: { metals: 1 },
+    effectiveOutputPerDay: { metals: 1 },
+    inputPerDay: {},
+    energyMwhPerWeek: 0,
+    workforceRequired: 0,
+    installedAtTick: 0
+  }];
+  luna.productionPerDay.metals = 0;
+  luna.inventory.metals = 0;
+
+  const produced = advanceHours(state, 6);
+  const producedLuna = produced.locations.find((location) => location.id === "luna-surface")!;
+  assert.equal(producedLuna.inventory.metals, 0.25,
+    "aggregate production is written to the physical market stockpile");
+
+  const listed = placeMarketOrder(produced, "luna-surface", "metals", "sell", 0.2, 5000);
+  const listedLuna = listed.locations.find((location) => location.id === "luna-surface")!;
+  const order = listed.marketOrders.find((item) => item.ownerCompanyId === "player" && item.locationId === "luna-surface")!;
+  assert.equal(order.status, "open");
+  assert.equal(listedLuna.inventory.metals, 0.25,
+    "placing an order reserves stock but does not remove physical goods");
+  assert.equal(listedLuna.stockAllocations!.metals!.marketReservedT, 0.2);
+  assert.ok(Math.abs(getStockBuckets(listedLuna, "metals").surplusT - 0.05) < 0.000001);
+});
+
+test("aggregate production inputs cannot consume market, freight or project allocations", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.inventory["raw-metals"] = 6;
+  luna.stockAllocations = {};
+  reserveLocalStock(luna, "raw-metals", 2, "marketReservedT");
+  reserveLocalStock(luna, "raw-metals", 2, "freightReservedT");
+  reserveDevelopmentStock(luna, "raw-metals", 1);
+  luna.productiveCapacities = [{
+    id: "test-reservation-respecting-refinery",
+    capability: "refining",
+    baseOutputPerDay: { metals: 1 },
+    effectiveOutputPerDay: { metals: 1 },
+    inputPerDay: { "raw-metals": 4 },
+    energyMwhPerWeek: 0,
+    workforceRequired: 0,
+    installedAtTick: 0
+  }];
+
+  const result = processProductiveCapacityTick(luna, 6, 0);
+  assert.equal(result.consumedInputsT["raw-metals"], 1);
+  assert.equal(luna.inventory["raw-metals"], 5);
+  assert.deepEqual(luna.stockAllocations!.["raw-metals"], {
+    marketReservedT: 2,
+    freightReservedT: 2,
+    developmentCommittedT: 1
+  });
+  assert.equal(getStockBuckets(luna, "raw-metals").surplusT, 0);
+});
+
 test("population demand scales only configured per-person commodities", () => {
   const state = createInitialState();
   const earth = state.locations.find((location) => location.id === "earth-surface")!;
