@@ -14,6 +14,7 @@ import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, getCompanyWar
 import { tickToHours, durationHoursToTicks, addTicks, assertValidSimTick, SIM_TICK_MINUTES, SIM_TICKS_PER_DAY, SIM_TICKS_PER_WEEK } from "./time";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
+const round6 = (value: number) => Math.round((value + Number.EPSILON) * 1_000_000) / 1_000_000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const HOUR_MINUTES = 60;
 const DAY_MINUTES = 1440;
@@ -1877,7 +1878,7 @@ function processQuarterHourEconomy(state: GameState, elapsedHours: number): void
         remainingExtraction = round3(Math.max(0, remainingExtraction - extracted));
         if (remainingExtraction <= 0) break;
       }
-      location.inventory[id] = round3(Math.max(0, (location.inventory[id] ?? 0) + production));
+      location.inventory[id] = round6(Math.max(0, (location.inventory[id] ?? 0) + production));
     }
 
     // Facility faults use each installation's own commissioning or last
