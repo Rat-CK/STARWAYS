@@ -199,7 +199,6 @@ export function evaluateColonyCdl(location: Location, indicators: ColonyIndicato
     contractWorkers: colony.contractWorkers,
     rotationalWorkers: 0, dependants: 0, visitors: 0
   };
-  const population = totalPopulation(groups);
   // No absolute population gate: the six indicators already assess civic
   // capability relative to the settlement's configured scale and services.
   const requiredWorkforce = (location.productiveCapacities ?? []).reduce(
