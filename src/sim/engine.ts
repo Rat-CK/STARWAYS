@@ -2053,15 +2053,6 @@ function processDailyReview(state: GameState): void {
     if (!location.colony) continue;
     const colony = location.colony;
     colony.finances.operatingFunds = round3(Math.max(0, colony.finances.operatingFunds - colony.finances.annualOperatingCosts / 365));
-    const yearsByDeposit = location.deposits
-      .filter((deposit) => deposit.discovered && deposit.remainingReserveT > 0)
-      .map((deposit) => deposit.remainingReserveT / Math.max(0.001, deposit.baseAnnualExtractionT));
-    const lowestYears = yearsByDeposit.length ? Math.min(...yearsByDeposit) : Infinity;
-    if (lowestYears < 2) {
-      // Survival and continuity outrank expansion; no automatic new settlement is created.
-      colony.expansionCooldownUntilHours = Math.max(colony.expansionCooldownUntilHours, state.simHours + 365 * 24);
-      colony.expansionCooldownUntilTick = addTicks(state.simTick, 365 * SIM_TICKS_PER_DAY);
-    }
     if (colony.finances.operatingFunds <= 0 && colony.cdl > 0 && state.simTick - (colony.lastStrategicReviewTick ?? Math.ceil(colony.lastStrategicReviewHours * 4 - 1e-9)) >= SIM_TICKS_PER_WEEK) {
       colony.cdl = Math.max(0, colony.cdl - 1) as 0 | 1 | 2 | 3 | 4 | 5;
       colony.lastStrategicReviewHours = state.simHours;
