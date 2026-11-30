@@ -1,12 +1,13 @@
 import { COMMODITIES } from "./seed";
 import type { Location } from "./types";
+import { hoursToTicks } from "./time";
 
 /**
  * Rebuild market demand from physical stock, consumption, storage and colony
  * expansion eligibility. Emergency and operational demand partition one
  * shortage; they are not additive demand.
  */
-export function refreshMarketNeedProfiles(location: Location, simHours: number): void {
+export function refreshMarketNeedProfiles(location: Location, simTick: number): void {
   for (const commodity of COMMODITIES) {
     const id = commodity.id;
     const stock = location.inventory[id] ?? 0;
@@ -32,7 +33,7 @@ export function refreshMarketNeedProfiles(location: Location, simHours: number):
     const expansionEligible = !!location.colony
       && location.colony.cdl >= 2
       && location.colony.finances.availableCapital > 50000
-      && simHours >= location.colony.expansionCooldownUntilHours;
+      && simTick >= (location.colony.expansionCooldownUntilTick ?? hoursToTicks(location.colony.expansionCooldownUntilHours));
     const roomAfterEssentials = Math.max(0, capacity - stock - profile.emergencyDemandT - profile.operationalDemandT);
     profile.expansionDemandT = expansionEligible
       ? Math.min(Math.max(0, target * 0.12), roomAfterEssentials)
