@@ -11,7 +11,7 @@ import { marketHistoryKey, recordMarketPricePoint } from "./marketHistory";
 import { findCrossCompanyMatches } from "./marketOrderMatching";
 import { calculateShipTravel, calculateTravel, getJourneyPhase, getJourneyPosition, getJourneyVelocity, journeyFuelBurnBetween } from "./travel";
 import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, getCompanyWarehouseTotalT, reserveCompanyWarehouseStock } from "./companyWarehouse";
-import { tickToHours, durationHoursToTicks, addTicks, assertValidSimTick, SIM_TICK_MINUTES } from "./time";
+import { tickToHours, durationHoursToTicks, hoursToTicks, addTicks, assertValidSimTick, SIM_TICK_MINUTES } from "./time";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -304,8 +304,9 @@ function processMarketOrderExpiries(state: GameState): void {
   let nextExpiry = Infinity;
   for (const order of state.marketOrders) {
     if (!isActiveMarketOrder(order)) continue;
-    if (state.simTick < (order.expiresAtTick ?? addTicks(state.simTick, durationHoursToTicks(Math.max(0, order.expiresAtHours - state.simHours))))) {
-      nextExpiry = Math.min(nextExpiry, order.expiresAtTick ?? durationHoursToTicks(order.expiresAtHours));
+    const expiryTick = order.expiresAtTick ?? hoursToTicks(order.expiresAtHours);
+    if (state.simTick < expiryTick) {
+      nextExpiry = Math.min(nextExpiry, expiryTick);
       continue;
     }
     const location = state.locations.find((item) => item.id === order.locationId);
