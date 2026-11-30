@@ -20,6 +20,7 @@ A continuous Solar System transport and economic simulation beginning in 2080. T
 - Player buy/sell limit orders with reserved cash or stock, partial fills, price priority, cancellation and expiry.
 - Ordered multi-waypoint player routes that purchase cargo at each origin and return to base or finish at an explicit final stop.
 - Whole-state local persistence with current-schema migration, tested JSON round-trip, legacy-save defaults and corrupt-save fallback.
+- A confirmed New Game action that replaces the single autosave with a clean 2080 campaign and pauses the simulation for a controlled playtest.
 - Deterministic 1-, 5- and 10-year simulation invariant checkpoints, alongside industrial, survey, passenger/workforce, market-order and procurement integration scenarios in the 61-test regression suite.
 - Navigation to System, Worlds, Colonies, Markets, Economy, Companies, Contracts, Fleet, Shipyard and Industry views, including a dedicated player Company account and operations dossier.
 
