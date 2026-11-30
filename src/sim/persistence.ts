@@ -5,7 +5,7 @@ import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./seed";
 import { normaliseStockAllocations } from "./inventory";
 
 export const SAVE_KEY = "starways-save-v1";
-const CURRENT_SCHEMA_VERSION = 14;
+const CURRENT_SCHEMA_VERSION = 15;
 const COMMODITY_IDS = new Set<string>(COMMODITIES.map((commodity) => commodity.id));
 const CONTRACT_STATUSES = new Set([
   "available", "accepted", "picked_up", "completed", "expired", "breached"
@@ -236,6 +236,14 @@ export function deserializeGameState(raw: string | null): GameState {
   fresh.simTick = isFiniteNumber(saved.simTick) && saved.simTick >= 0
     ? Math.floor(saved.simTick)
     : Math.floor(fresh.simHours * 4 + 1e-7);
+  // Backfill active repair deadlines for saves created before tick scheduling.
+  for (const location of fresh.locations) {
+    for (const facility of location.facilities) {
+      if (facility.repairCompletesAtTick === undefined && isFiniteNumber(facility.repairCompletesAtHours)) {
+        facility.repairCompletesAtTick = Math.max(fresh.simTick, Math.ceil(facility.repairCompletesAtHours * 4 - 1e-9));
+      }
+    }
+  }
   if (isFiniteNumber(saved.credits)) fresh.credits = saved.credits;
 
   if (Array.isArray(saved.companies)) {
@@ -301,7 +309,14 @@ export function deserializeGameState(raw: string | null): GameState {
   if (Array.isArray(saved.surveyMissions)) {
     const unique = new Map<string, ResourceSurveyMission>();
     for (const item of saved.surveyMissions) if (isResourceSurveyMission(item) && !unique.has(item.id)) unique.set(item.id, item);
-    fresh.surveyMissions = [...unique.values()];
+    fresh.surveyMissions = [...unique.values()].map((mission) => ({
+      ...mission,
+      completesAtTick: isFiniteNumber((mission as ResourceSurveyMission & { completesAtTick?: number }).completesAtTick)
+        ? (mission as ResourceSurveyMission & { completesAtTick: number }).completesAtTick
+        : Math.max(fresh.simTick, Math.ceil(mission.completesAtHours * 4 - 1e-9)),
+      ...(mission.resolvedAtHours !== undefined && !isFiniteNumber((mission as ResourceSurveyMission & { resolvedAtTick?: number }).resolvedAtTick)
+        ? { resolvedAtTick: Math.max(0, Math.ceil(mission.resolvedAtHours * 4 - 1e-9)) } : {})
+    }));
   }
 function isMarketTrade(value: unknown): value is MarketTrade {
   if (!isRecord(value)) return false;
