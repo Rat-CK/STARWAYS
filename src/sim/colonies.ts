@@ -1,0 +1,293 @@
+import type { ColonyIndicators, Location, PopulationGroups } from "./types";
+import { FACILITY_DEFINITIONS } from "./economy";
+
+const clamp = (value: number, minimum = 0, maximum = 100) =>
+  Math.min(maximum, Math.max(minimum, Number.isFinite(value) ? value : 0));
+const round3 = (value: number) => Math.round(value * 1000) / 1000;
+
+export interface ColonyIndicatorReport {
+  indicators: ColonyIndicators;
+  minimumIndicator: number;
+  averageIndicator: number;
+  nextCdlReadiness: number;
+  nextCdlEligible: boolean;
+  unmetRequirements: string[];
+}
+
+const CDL_REQUIREMENTS: Record<number, { minimum: number; population: number; workforce: number }> = {
+  1: { minimum: 15, population: 5, workforce: 0.25 },
+  2: { minimum: 30, population: 30, workforce: 0.4 },
+  3: { minimum: 45, population: 150, workforce: 0.55 },
+  4: { minimum: 60, population: 750, workforce: 0.65 },
+  5: { minimum: 75, population: 3000, workforce: 0.75 }
+};
+
+function totalPopulation(groups: PopulationGroups): number {
+  return Math.max(0, groups.residents + groups.contractWorkers + groups.rotationalWorkers + groups.dependants + groups.visitors);
+}
+
+function safeRatio(numerator: number, denominator: number): number {
+  return denominator > 0 ? Math.max(0, numerator / denominator) : 1;
+}
+
+export function calculateColonyIndicators(location: Location, simHours: number): ColonyIndicators {
+  const colony = location.colony;
+  if (!colony) {
+    return {
+      populationAndCivic: 0,
+      productionReliability: 0,
+      economicSurplus: 0,
+      financialHealth: 0,
+      resilienceAndLogistics: 0,
+      administrationAndResearch: 0,
+      updatedAtHours: simHours
+    };
+  }
+
+  const groups = colony.populationGroups ?? {
+    residents: Math.max(0, location.population - colony.contractWorkers),
+    contractWorkers: colony.contractWorkers,
+    rotationalWorkers: 0,
+    dependants: 0,
+    visitors: 0
+  };
+  const people = totalPopulation(groups);
+  const capacities = colony.capacities ?? {
+    housingPersons: Math.max(1, people),
+    lifeSupportPersons: Math.max(1, people),
+    servicesPersons: Math.max(1, people),
+    employmentSlots: Math.max(1, colony.contractWorkers)
+  };
+  const effectiveCapacity = Math.max(1, Math.min(
+    capacities.housingPersons,
+    capacities.lifeSupportPersons,
+    capacities.servicesPersons
+  ));
+  const targetPopulationByCdl = [0, 5, 30, 150, 750, 3000];
+  const populationTarget = Math.max(1, targetPopulationByCdl[colony.cdl]);
+  const populationCapability = clamp(safeRatio(people, populationTarget) * 100);
+  const occupancy = safeRatio(people, effectiveCapacity);
+  const housingCapability = occupancy <= 1 ? 100 : clamp(100 - (occupancy - 1) * 150);
+  const staffedNeed = location.facilities.reduce((sum, facility) => {
+    const definition = FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId);
+    return sum + (facility.operatingMode === "staffed" ? definition?.workforce ?? 0 : 0);
+  }, 0);
+  const workforceAvailable = groups.contractWorkers + groups.rotationalWorkers;
+  const workforceCoverage = staffedNeed > 0
+    ? clamp(safeRatio(workforceAvailable, staffedNeed) * 100)
+    : 100;
+  const populationAndCivic = clamp(
+    populationCapability * 0.35 + housingCapability * 0.25 + workforceCoverage * 0.4
+  );
+
+  const facilityReliability = location.facilities.length
+    ? location.facilities.reduce((sum, facility) => sum + clamp(facility.condition, 0, 1) * 100, 0) / location.facilities.length
+    : 0;
+  const functioningShare = location.facilities.length
+    ? location.facilities.filter((facility) => facility.productionEnabled && facility.condition > 0).length / location.facilities.length * 100
+    : 0;
+  const powerCoverage = location.energy && location.energy.consumptionMwhPerWeek > 0
+    ? clamp(location.energy.generationMwhPerWeek / location.energy.consumptionMwhPerWeek * 100)
+    : 100;
+  const productionReliability = clamp(
+    facilityReliability * 0.45 + functioningShare * 0.35 + powerCoverage * 0.2
+  );
+
+  const finance = colony.finances;
+  const netAnnualSurplus = finance.expectedAnnualRevenue - finance.annualOperatingCosts;
+  const surplusMargin = finance.annualOperatingCosts > 0
+    ? netAnnualSurplus / finance.annualOperatingCosts
+    : netAnnualSurplus > 0 ? 1 : 0;
+  const economicSurplus = clamp(50 + surplusMargin * 50);
+
+  const runwayYears = finance.annualOperatingCosts > 0
+    ? finance.operatingFunds / finance.annualOperatingCosts
+    : 2;
+  const committedShare = finance.operatingFunds + finance.committedFunds + finance.availableCapital > 0
+    ? finance.availableCapital / (finance.operatingFunds + finance.committedFunds + finance.availableCapital)
+    : 0;
+  const financialHealth = clamp(runwayYears / 2 * 70 + committedShare * 30);
+
+  const essentials = ["food", "water", "medicine"] as const;
+  const essentialCoverage = essentials.map((id) => {
+    const use = location.consumptionPerDay[id] ?? 0;
+    const target = location.targetStock[id] ?? 0;
+    const stock = location.inventory[id] ?? 0;
+    const daysOfStock = use > 0 ? stock / use : 365;
+    const targetDays = use > 0 ? target / use : 365;
+    return targetDays > 0 ? clamp(daysOfStock / targetDays * 100) : 100;
+  });
+  const essentialResilience = Math.min(...essentialCoverage);
+  const depositYears = location.deposits
+    .filter((deposit) => deposit.remainingReserveT > 0 && deposit.baseAnnualExtractionT > 0)
+    .map((deposit) => deposit.remainingReserveT / deposit.baseAnnualExtractionT);
+  const resourceLongevity = depositYears.length ? clamp(Math.min(...depositYears) / 5 * 100) : 100;
+  const logisticsResilience = location.facilities.length
+    ? clamp((essentialResilience * 0.65) + (resourceLongevity * 0.35))
+    : essentialResilience;
+  const resilienceAndLogistics = logisticsResilience;
+
+  const adminBaseline = (colony.cdl / 5) * 65;
+  const researchFacilities = location.facilities.some((facility) =>
+    /research|survey|laboratory/i.test(facility.definitionId + " " + facility.name)
+  );
+  const administrationAndResearch = clamp(adminBaseline + (researchFacilities ? 20 : 0) + (finance.availableCapital > 50000 ? 15 : 0));
+
+  return {
+    populationAndCivic: round3(populationAndCivic),
+    productionReliability: round3(productionReliability),
+    economicSurplus: round3(economicSurplus),
+    financialHealth: round3(financialHealth),
+    resilienceAndLogistics: round3(resilienceAndLogistics),
+    administrationAndResearch: round3(administrationAndResearch),
+    updatedAtHours: simHours
+  };
+}
+
+/**
+ * CDL is a set of minimum capability gates, not an additive score. Population
+ * and workforce thresholds are contextual early-Alpha baselines; no single
+ * strong indicator can compensate for an essential system being inadequate.
+ */
+export function evaluateColonyCdl(location: Location, indicators: ColonyIndicators): ColonyIndicatorReport {
+  const colony = location.colony;
+  if (!colony) {
+    return {
+      indicators, minimumIndicator: 0, averageIndicator: 0,
+      nextCdlReadiness: 0, nextCdlEligible: false,
+      unmetRequirements: ["No colony administration exists at this location."]
+    };
+  }
+  const values = [
+    indicators.populationAndCivic,
+    indicators.productionReliability,
+    indicators.economicSurplus,
+    indicators.financialHealth,
+    indicators.resilienceAndLogistics,
+    indicators.administrationAndResearch
+  ];
+  const minimumIndicator = Math.min(...values);
+  const averageIndicator = values.reduce((sum, value) => sum + value, 0) / values.length;
+  const nextCdl = Math.min(5, colony.cdl + 1);
+  const requirement = CDL_REQUIREMENTS[nextCdl];
+  if (!requirement) {
+    return {
+      indicators, minimumIndicator, averageIndicator,
+      nextCdlReadiness: 100, nextCdlEligible: false,
+      unmetRequirements: ["The settlement is already at CDL 5."]
+    };
+  }
+
+  const unmetRequirements: string[] = [];
+  if (minimumIndicator < requirement.minimum) unmetRequirements.push(`All six indicators must reach at least ${requirement.minimum}; weakest is ${minimumIndicator.toFixed(1)}.`);
+  const groups = colony.populationGroups ?? {
+    residents: Math.max(0, location.population - colony.contractWorkers),
+    contractWorkers: colony.contractWorkers,
+    rotationalWorkers: 0, dependants: 0, visitors: 0
+  };
+  const population = totalPopulation(groups);
+  if (population < requirement.population) unmetRequirements.push(`Population target is ${requirement.population.toLocaleString()}.`);
+  const staffedNeed = location.facilities.reduce((sum, facility) => {
+    const definition = FACILITY_DEFINITIONS.find((item) => item.id === facility.definitionId);
+    return sum + (facility.operatingMode === "staffed" ? definition?.workforce ?? 0 : 0);
+  }, 0);
+  const workerCoverage = staffedNeed > 0 ? safeRatio(groups.contractWorkers + groups.rotationalWorkers, staffedNeed) : 1;
+  if (workerCoverage < requirement.workforce) unmetRequirements.push(`Staffed workforce coverage must reach ${Math.round(requirement.workforce * 100)}%.`);
+  const nextCdlReadiness = clamp(Math.min(
+    minimumIndicator / requirement.minimum * 100,
+    population / requirement.population * 100,
+    workerCoverage / requirement.workforce * 100
+  ));
+  return {
+    indicators,
+    minimumIndicator: round3(minimumIndicator),
+    averageIndicator: round3(averageIndicator),
+    nextCdlReadiness: round3(nextCdlReadiness),
+    nextCdlEligible: unmetRequirements.length === 0,
+    unmetRequirements
+  };
+}
+
+export function updateColonyPopulation(location: Location, simHours: number): string[] {
+  const colony = location.colony;
+  if (!colony) return [];
+  const groups = colony.populationGroups ?? {
+    residents: Math.max(0, location.population - colony.contractWorkers),
+    contractWorkers: colony.contractWorkers,
+    rotationalWorkers: 0,
+    dependants: 0,
+    visitors: 0,
+    birthRemainder: 0,
+    deathRemainder: 0,
+    immigrationRemainder: 0,
+    emigrationRemainder: 0
+  };
+  colony.populationGroups = groups;
+  const events: string[] = [];
+  const elapsedDays = Math.max(0, (simHours - (colony.lastPopulationUpdateHours ?? simHours - 24)) / 24);
+  if (elapsedDays <= 0) return events;
+  const people = totalPopulation(groups);
+  const residentsAndDependants = groups.residents + groups.dependants;
+  const worldClass = colony.environmentalClass;
+  const classBirthFactor = worldClass <= 1 ? 0 : worldClass === 2 ? 0.18 : worldClass === 3 ? 0.55 : worldClass === 4 ? 0.8 : 1;
+  const cdlBirthFactor = colony.cdl <= 1 ? 0.02 : colony.cdl === 2 ? 0.25 : colony.cdl === 3 ? 0.6 : 0.85;
+  const effectiveCapacity = Math.min(
+    colony.capacities?.housingPersons ?? Infinity,
+    colony.capacities?.lifeSupportPersons ?? Infinity,
+    colony.capacities?.servicesPersons ?? Infinity
+  );
+  const essentialsSecure = (["food", "water", "medicine"] as const).every((id) => {
+    const dailyUse = location.consumptionPerDay[id] ?? 0;
+    return dailyUse <= 0 || (location.inventory[id] ?? 0) >= dailyUse * 7;
+  });
+  const birthsAllowed = people < effectiveCapacity && essentialsSecure;
+  const birthRate = birthsAllowed ? (colony.naturalBirthsPerThousandAnnual ?? 8) * classBirthFactor * cdlBirthFactor : 0;
+  const deathRate = (colony.naturalDeathsPerThousandAnnual ?? 6) * (essentialsSecure ? 1 : 2.5);
+  const immigrationRate = colony.cdl >= 2 && essentialsSecure
+    ? colony.immigrationPerThousandAnnual ?? 2
+    : 0;
+  const capacityAvailable = Math.max(0, effectiveCapacity - people);
+  const emigrationRate = !essentialsSecure || colony.finances.operatingFunds <= 0
+    ? (colony.emigrationPerThousandAnnual ?? 1) * 8
+    : colony.emigrationPerThousandAnnual ?? 1;
+
+  const addWhole = (rate: number, population: number, remainderKey: keyof PopulationGroups): number => {
+    const field = groups[remainderKey];
+    const remainder = typeof field === "number" ? field : 0;
+    const expected = population * rate / 1000 / 365 * elapsedDays + remainder;
+    const whole = Math.max(0, Math.floor(expected));
+    groups[remainderKey] = round3(expected - whole);
+    return whole;
+  };
+
+  const births = addWhole(birthRate, residentsAndDependants, "birthRemainder");
+  const deaths = Math.min(people, addWhole(deathRate, people, "deathRemainder"));
+  const immigration = Math.min(
+    capacityAvailable,
+    addWhole(immigrationRate, people, "immigrationRemainder")
+  );
+  const emigration = Math.min(
+    Math.max(0, people + births + immigration - deaths),
+    addWhole(emigrationRate, people, "emigrationRemainder")
+  );
+
+  groups.dependants = Math.max(0, groups.dependants + births);
+  // Deaths and emigration are removed from the resident/dependant population
+  // first; hired contract labour remains a distinct physical group.
+  let outflow = deaths + emigration;
+  const removeDependants = Math.min(groups.dependants, outflow);
+  groups.dependants -= removeDependants;
+  outflow -= removeDependants;
+  const removeResidents = Math.min(groups.residents, outflow);
+  groups.residents -= removeResidents;
+  groups.residents += immigration;
+  location.population = totalPopulation(groups);
+  colony.contractWorkers = groups.contractWorkers;
+  colony.lastPopulationUpdateHours = simHours;
+
+  if (births) events.push(`${location.name}: ${births} births recorded.`);
+  if (immigration) events.push(`${location.name}: ${immigration} residents immigrated.`);
+  if (deaths) events.push(`${location.name}: ${deaths} deaths recorded.`);
+  if (emigration) events.push(`${location.name}: ${emigration} residents emigrated.`);
+  return events;
+}

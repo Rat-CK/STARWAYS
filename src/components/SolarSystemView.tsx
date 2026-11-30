@@ -1,19 +1,23 @@
-import { useEffect, useRef } from "react";
-import { ArrowUpRight, Rocket } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight, LocateFixed, Lock, Minus, Plus, RotateCcw, Rocket, Unlock } from "lucide-react";
 import { COMMODITIES } from "../sim/seed";
 import { formatDuration, formatGameDate, getDesign } from "../sim/engine";
-import type { GameState } from "../sim/types";
+import type { CelestialBody, GameState } from "../sim/types";
+import { getBodyPositionAU, getLocationPositionAU } from "../sim/orbits";
+import { getJourneyPosition as getCalculatedJourneyPosition } from "../sim/travel";
+import { centerMapOnPoint, zoomMapAtPoint } from "./mapNavigation";
 
 type Props = {
   ships: GameState["ships"];
   locations: GameState["locations"];
+  bodies: readonly CelestialBody[];
   simHours: number;
   speed: number;
   paused: boolean;
   selectedShipId: string;
   hoveredShipId: string;
-  selectedLocationId: string;
-  onSelectLocation: (id: string) => void;
+  selectedBodyId: string;
+  onSelectBody: (id: string) => void;
   onSelectShip: (id: string) => void;
   onHoverShip: (id: string) => void;
   onOpenShip: (id: string) => void;
@@ -52,12 +56,12 @@ type SystemPositions = {
   earth: Point;
   moon: Point;
   mars: Point;
+  asteroids: Record<string, Point>;
 };
 
-type HitTarget = { kind: "location" | "ship"; id: string; x: number; y: number; radius: number };
+type HitTarget = { kind: "body" | "ship"; id: string; x: number; y: number; radius: number };
 
 const GAME_EPOCH_DAYS_FROM_J2000 = 29219.5;
-const MOON_VISUAL_STRETCH = 8; // Small display-only exaggeration; lunar orbital period and position calculations remain unchanged.
 
 const PLANET_ELEMENTS: Record<"mercury" | "venus" | "earth" | "mars", PlanetOrbit> = {
   mercury: {
@@ -179,8 +183,9 @@ function moonSnapshot(days: number): { orbit: OrbitSnapshot; meanAnomaly: number
   };
 }
 
-// Canvas coordinates have +Y pointing down, so normal prograde orbital progression
-// naturally reads clockwise in this top-down strategic map.
+// The orbital solution uses the standard right-handed astronomical frame:
+// prograde motion is anti-clockwise when viewed from the Solar north pole.
+// Canvas +Y points down, so invert Y at the final display-projection boundary.
 function orbitalPoint(orbit: OrbitSnapshot, meanAnomaly: number): Point {
   const eccentricAnomaly = solveKepler(meanAnomaly, orbit.eccentricity);
   const xOrbit = orbit.semiMajorAxisAU * (Math.cos(eccentricAnomaly) - orbit.eccentricity);
@@ -193,26 +198,47 @@ function orbitalPoint(orbit: OrbitSnapshot, meanAnomaly: number): Point {
   const argument = trueAnomaly + argumentOfPerihelion;
   const x = radius * (Math.cos(node) * Math.cos(argument) - Math.sin(node) * Math.sin(argument) * Math.cos(inclination));
   const y = radius * (Math.sin(node) * Math.cos(argument) + Math.cos(node) * Math.sin(argument) * Math.cos(inclination));
-  return { x, y };
+  return { x, y: -y };
+}
+
+const MOON_VISUAL_STRETCH = 8; // Strategic-map projection only; simulation coordinates remain physical.
+
+function projectMapPosition(position: { x: number; y: number; z: number }, simHours: number): Point {
+  const earth = getBodyPositionAU("earth", simHours);
+  const offsetX = position.x - earth.x;
+  const offsetY = position.y - earth.y;
+  const localDistance = Math.hypot(offsetX, offsetY, position.z - earth.z);
+  // The Earth–Luna system is too small to inspect at system-map scale.
+  // Stretch this local region consistently for bodies, locations and ships.
+  const stretch = localDistance > 1e-8 && localDistance < 0.01 ? MOON_VISUAL_STRETCH : 1;
+  return { x: earth.x + offsetX * stretch, y: -(earth.y + offsetY * stretch) };
 }
 
 function getSystemPositions(simHours: number): SystemPositions {
-  const days = daysSinceJ2000(simHours);
-  const earth = orbitalPoint(planetSnapshot(PLANET_ELEMENTS.earth, days).orbit, planetSnapshot(PLANET_ELEMENTS.earth, days).meanAnomaly);
-  const moon = moonSnapshot(days);
-  const moonOffset = orbitalPoint(moon.orbit, moon.meanAnomaly);
+  const point = (id: string): Point => projectMapPosition(getBodyPositionAU(id, simHours), simHours);
   return {
-    mercury: orbitalPoint(planetSnapshot(PLANET_ELEMENTS.mercury, days).orbit, planetSnapshot(PLANET_ELEMENTS.mercury, days).meanAnomaly),
-    venus: orbitalPoint(planetSnapshot(PLANET_ELEMENTS.venus, days).orbit, planetSnapshot(PLANET_ELEMENTS.venus, days).meanAnomaly),
-    earth,
-    moon: { x: earth.x + moonOffset.x * MOON_VISUAL_STRETCH, y: earth.y + moonOffset.y * MOON_VISUAL_STRETCH },
-    mars: orbitalPoint(planetSnapshot(PLANET_ELEMENTS.mars, days).orbit, planetSnapshot(PLANET_ELEMENTS.mars, days).meanAnomaly)
+    mercury: point("mercury"),
+    venus: point("venus"),
+    earth: point("earth"),
+    moon: point("luna"),
+    mars: point("mars"),
+    asteroids: Object.fromEntries(["belt-prospect-01", "belt-prospect-02", "belt-prospect-03", "belt-prospect-04"]
+      .map((id) => [id, point(id)]))
   };
 }
 
-function locationPoint(locationId: string, positions: SystemPositions): Point {
-  if (locationId === "luna-surface") return positions.moon;
-  if (locationId === "earth-orbit") return { x: positions.earth.x + .035, y: positions.earth.y - .025 };
+function locationPoint(locationId: string, positions: SystemPositions, locations: GameState["locations"], simHours: number): Point {
+  if (locationId === "earth-orbit" || locationId === "earth-orbit-station") {
+    return { x: positions.earth.x + .035, y: positions.earth.y - .025 };
+  }
+  if (locationId === "luna-surface" || locationId === "luna") return positions.moon;
+  if (locationId === "mars-surface" || locationId === "mars") return positions.mars;
+  if (locationId === "earth-surface" || locationId === "earth") return positions.earth;
+  const location = locations.find((item) => item.id === locationId);
+  if (location) {
+    return projectMapPosition(getLocationPositionAU(location, simHours), simHours);
+  }
+  if (locationId.startsWith("belt-prospect-")) return positions.asteroids[locationId] ?? positions.earth;
   return positions.earth;
 }
 
@@ -224,7 +250,7 @@ function interpolateQuadratic(start: Point, control: Point, end: Point, t: numbe
   };
 }
 
-function drawPlanet(ctx: CanvasRenderingContext2D, point: Point, radius: number, color: string, label: string, scale: number, selected: boolean, hitTargets: HitTarget[], locationId?: string, centerX = 0, centerY = 0): void {
+function drawPlanet(ctx: CanvasRenderingContext2D, point: Point, radius: number, color: string, label: string, scale: number, selected: boolean, hitTargets: HitTarget[], bodyId: string, centerX = 0, centerY = 0): void {
   ctx.beginPath();
   ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
   ctx.fillStyle = color;
@@ -240,7 +266,7 @@ function drawPlanet(ctx: CanvasRenderingContext2D, point: Point, radius: number,
   ctx.font = (11 / scale) + "px monospace";
   ctx.textBaseline = "middle";
   ctx.fillText(label, point.x + radius + 7 / scale, point.y - radius - 5 / scale);
-  if (locationId) hitTargets.push({ kind: "location", id: locationId, x: centerX + point.x * scale, y: centerY + point.y * scale, radius: Math.max(radius * scale + 7, 10) });
+  hitTargets.push({ kind: "body", id: bodyId, x: centerX + point.x * scale, y: centerY + point.y * scale, radius: Math.max(radius * scale + 7, 10) });
 }
 
 function drawShipMarker(ctx: CanvasRenderingContext2D, point: Point, color: string, scale: number, selected: boolean): void {
@@ -268,9 +294,52 @@ export default function SolarSystemView(props: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const propsRef = useRef(props);
   const transformRef = useRef({ panX: 0, panY: 0, zoom: 1 });
+  const [zoomDisplay, setZoomDisplay] = useState(1);
+  const [cameraLocked, setCameraLocked] = useState(false);
+  const cameraLockedRef = useRef(false);
   const hitTargetsRef = useRef<HitTarget[]>([]);
+
+  const setMapZoom = (nextZoom: number, anchor?: Point) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const width = rect.width;
+    const height = rect.height;
+    transformRef.current = zoomMapAtPoint(
+      transformRef.current,
+      { x: anchor?.x ?? width / 2, y: anchor?.y ?? height / 2 },
+      { width, height },
+      nextZoom
+    );
+    setZoomDisplay(transformRef.current.zoom);
+  };
+
+  const resetMapView = () => {
+    transformRef.current = { panX: 0, panY: 0, zoom: 1 };
+    setZoomDisplay(1);
+  };
+
+  const focusSelectedBody = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const positions = getSystemPositions(propsRef.current.simHours);
+    const id = propsRef.current.selectedBodyId;
+    let point: Point = { x: 0, y: 0 };
+    if (id === "mercury" || id === "venus" || id === "earth" || id === "mars") point = positions[id];
+    else if (id === "luna") point = positions.moon;
+    else if (id.startsWith("belt-prospect-")) point = positions.asteroids[id] ?? point;
+    else if (id === "earth-orbit-station") point = { x: positions.earth.x + .035, y: positions.earth.y - .025 };
+    transformRef.current = centerMapOnPoint(
+      { ...transformRef.current, zoom: Math.max(transformRef.current.zoom, 160) },
+      point,
+      { width: rect.width, height: rect.height }
+    );
+    setZoomDisplay(transformRef.current.zoom);
+  };
   const tickRef = useRef({ at: 0 });
   propsRef.current = props;
+  cameraLockedRef.current = cameraLocked;
 
   useEffect(() => { tickRef.current.at = performance.now(); }, [props.simHours, props.paused, props.speed]);
 
@@ -318,7 +387,8 @@ export default function SolarSystemView(props: Props) {
       let bestDistance = Infinity;
       for (const target of hitTargetsRef.current) {
         const distance = Math.hypot(x - target.x, y - target.y);
-        if (distance <= target.radius + 3 && distance < bestDistance) {
+        const shipTieBreak = target.kind === "ship" && best?.kind !== "ship" && distance <= bestDistance + 2;
+        if (distance <= target.radius + 3 && (distance < bestDistance - 2 || shipTieBreak)) {
           best = target;
           bestDistance = distance;
         }
@@ -354,10 +424,10 @@ export default function SolarSystemView(props: Props) {
       ctx.scale(scale, scale);
 
       const planets = [
-        { key: "mercury" as const, name: "Mercury", color: "#a7adb4", radius: 3.0 },
-        { key: "venus" as const, name: "Venus", color: "#d8bf91", radius: 3.5 },
-        { key: "earth" as const, name: "Earth", color: "#68baf0", radius: 5.2 },
-        { key: "mars" as const, name: "Mars", color: "#dc9876", radius: 4.1 }
+        { key: "mercury" as const, bodyId: "mercury", name: "Mercury", color: "#a7adb4", radius: 3.0 },
+        { key: "venus" as const, bodyId: "venus", name: "Venus", color: "#d8bf91", radius: 3.5 },
+        { key: "earth" as const, bodyId: "earth", name: "Earth", color: "#68baf0", radius: 5.2 },
+        { key: "mars" as const, bodyId: "mars", name: "Mars", color: "#dc9876", radius: 4.1 }
       ];
 
       // Thin Keplerian orbit tracks, matching the Aurora-style information map.
@@ -396,17 +466,32 @@ export default function SolarSystemView(props: Props) {
       ctx.fillStyle = "#d7cf92";
       ctx.font = (10 / scale) + "px monospace";
       ctx.fillText("SOL", 10 / scale, 3 / scale);
+      if (current.selectedBodyId === "sol") {
+        ctx.beginPath();
+        ctx.arc(0, 0, 11 / scale, 0, Math.PI * 2);
+        ctx.strokeStyle = "#d4f5ff";
+        ctx.lineWidth = 1 / scale;
+        ctx.stroke();
+      }
+      hitTargets.push({ kind: "body", id: "sol", x: centerX, y: centerY, radius: 12 });
 
       for (const planet of planets) {
         const point = positions[planet.key];
-        drawPlanet(ctx, point, planet.radius / scale, planet.color, planet.name, scale,
-          current.selectedLocationId === (planet.key === "earth" ? "earth-surface" : "none"), hitTargets,
-          planet.key === "earth" ? "earth-surface" : undefined, centerX, centerY);
+        drawPlanet(ctx, point, planet.radius * Math.pow(transform.zoom, .65) / scale, planet.color, planet.name, scale,
+          current.selectedBodyId === planet.bodyId, hitTargets, planet.bodyId, centerX, centerY);
       }
 
       const moonPoint = positions.moon;
-      drawPlanet(ctx, moonPoint, 2.5 / scale, "#d7dde2", "Luna", scale,
-        current.selectedLocationId === "luna-surface", hitTargets, "luna-surface", centerX, centerY);
+      drawPlanet(ctx, moonPoint, 2.5 * Math.pow(transform.zoom, .65) / scale, "#d7dde2", "Luna", scale,
+        current.selectedBodyId === "luna", hitTargets, "luna", centerX, centerY);
+
+      // Asteroid identities come from the body catalogue, not the economic-location list.
+      for (const body of current.bodies.filter((item) => item.kind === "asteroid")) {
+        const point = positions.asteroids[body.id];
+        if (!point) continue;
+        drawPlanet(ctx, point, 2.0 * Math.pow(transform.zoom, .65) / scale, "#c5a27b", body.name.replace("Belt Prospect ", "Belt "), scale,
+          current.selectedBodyId === body.id, hitTargets, body.id, centerX, centerY);
+      }
 
       // Earth orbital station is an infrastructure icon linked to the single Earth market.
       const stationPoint = { x: positions.earth.x + .035, y: positions.earth.y - .025 };
@@ -417,42 +502,68 @@ export default function SolarSystemView(props: Props) {
       ctx.fillStyle = "#83cfff";
       ctx.font = (8 / scale) + "px monospace";
       ctx.fillText("STN", stationPoint.x + stationSize + 4 / scale, stationPoint.y - 3 / scale);
-      hitTargets.push({ kind: "location", id: "earth-surface", x: centerX + stationPoint.x * scale, y: centerY + stationPoint.y * scale, radius: Math.max(10, stationSize * scale + 3) });
+      if (current.selectedBodyId === "earth-orbit-station") {
+        ctx.strokeStyle = "#d4f5ff";
+        ctx.lineWidth = 1 / scale;
+        ctx.strokeRect(stationPoint.x - stationSize - 3 / scale, stationPoint.y - stationSize - 3 / scale, (stationSize + 3 / scale) * 2, (stationSize + 3 / scale) * 2);
+      }
+      hitTargets.push({ kind: "body", id: "earth-orbit-station", x: centerX + stationPoint.x * scale, y: centerY + stationPoint.y * scale, radius: Math.max(10, stationSize * scale + 3) });
 
       // Settlement / survey markers and moving company vessels.
       const dockedCounts = new Map<string, number>();
+      const shipPositions = new Map<string, Point>();
       for (const ship of current.ships) {
         const selected = ship.id === current.selectedShipId || ship.id === current.hoveredShipId;
         const color = ship.status === "in_transit" ? "#ffe16a" : "#8de6a0";
         let point: Point;
         if (ship.status === "in_transit" && ship.destinationId) {
-          const start = locationPoint(ship.locationId, positions);
-          const end = locationPoint(ship.destinationId, positions);
-          const dx = end.x - start.x;
-          const dy = end.y - start.y;
-          const distance = Math.hypot(dx, dy) || .01;
-          const control = {
-            x: (start.x + end.x) / 2 - dy / distance * Math.max(.055, distance * .12),
-            y: (start.y + end.y) / 2 + dx / distance * Math.max(.055, distance * .12)
-          };
-          const progress = Math.max(0, Math.min(1, 1 - Math.max(0, ship.journeyRemainingHours - fraction) / Math.max(1, ship.journeyTotalHours)));
-          point = interpolateQuadratic(start, control, end, progress);
-          ctx.beginPath();
-          ctx.moveTo(start.x, start.y);
-          ctx.quadraticCurveTo(control.x, control.y, end.x, end.y);
+          const originLocation = current.locations.find((item) => item.id === ship.locationId);
+          const plan = ship.journeyPlan;
+          const start = plan
+            ? { x: plan.originPositionAU.x, y: plan.originPositionAU.y }
+            : locationPoint(ship.locationId, positions, current.locations, gameTime);
+          const end = plan
+            ? { x: plan.predictedDestinationPositionAU.x, y: plan.predictedDestinationPositionAU.y }
+            : locationPoint(ship.destinationId, positions, current.locations, gameTime);
+          const elapsed = (ship.journeyElapsedHours ?? Math.max(0, ship.journeyTotalHours - ship.journeyRemainingHours)) + fraction;
+          if (plan && originLocation) {
+            point = (() => {
+              return projectMapPosition(getCalculatedJourneyPosition(plan, elapsed, originLocation), plan.departureHours + elapsed);
+            })();
+            ctx.beginPath();
+            for (let sample = 0; sample <= 32; sample += 1) {
+              const sampleHours = plan.totalHours * sample / 32;
+              const samplePosition = projectMapPosition(getCalculatedJourneyPosition(plan, sampleHours, originLocation), plan.departureHours + sampleHours);
+              if (sample === 0) ctx.moveTo(samplePosition.x, samplePosition.y);
+              else ctx.lineTo(samplePosition.x, samplePosition.y);
+            }
+          } else {
+            const dx = end.x - start.x;
+            const dy = end.y - start.y;
+            const control = { x: (start.x + end.x) / 2 - dy * .12, y: (start.y + end.y) / 2 + dx * .12 };
+            const progress = Math.max(0, Math.min(1, elapsed / Math.max(1, ship.journeyTotalHours)));
+            point = interpolateQuadratic(start, control, end, progress);
+            ctx.beginPath();
+            ctx.moveTo(start.x, start.y);
+            ctx.quadraticCurveTo(control.x, control.y, end.x, end.y);
+          }
           ctx.setLineDash([.025, .035]);
           ctx.strokeStyle = "rgba(117,190,232,.65)";
           ctx.lineWidth = 1 / scale;
           ctx.stroke();
           ctx.setLineDash([]);
         } else {
-          const anchor = locationPoint(ship.locationId, positions);
+          const anchor = locationPoint(ship.locationId, positions, current.locations, gameTime);
           const index = dockedCounts.get(ship.locationId) ?? 0;
           dockedCounts.set(ship.locationId, index + 1);
           const angle = index * 2.399;
-          const radius = .045 + Math.floor(index / 5) * .018;
+          // Docked vessels are offset in screen pixels, not astronomical units.
+          // A fixed AU offset made Luna-based ships look as if they were orbiting far away
+          // and pushed them off-screen when the player entered a planetary close-up.
+          const radius = (12 + Math.floor(index / 5) * 8) / scale;
           point = { x: anchor.x + Math.cos(angle) * radius, y: anchor.y + Math.sin(angle) * radius };
         }
+        shipPositions.set(ship.id, point);
         drawShipMarker(ctx, point, selected ? "#f7f0ac" : color, scale, selected);
         hitTargets.push({ kind: "ship", id: ship.id, x: centerX + point.x * scale, y: centerY + point.y * scale, radius: Math.max(10, 7 / scale * scale) });
       }
@@ -463,6 +574,21 @@ export default function SolarSystemView(props: Props) {
       ctx.arc(marsPoint.x, marsPoint.y, 2.2 / scale, 0, Math.PI * 2);
       ctx.fillStyle = "#e8ac86";
       ctx.fill();
+
+      if (cameraLockedRef.current) {
+        const lockBodyId = current.selectedBodyId;
+        const lockShipId = current.selectedShipId;
+        let lockPoint: Point | undefined;
+        if (lockShipId) lockPoint = shipPositions.get(lockShipId);
+        if (!lockPoint) {
+          if (lockBodyId === "sol") lockPoint = { x: 0, y: 0 };
+          else if (lockBodyId === "mercury" || lockBodyId === "venus" || lockBodyId === "earth" || lockBodyId === "mars") lockPoint = positions[lockBodyId];
+          else if (lockBodyId === "luna") lockPoint = positions.moon;
+          else if (lockBodyId.startsWith("belt-prospect-")) lockPoint = positions.asteroids[lockBodyId];
+          else if (lockBodyId === "earth-orbit-station") lockPoint = { x: positions.earth.x + .035, y: positions.earth.y - .025 };
+        }
+        if (lockPoint) transformRef.current = centerMapOnPoint(transformRef.current, lockPoint, { width, height });
+      }
 
       ctx.restore();
       hitTargetsRef.current = hitTargets;
@@ -484,6 +610,7 @@ export default function SolarSystemView(props: Props) {
         const dy = event.clientY - pointerDown.lastY;
         if (Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y) > 4) didDrag = true;
         if (didDrag) {
+          if (cameraLockedRef.current) setCameraLocked(false);
           transformRef.current.panX += dx;
           transformRef.current.panY += dy;
           pointerDown.lastX = event.clientX;
@@ -514,16 +641,14 @@ export default function SolarSystemView(props: Props) {
       const rect = canvas.getBoundingClientRect();
       const cursorX = event.clientX - rect.left;
       const cursorY = event.clientY - rect.top;
-      const oldZoom = transformRef.current.zoom;
-      const newZoom = Math.max(.55, Math.min(4.5, oldZoom * Math.exp(-event.deltaY * .001)));
-      const centerX = width / 2 + transformRef.current.panX;
-      const centerY = height / 2 + transformRef.current.panY;
-      const worldX = (cursorX - centerX) / (Math.min(width, height) * .40 / 1.68 * oldZoom);
-      const worldY = (cursorY - centerY) / (Math.min(width, height) * .40 / 1.68 * oldZoom);
-      const baseScale = Math.min(width, height) * .40 / 1.68;
-      transformRef.current.panX += worldX * baseScale * (oldZoom - newZoom);
-      transformRef.current.panY += worldY * baseScale * (oldZoom - newZoom);
-      transformRef.current.zoom = newZoom;
+      const newZoom = transformRef.current.zoom * Math.exp(-event.deltaY * .00135);
+      transformRef.current = zoomMapAtPoint(
+        transformRef.current,
+        { x: cursorX, y: cursorY },
+        { width, height },
+        newZoom
+      );
+      setZoomDisplay(transformRef.current.zoom);
     };
 
     const handleClick = (event: MouseEvent) => {
@@ -532,7 +657,7 @@ export default function SolarSystemView(props: Props) {
       const target = findHit(event.clientX - rect.left, event.clientY - rect.top);
       if (!target) { propsRef.current.onSelectShip(""); return; }
       if (target.kind === "ship") propsRef.current.onSelectShip(target.id);
-      else { propsRef.current.onSelectShip(""); propsRef.current.onSelectLocation(target.id); }
+      else { propsRef.current.onSelectShip(""); propsRef.current.onSelectBody(target.id); }
     };
 
     canvas.addEventListener("pointerdown", handlePointerDown);
@@ -578,7 +703,16 @@ export default function SolarSystemView(props: Props) {
         <canvas ref={canvasRef} className="solar-system-canvas aurora-system-canvas" aria-label="Aurora-style 2D Solar System map with live orbital tracks, planet positions and spacecraft. Drag to pan, scroll to zoom, click to inspect." role="img" />
         <div className="aurora-map-caption">
           <span>SOL SYSTEM · TOP-DOWN PLOT</span>
-          <span>DRAG TO PAN · SCROLL TO ZOOM · CLOCKWISE ORBITS</span>
+          <span>DRAG TO PAN · SCROLL TO ZOOM · PROGRADE ORBITS</span>
+        </div>
+        <div className="map-navigation-controls" role="group" aria-label="Map navigation controls">
+          <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => setMapZoom(transformRef.current.zoom * 1.35)}><Plus size={15}/></button>
+          <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => setMapZoom(transformRef.current.zoom / 1.35)}><Minus size={15}/></button>
+          <span className="map-zoom-readout">{Math.round(zoomDisplay * 100)}%</span>
+          <i/>
+          <button type="button" aria-label="Focus selected celestial body" title="Focus selected body" onClick={focusSelectedBody}><LocateFixed size={14}/></button>
+          <button type="button" aria-label={cameraLocked ? "Unlock camera" : "Lock camera to selection"} aria-pressed={cameraLocked} title={cameraLocked ? "Unlock camera" : "Lock camera to selected body or vessel"} onClick={() => setCameraLocked((locked) => !locked)}>{cameraLocked ? <Lock size={14}/> : <Unlock size={14}/>}</button>
+          <button type="button" aria-label="Reset map view" title="Reset map view" onClick={() => { setCameraLocked(false); resetMapView(); }}><RotateCcw size={14}/></button>
         </div>
         <div className="aurora-map-legend">
           <span><i className="aurora-key orbit-key" /> ORBITAL PATH</span>

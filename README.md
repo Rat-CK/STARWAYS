@@ -1,56 +1,50 @@
-# STARWAYS 0.4
+# STARWAYS 0.5.5 development
 
-A continuous Solar System transportation and economic simulation beginning in 2080.
+## Status
 
-## 0.4 direction
+STARWAYS is **Pre-Alpha**. The 0.5 prototype is a preserved stepping stone; work towards the bundled 0.5.5 overhaul is governed by the [Master Design Document](docs/MASTER_DESIGN_DOCUMENT.md). The project must not be labelled Alpha until the integrated behaviour and playtest criteria in §48 are met.
 
-STARWAYS uses a restrained Aurora-style top-down plotting map: orbital tracks, small planetary markers, vessel symbols and dense labels. The map is 2D; there is no free 3D camera or textured planet renderer. Planetary positions, orbital progression, axial rotations and ship movement still follow the simulation clock.
+A continuous Solar System transport and economic simulation beginning in 2080. The player operates an independent interplanetary carrier inside a developing, autonomous economy.
 
-Earth is one unified planetary market. Its orbital station network is an infrastructure perk attached to that market, not a second market called Earth Orbit. Luna remains its own market and currently has basic surface loading facilities.
+## Current implemented foundations
 
-## Logistics infrastructure
+- A minute-resolved simulation clock with 1×–4× playback and manual time steps.
+- Earth, Luna, Mars and asteroid world/market profiles, with environmental class data and finite resource deposits.
+- Aggregate lunar population, six colony capability indicators, colony finances and an early facility/production simulation.
+- Local physical market inventories, marginal purchase quotations and fair allocation of same-minute deliveries.
+- Player ships with physical manifests, manual loading/dispatch, physical propellant tanks, local-market refuelling, basic repeatable round trips and time/material-based ship commissioning.
+- Two rival commercial actors with finite accounts and basic physical-market trading.
+- A working one-off freight-contract slice: colony-funded offers, escrow, physical stock reservation, pickup, ship transport, delivery, payment and expiry handling.
+- Passenger and fixed-term workforce transport: aggregate people occupy berths, leave the origin, arrive physically, work at a colony for its baseline term and return aboard the assigned ship.
+- Autonomous colony procurement: shortages and coverage drive funded, price-limited local buy orders; player and rival carriers can physically fulfil them, with proportional settlement for simultaneous arrivals.
+- Player buy/sell limit orders with reserved cash or stock, partial fills, price priority, cancellation and expiry.
+- Ordered multi-waypoint player routes that purchase cargo at each origin and return to base or finish at an explicit final stop.
+- Whole-state local persistence with current-schema migration, tested JSON round-trip, legacy-save defaults and corrupt-save fallback.
+- A confirmed New Game action that replaces the single autosave with a clean 2080 campaign and pauses the simulation for a controlled playtest.
+- A Solar System viewer with prograde planetary motion displayed anti-clockwise, a dismissible vessel tracker and a persistent camera lock for following the selected body or vessel.
+- A revised 400,000-credit starting account alongside one company vessel; the 148,000-credit Small Solar Vessel price means two additional solar vessels are within starting-capital reach before other expenditure.
+- Deterministic 1-, 5- and 10-year simulation invariant checkpoints, alongside industrial, survey, passenger/workforce, market-order and procurement integration scenarios in the 61-test regression suite.
+- Navigation to System, Worlds, Colonies, Markets, Economy, Companies, Contracts, Fleet, Shipyard and Industry views, including a dedicated player Company account and operations dossier.
 
-- Earth station network: supports cargo handling up to 24 t per vessel departure and reduces departure fuel charges to 80% of the vessel's standard cost.
-- Luna surface facilities: support up to 8 t per vessel departure and charge standard departure fuel costs.
-- Vessel hull capacity remains unchanged. The local facility limit may restrict how much can be loaded at a particular market.
-- The former Earth Orbit inventory is consolidated into the Earth market. Existing local saves are migrated automatically, including ships and route orders that referenced Earth Orbit.
+The implemented systems are deliberately bounded. They do not yet constitute the complete game loop described by the Master Design Document.
 
-## Simulation foundations
+## Interface and design direction
 
-- Physical market inventory and company-owned inventory are separate.
-- Buying transfers ownership at the current market; loading moves goods into a ship manifest.
-- Goods remain aboard ships during transit; arrivals transfer them to the destination market.
-- Local production and consumption change inventory over simulation time.
-- Prices respond to physical market stock relative to local target stock.
-- The market dossier displays net daily flow and current stock coverage.
-- Automated routes buy and load a configured manifest on departure and can repeat.
-- Government shipyard stock is finite; commissioned ships consume physical materials and production time.
+The command interface is flat 2D, information-first and restrained. The orbital/system view is a strategic spatial tool; markets, worlds, colonies, industry and commercial operations remain accessible through their own dossiers.
 
-## Current prototype scope
+## Remaining 0.5.5 work
 
-- Earth and Luna markets, with Earth orbital logistics infrastructure represented as a market perk.
-- Mercury, Venus, Earth, Luna and Mars in the live system plotting map.
-- 2D orbital plotting and labelled ship positions; drag to pan, scroll to zoom, click to inspect.
-- Simulation clock with pause and speed controls.
-- Small Solar Vessel: 6 t nominal hull capacity, food and water compatibility.
-- Heavy Chemical Thrust vessel: 18 t nominal hull capacity, mixed freight compatibility.
-- Location facility limits can restrict usable cargo load per departure.
-- Cargo loading, automated purchases, transit and delivery.
-- Basic local production, consumption, stockpile targets and scarcity pricing.
+The major outstanding areas are a unified deterministic event scheduler with exact-boundary tests; AI resting orders and inter-company order crossing; richer procurement forecasting, substitution and interrupted-shipment handling; deeper power allocation, maintenance and industrial-chain validation; autonomous survey and replacement-supply planning; route waits and explicit waypoint action queues; wider colony crisis/recovery and rival-company strategies; browser restart/manual save validation; and richer multi-seed economic reports and balance analysis.
+
+See the [Implementation Status](docs/IMPLEMENTATION_STATUS.md) for requirement-by-requirement progress and evidence.
 
 ## Local development
 
-Requires Node.js 20 or newer.
+Requires Node.js 24 or newer (CI uses Node.js 24).
 
 ```bash
 npm install
+npm run test:sim
+npm run build
 npm run dev
 ```
-
-Build check:
-
-```bash
-npm run build
-```
-
-Version 0.4 remains an early playable prototype. Passenger manifests, production recipes, workforce flows, signed transport contracts, competitor carriers, full outer-planet coverage and high-precision multi-body gravity remain future work.

@@ -1,0 +1,214 @@
+## 0.6.4 stabilisation audit — 29 November 2026
+
+The initial branch CI run completed the type-check and production build under Node.js 24, with 55/61 simulation tests passing. The six failing tests were traced before changes were made.
+
+### Audit findings and corrective work
+
+- **AI market-order scheduling:** AI buy orders were published after the same review had already dispatched autonomous vessels. Freight and colony-procurement dispatch now retain priority. Before speculative AI trade dispatch, a compatible docked vessel is held for a price-compatible player sell order; local buy-order publication/matching then runs after higher-priority dispatch decisions.
+- **Physical market collection tests:** buy-order fills load the collecting vessel directly; they do not credit the legacy location company-inventory field. Tests now assert vessel cargo and ensure cancellation refunds only the unfilled escrow.
+- **Refinery travel accounting:** the refinery integration assertion now calculates expected metal consumption over the complete simulated timeline, including both travel legs and processing, rather than assuming only sixteen days elapsed.
+- **Repeat-route reserve fixture:** the Luna fixture now sets both the daily water-use field and the colony per-person consumption input to zero, preventing the daily review from restoring consumption during the journey.
+- **Freight reserve fixture:** the vessel is returned to Earth before the test checks an Earth-origin contract, so the assertion reaches the intended surplus-stock guard.
+
+### Verification state
+
+The corrections are committed to the 0.6.4 iteration branch. GitHub Actions run #465 at commit `c903c94ed5e46dee7021d6785dab098f690bd8c8` passed all 61/61 simulation tests, TypeScript type-check and Vite production build under Node.js 24. This includes the market-order price-priority, expiry and escrow-refund assertions. Automated CI is green; browser playtesting remains outstanding. A confirmed New Game control now replaces the single local autosave with a clean 2080 seed, resets campaign-facing interface selections and pauses the simulation for controlled playtesting. The branch remains pre-merge; no changes are made to main.
+
+# STARWAYS 0.6.4 — Implementation Status
+
+**Snapshot:** 29 November 2026  
+**Application package version:** `0.5.3`  
+**Working branch:** `rebuild/0.6.4-universal-travel-propulsion`  
+**Design authority:** [Master Design Document v1.0](MASTER_DESIGN_DOCUMENT.md)  
+**Current state:** Pre-Alpha — the §48 Alpha quality gate is not met.
+
+**Latest inherited verification:** GitHub Actions run #359 passed on the 0.6.2 code at commit `991ad1cf07514e950a39e94630a821dcb0e3a441`: 55/55 simulation tests, TypeScript type-check and Vite production build. The 0.6.3 interface and 0.6.4 travel changes require fresh branch verification.
+
+This is the implementation checklist required by §50 of the Master Design Document. Status describes verified behaviour, not the presence of a type, data field or screen. “Implemented slice” is deliberately bounded to the behaviour listed; it does not mean the whole requirement or Alpha scope is complete.
+
+## 0.6.4 — Universal Travel & Propulsion Mechanics
+
+**Implementation branch:** `rebuild/0.6.4-universal-travel-propulsion`  
+**Status:** Implementation and automated branch verification passed; in-browser playtesting pending.
+
+Implemented slice:
+- A shared analytical orbital ephemeris provides deterministic AU positions for Mercury, Venus, Earth, Luna, Mars and authored belt prospects at arbitrary simulation timestamps. The solar-system map and voyage calculations use the same body/location position source.
+- A central travel calculator iterates journey duration against future origin and destination positions. Each dispatched leg stores its own mass, distance, estimated arrival, predicted interception position, acceleration/braking/coasting/approach/docking durations and planned propellant.
+- The four locked propulsion families are Solar, Chemical, Nuclear and Ion. Solar is the family; `solarSail` is an explicit ship-design capability, so sail orientation and the conventional-propellant exemption apply only to actual sail vessels. Chemical uses high-thrust acceleration/braking and physical tank consumption. Nuclear has a first-class nuclear-thermal freighter design with its own thrust, velocity, propellant and tank profile. Ion retains its low-thrust continuous acceleration/braking model and propellant requirement.
+- Journey progression is authoritative in the minute tick. It records phase, elapsed/remaining time, speed, map position and propellant consumed; delivery, arrival and docking settlement happens only after the planned lifecycle completes.
+- Manual dispatch, automated route previews, independent return legs, workforce returns, rival freight contracts, rival trade profitability and contract deadlines now reference calculated travel. Cargo and passenger mass contribute to the calculation.
+- The Company Fleet and System Map displays use the stored journey plan and current simulation telemetry rather than a separate UI timer.
+- Save schema version 14 preserves new journey plans and migrates 0.6.3 vessels already in transit without charging the legacy departure fuel cost twice.
+
+**Verification required before marking this iteration complete:** run the full simulation suite, strict TypeScript check and production build on this branch; then exercise actual manual dispatch, route repetition, orbital interception, arrival/docking and save/reload in the browser. The new regression cases have been authored but are not yet recorded as passing.
+
+Known model boundaries:
+- Orbits are deterministic analytical approximations suitable for the current simulation scale; this is not an n-body gravity solver.
+- Transfer motion is a simplified acceleration/coast/braking model. Gravity assists, atmospheric entry and detailed spacecraft engineering remain out of scope.
+- Course corrections are not yet simulated as independent manoeuvre events; ideal planned transfer trajectories are used.
+
+## 0.6.3 — World, Colony & Market Interface
+
+Implemented slice:
+- The System workspace keeps the solar-system map visible beside one persistent information panel. Map zoom ranges from 35% to 1200%, allowing close inspection of individual bodies while retaining the same map and information panel. World, Colony and Market are internal tabs within that panel, not separate destinations or full-page views.
+- Selecting a celestial body updates the panel's physical-world context and its associated economic location. Selecting a listed economic location updates the shared body/location context.
+- The World tab presents intrinsic environmental characteristics, class, terraforming potential, constraints and associated economic locations without conflating physical bodies and economic sites.
+- The Colony tab is enabled only when an associated economic location has a colony. It summarises population, deposits, facilities, power, facility operating state, essential supply coverage and colony finances.
+- The Market tab is enabled only when the selected body has an associated economic location. It lists every commodity with its current local price, physical stock, available stock and an individual local price chart.
+- Price charts support 30-day, six-month and one-year windows. Daily observations are retained for up to 365 days; older saves naturally show only the history they already contain.
+- Market purchases from ship loading transfer goods directly from local market inventory to the docked vessel and debit funds at pickup. Player buy orders and AI buy orders only settle when a compatible, assigned buyer vessel is physically docked at that market; fills go directly into ship cargo rather than company warehouse stock.
+- World and celestial-body records now display short flavour descriptions below their names. These are presentation text only and do not alter physical simulation data.
+- The tab strip remains in a fixed position above a vertically scrollable content area, so changing tabs does not navigate away from the map or lose the selected body.
+- A docked vessel can sell cargo directly into the local general market. The market accepts only the quantity supported by its demand and storage quote, credits the company, and leaves rejected goods aboard the ship.
+- The tabbed summaries use existing simulation state and do not create placeholder colonies, markets, demand or pricing behaviour. Celestial identity, world profile and economic location remain separate model entities.
+
+Verification: implementation and regression tests are committed; branch CI and browser playtesting are pending.
+
+## 0.6.2 — System Map & Interaction
+
+Implemented slice:
+- Map zoom range is expanded to 0.35×–8×, with cursor-anchored wheel zoom so the world point beneath the pointer remains stationary.
+- Persistent zoom-in and zoom-out controls expose the current zoom percentage; reset restores the original system framing.
+- Focus Selected Body centres the selected planet, moon, asteroid prospect, star or orbital station and enters a high-magnification local view; body markers scale up with zoom so Earth and Luna become inspectable rather than remaining fixed-size dots.
+- The map zoom range extends to 20,000%, with Focus Selected Body entering a 16,000% close-up; the Earth–Luna vessel trajectory uses a proportional curve instead of a fixed minimum bend, preventing short lunar legs from appearing to loop around the Moon.
+- Solar-sail vessel nominal leg time is four days. Automated trade routes support separate origin-to-destination and destination-to-origin manifests, with physical purchase at each departure and delivery at the opposite end.
+- The System information panel includes a Company Fleet tab with vessel selection, live journey status, refuelling, manual dispatch and the two-way route configurator. Selecting a ship on the map opens this tab without leaving the System workspace.
+- Ship hit targets take priority in near-overlap cases, reducing accidental body selection where vessels are plotted close to infrastructure or settlements.
+- Navigation controls are keyboard-focusable, labelled for assistive technology and adapted for narrow viewports.
+- Pan, zoom and focus are display-only transforms; simulation time, orbital calculations, ship positions and save data are not modified by map navigation.
+- Pure navigation transforms are isolated in `src/components/mapNavigation.ts` and covered by regression tests for cursor anchoring, zoom bounds and focus centring.
+
+The map interaction update is additive; the celestial identity model and economic-location separation from 0.6.1 are preserved.
+
+## 0.6.1 — Celestial Body Foundation
+
+Implemented slice:
+- A canonical, static celestial-object catalogue registers Sol, Mercury, Venus, Earth, Luna, Mars, the four existing asteroid prospects and the Earth orbital station.
+- Stable object IDs and parent-body relationships are separate from economic Location IDs.
+- Earth, Luna, Mars and asteroid identities link to their existing physical WorldProfile records; Mercury and Venus remain selectable without fabricated physical profiles.
+- Economic locations resolve through the optional WorldProfile link, allowing zero, one or multiple economic locations per body.
+- System-map hit targets select celestial identities. The selected-body panel reports identity, parent, profile availability and associated economic locations; bodies without an economic location receive an explicit unavailable state.
+- The catalogue is static application data, not duplicated in GameState or persisted saves; no save-schema migration is required.
+- Regression coverage is added for identity uniqueness, parent/profile associations and bodies without economic locations.
+
+Branch CI verification: GitHub Actions run #355 passed at commit `616c4f406eca325fcb3712df145083fd54372167`.
+
+## Verified evidence in the current branch
+
+The current simulation suite contains 61 tests. Run #359 at commit `991ad1cf07514e950a39e94630a821dcb0e3a441` is historical 0.6.2 verification; current 0.6.4 branch verification is recorded in the stabilisation audit above.
+
+- World catalogue validation rejects environmental classes above the asteroid and moon limits.
+- Marginal market purchases are limited by physical stock and price progressively as stock coverage falls.
+- Simultaneous delivery allocations share a scarce demand tier proportionally.
+- Player market purchases debit credits and move the corresponding physical inventory.
+- Local buy orders escrow the full limit value; sell orders reserve uncommitted physical company stock. Price-priority partial matching, cancellation and exact-time expiry return unused funds or goods. Regression tests cover stock, escrow and order-state transitions.
+- Colony capability indicators are represented as six separate minimum-gate measures.
+- A one-week simulation advances the lunar mine, population review and rival operating costs without negative deposit reserves.
+- A funded raw-feedstock offer originates at a finite asteroid and physically delivers four tonnes to Luna; an integration test carries this into the refinery input threshold.
+- The 20 t lunar refinery batch consumes reserved feedstock and yields exactly 16 t refined metal at the baseline 80% recovery.
+- Recipe facilities expose missing-input and storage-full stoppage reasons; a completed batch waits at zero progress when output storage is full.
+- Failed facilities can be repaired only with physically local Machine Parts and a funded specialist crew; parts and funds are reserved at repair start, the 24-hour job persists across saves, and exact-time completion restores operating condition.
+- Dedicated extraction cannot fall back to seeded daily production when its extractor is stopped, and deposits are debited only for output that fits local storage.
+- A seven-day asteroid survey costs company funds and can reveal a pre-existing hidden reserve or fail; undiscovered deposits do not contribute to extraction and survey missions survive save/load.
+- New-game freight offers are funded from Luna's available capital and escrow the advertised payment.
+- One-off cargo contracts have a tested accept → reserve → pickup → travel → deliver → payment path.
+- Uncollected contracts expire, return reserved goods to the origin market and release escrow back to the issuer.
+- Simulation JSON round-trip preserves dynamic location, colony, facility, deposit, ship, company, shipyard, production-order, survey, contract and market-order state; legacy and corrupt save handling are tested.
+- The same deterministic seeded scenario advances through 1-, 5- and 10-year checkpoints while checking inventory, deposit, facility, population, fleet-capacity, contract/escrow and company-state invariants.
+- Ship arrival is triggered at the nominal minute boundary despite tiny floating-point remainders.
+- Ships carry design-specific physical refined-propellant tanks. Departures consume propellant based on the vessel design and local departure multiplier; insufficient tanks prevent launch. Refuelling purchases local surplus refined fuel, debits the owning company and transfers stock aboard, including partial refuelling when the market cannot fill the tank. Fuel persists in saves and older schemas migrate to full tanks.
+- Automated routes retain blocked-step reasons instead of discarding the route plan. Player refuelling can resume blocked outbound or return legs; rival carriers can purchase propellant and resume blocked journeys during their autonomous review.
+- Automated player routes execute ordered sequences of up to eight unique delivery stops, purchasing physical cargo at each departure location before returning to base.
+- Funded passenger transfers remove aggregate people from the origin, occupy explicit vessel berths, and add visitors to the destination only on physical arrival; the player receives escrow only after on-time arrival.
+- Funded workforce contracts move workers into a colony's contract workforce, hold the assigned vessel for the colony's 18-month baseline term, then physically return the workers before settling payment. Passenger/workforce obligations and occupied berths survive save/load.
+- People-contract offers use colony finance and housing/employment capacity, have a 30-day repeat-posting cooldown, and maintain a bounded 300-record history.
+- Colony procurement reviews calculate local stock coverage, reserved inbound shipments, usable storage and operating cash; they publish up to two funded, price-limited local buy orders per day, with emergency/operational/reserve pricing and a protected 14-day operating-cost reserve.
+- A player physically purchases and ships cargo to a colony buy order; accepted quantities consume escrow, pay the carrier and enter the destination inventory, while the next six-hour population consumption remains simulated.
+- Two simultaneous carriers share a scarce colony buy order proportionally; unfilled demand stays funded and open, and order expiry returns unspent escrow to operating funds.
+- Rival freight AI considers funded colony procurement bids in its delivery quote, checks a real purchase and departure costs, transports its own cargo and receives the buy-order payment only after arrival.
+- The player Company view provides a consolidated account, assets, operating costs, committed obligations, fleet assignments, warehouse stock and recent company activity; it remains an information surface over the current account model, not a full accounting ledger.
+- Physical stock movement now passes through a shared atomic transaction service for player purchases, player cargo loading, automated-route purchases, player and rival contract pickup, contract delivery/expiry returns, and market/procurement arrival settlement. Transfers reject invalid quantities and overdrafts without partial mutation; account zero balances are preserved while depleted ship-manifest entries are pruned. Regression tests cover mass conservation, rejected transfers and invalid operations.\n- Daily market demand profiles are calculated by a separate procurement policy module, partitioning one shortage into emergency and operational demand while respecting storage capacity and colony expansion eligibility. The policy has a direct regression test.
+- Local market price history records daily physical stock, reference price, marginal buy price and marginal sell price separately for each location and commodity. Histories are bounded to 365 daily observations, survive save/load, and the System Market tab plots per-commodity prices over 30-day, six-month and one-year windows.
+- Rival companies publish funded local buy and sell limit orders. A shared price-time matcher crosses player and rival orders in either direction, prevents self-trading, and executes at the earlier resting order's price. Buy-side escrow and sell-side physical stock are reserved and settled atomically; rival buyers receive physical stock into finite local warehouses, while rival sellers receive proceeds only for goods they actually reserved. AI warehouse stock carries a weighted acquisition-cost ledger; sell limits protect the company's configured minimum margin, and expired sell orders return both stock and cost basis. Rival buying respects warehouse capacity and does not compete with cargo already committed to active fleet work.
+- Market fills are recorded in a persistent local trade tape with buyer, seller, commodity, quantity, price and value. The Markets screen displays the latest ten local trades; the trade tape is save/load validated and bounded to 300 records.\n- Location inventory is still one physical pool, now allocated into derived essential reserve, explicit development commitment and surplus buckets. Market withdrawals and industrial inputs use surplus only; essential consumption can use reserves and release project commitments when required for continuity. Three new regression tests cover the bucket calculation, protected withdrawals, development allocation and save/load.
+
+## 0.6.2 verification
+
+The 0.6.2 branch adds two navigation regression tests. Final CI evidence is pending the branch build and simulation suite.
+
+## Requirements traceability
+
+| ID | Current status | Evidence / remaining work |
+|---|---|---|
+| TIME-01 | Partial | Minute clock, 1×–4× playback and manual stepping exist; add deterministic clock-control tests. |
+| TIME-02 | Partial | Six-hour processing path exists; add explicit tests for every processing boundary and exactly-once execution. |
+| TIME-03 | Partial | Daily review runs; verify midnight boundary and repeated stepping with scheduler tests. |
+| TIME-04 | Partial | Weekly colony review exists; add deterministic seven-day boundary and multi-year tests. |
+| TIME-05 | Implemented slice | Ship arrival and contract deadline events execute in the minute loop; test build completion and all event types. |
+| INV-01 | In progress | Market, contract, route, repair and industrial withdrawals use one shared surplus calculation; major market, cargo, contract and delivery movements now use atomic stock transactions. A complete auditable transaction ledger and remaining industrial transaction integration are outstanding. |
+| INV-02 | Implemented slice | Essential reserves derive from local consumption and colony reserve policy, development commitments allocate existing stock, and surplus is the ordinary market/industrial pool. Crisis reallocation and stock-bucket regression coverage are verified; project catalogue integration remains. |
+| WRL-01 | Partial | Physical world profiles and environmental data are present; validate full environmental constraints across all bodies. |
+| WRL-02 | Implemented slice | Catalogue validation and body-type class caps are tested; broaden the class 0–V eligibility matrix. |
+| WRL-03 | Implemented slice | Finite per-deposit reserves, sustainable extraction limits and hidden pre-seeded deposits are tested; broader survey geography, confidence and mass-balance scenarios remain. |
+| WRL-04 | Not implemented | No staged terraforming programme or milestone progression. |
+| CDL-01 | Partial | Six separate indicators and minimum-gate evaluation exist; threshold transition, reversal and contextual tests remain. |
+| CDL-02 | Partial | Body/colony context is represented; comparative asteroid, moon and planet benchmark tests remain. |
+| POP-01 | Partial | Aggregate population groups and daily updates exist; population conservation tests remain. |
+| POP-02 | Partial | Housing, life-support and service capacities are represented; shortage and hard-cap tests remain. |
+| POP-03 | Partial | Aggregate demographic rates and updates exist; multi-year birth, death and migration tests remain. |
+| POP-04 | Implemented slice | Aggregate workers are removed from origin, counted in the colony contract workforce for its 18-month baseline term, and physically returned by the assigned ship before escrow payment; late/failed return and alternate origin cases remain. |
+| FAC-01 | Implemented slice | Recipe facilities reserve inputs, respect output storage and report stoppages; failed facilities can consume physical Machine Parts and timed labour for repair; preventive maintenance and broader lifecycle remain. |
+| FAC-02 | Implemented slice | Recipe operation is constrained by staffing, condition, power, inputs and storage; failed facilities pause and require funded, timed physical repair; broader curtailment and maintenance cycles remain. |
+| FAC-03 | Partial | Condition and commissioning data exist; full degradation, failure, repair and service-cycle validation remains. |
+| IND-01 | Implemented slice | Dedicated extraction requires a real deposit and is bounded by extraction rate, reserve and physical storage; multi-deposit scenarios remain. |
+| IND-02 | Implemented slice | Integrated 20 t → 16 t lunar refinery batch is tested through a physical asteroid freight delivery; advanced yields and broader batch-boundary tests remain. |
+| IND-03 | Partial | Machine Parts, Habitation Parts and Ship Parts use separate executable mass-accounted recipes; demand allocation, technology and chain tests remain. |
+| IND-04 | Partial | Hydroponic and water facilities are represented; essential production/consumption integration tests remain. |
+| IND-05 | Partial | Facility energy profiles exist; local generation/load priority and curtailment tests remain. |
+| MKT-01 | Implemented slice | Player and rival buy/sell limit orders reserve funds or physical stock; a shared matcher applies price-time priority and crosses orders between distinct companies in either direction. AI orders also match against local market stock/demand within real funds, warehouse capacity and physical inventory; cancellation, expiry and settlement release the correct escrow. Wider order types and full market-depth analytics remain. |
+| MKT-02 | Partial | Buy/sell limit prices filter marginal price tiers and deliveries consume emergency/expansion/operational/reserve/surplus tiers; broader tier-boundary and price-history tests remain. |
+| MKT-03 | Implemented slice | Same-minute scarce delivery is allocated proportionally and covered by a regression test. |
+| MKT-04 | Implemented slice | Daily local price observations are stored separately by location and commodity, bounded to 365 points, validated on load and preserved in saves; the System Market tab plots per-commodity local prices over 30-day, six-month and one-year windows. Cross-location comparison and longer-term analysis remain. |
+| BUY-01 | Implemented slice | Colony daily reviews place funded local buy orders based on shortage, coverage, incoming cargo, storage, priority and operating-fund reserves; player and rival carriers can fulfil the bids with physical shipments, proportional same-minute settlement and escrow payment. Full procurement substitution, local production forecasting and more complex budgets remain. |
+| BUY-02 | Implemented slice | Freight contracts and colony procurement reserve receiving capacity; ordinary in-transit ship cargo is included in procurement forecasts until physical arrival. Diversion, damage/loss and more detailed arrival forecasts remain. |
+| AI-01 | Partial | Rule-based colony reviews exist; complete survival, future-security and growth priority scenarios remain. |
+| AI-02 | Partial | Colony finance buckets and limited development commitments exist; project viability, payback and solvency testing remain. |
+| AI-03 | Partial | Player survey missions consume funds and time, with deterministic success/failure against pre-existing deposits; autonomous survey and replacement-supply planning remain. |
+| AI-04 | Implemented slice | Rival carriers pay their own stock purchases, fuel and overhead, fulfil colony freight contracts and evaluate funded colony procurement bids. AI companies now post escrow-backed buy and cost-basis-protected sell orders, trade physical goods with the player and other firms, and obey warehouse capacity, fleet commitments and minimum-margin rules. Autonomous investment, extraction/processing strategies and broader strategic competition remain. |
+| SHP-01 | Implemented slice | Design-specific tank capacity and per-leg propellant consumption are physical ship state; launch consumes fuel, capacity is enforced and schema migration preserves or safely defaults tank state. Hull condition, broader engine/performance and maintenance/refit state remain. |
+| SHP-02 | Implemented slice | Manual controls expose tank level and per-leg propellant requirement, allow local-market refuelling and prevent unfuelled departures; manual playtesting and broader operational controls remain. |
+| SHP-03 | Implemented slice | Two-way automated trade routes support distinct outbound and return cargo manifests, physical purchases at both ends, delivery on arrival and repeat-cycle dispatch. Multi-waypoint simulation support remains; richer action queues and wait conditions remain. |
+| CON-01 | Implemented slice | One-off colony-funded physical cargo contracts, escrow, pickup, delivery, deadline and expiry are tested; recurring, bilateral and AI-carried contracts remain. |
+| CON-02 | Implemented slice | Passenger transfers reserve funded colony rewards, occupy explicit passenger berths, remove people from origin and add destination visitors on physical arrival; service classes and multi-leg passenger itineraries remain. |
+| YRD-01 | Partial | Ship purchase and material/time-based commissioning exist; construction progression and completion tests remain. |
+| UI-01 | Partial | System map and persistent World / Colony / Market information tabs are present alongside Economy, Companies, Contracts, Fleet, Shipyard and Industry workspaces; browser-level usability and authoritative-state audit remains. |
+| SAV-01 | Partial | Full-state JSON round-trip includes freight/people contracts, passenger berth occupancy, resource surveys, player market orders, colony procurement orders/escrow and development stock allocation metadata; legacy migration and corrupt-save fallback are automated; browser restart/manual validation and broader no-duplication tests remain. |
+| TEST-01 | Partial | Deterministic 1-, 5- and 10-year checkpoints plus industrial, survey, passenger/workforce, market order, colony procurement and rival fulfilment scenarios run; richer metric reports, balance analysis and multi-seed scenarios remain. |
+| TEST-02 | Not met | The integrated §48 Alpha quality gate has not been demonstrated. |
+
+## 0.6.2 verification
+
+GitHub Actions run #359 passed at commit `991ad1cf07514e950a39e94630a821dcb0e3a441`: 55/55 simulation tests, TypeScript type-check and Vite production build. The production bundle completed successfully in 1.98 seconds.
+
+## 0.6.4 verification sequence
+
+1. **Passed —** GitHub Actions run #465 executed the full 61-test simulation suite, TypeScript type-check and production build on `rebuild/0.6.4-universal-travel-propulsion` under Node.js 24.
+2. Exercise manual Earth–Luna and Earth–Mars dispatch, loaded-mass changes, propellant starvation, time acceleration, arrival settlement and docking in the browser.
+3. Validate automated outbound/return legs, route repetition, rival freight deadlines and save/reload of an in-flight vessel.
+4. Tune vessel performance and freight economics only after observing actual calculated journeys; do not restore fixed route durations to solve balance problems.
+
+Do not promote this branch to Alpha based on build success or interface completeness. The acceptance gate remains the behaviour and playtest evidence defined in §48 of the Master Design Document.
+
+
+## Browser startup regression follow-up
+
+The initial route preview now skips journey calculation when a restored vessel's current location matches the selected route destination. The travel calculator retains its same-origin/destination validation; only the UI preview guards the unconfigured route. Browser reload verification remains outstanding.
+
+
+## Solar System viewer and starting-economy iteration
+
+- **Orbital display direction:** the map's final canvas projection now inverts its vertical axis so prograde planetary motion appears anti-clockwise when viewed from above the Sun's north pole. The underlying orbital elements, periods and travel coordinates are unchanged. Venus's retrograde axial spin is not an orbital-direction exception.
+- **Starting account:** fresh campaigns begin with 400,000 credits rather than 620,000, retaining one player-owned Wayfarer 01 as a safety-net vessel. The Small Solar Vessel is priced at 148,000 credits; two additional units therefore cost 296,000 credits before operating expenses, leaving 104,000 credits from the initial balance.
+- **Vessel tracker:** tracker visibility is now explicit UI state. Dismissing the inspector no longer causes the fallback first player vessel to reopen it. Starting a new campaign resets the inspector to closed.
+- **Camera lock:** the map now has a persistent lock toggle that follows the selected celestial body or selected player vessel as its position changes. Manual dragging releases the lock; reset also unlocks.
+- **Verification still required:** run the full Node.js 24 CI suite and browser-playtest orbital direction, selection/dismissal, body/vessel camera lock, and new-campaign starting balance. No merge until these checks pass.
