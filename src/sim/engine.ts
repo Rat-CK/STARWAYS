@@ -11,6 +11,7 @@ import { marketHistoryKey, recordMarketPricePoint } from "./marketHistory";
 import { findCrossCompanyMatches } from "./marketOrderMatching";
 import { calculateShipTravel, calculateTravel, getJourneyPhase, getJourneyPosition, getJourneyVelocity, journeyFuelBurnBetween } from "./travel";
 import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, getCompanyWarehouseTotalT, reserveCompanyWarehouseStock } from "./companyWarehouse";
+import { tickToHours, SIM_TICK_MINUTES } from "./time";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -2523,9 +2524,10 @@ function processWeeklyReview(state: GameState): void {
 
 function tickSimulation(state: GameState): void {
   const previousHours = state.simHours;
-  const previousMinute = Math.floor(previousHours * 60 + 1e-7);
-  const nextMinute = (Math.floor(previousMinute / 15) + 1) * 15;
-  state.simHours = nextMinute / 60;
+  // simTick is the sole advancing clock. simHours is derived for established
+  // physical/economic formulae and player-facing calendar presentation.
+  state.simTick = Math.max(0, Math.floor(state.simTick ?? (previousHours * 4))) + 1;
+  state.simHours = tickToHours(state.simTick);
   const elapsedHours = state.simHours - previousHours;
 
   // Resolve due events against the new authoritative timestamp before
@@ -2601,9 +2603,9 @@ export function advanceMinutes(state: GameState, minutes: number): GameState {
   const requestedMinutes = Math.max(0, Math.min(525600, Number.isFinite(minutes) ? minutes : 0));
   if (requestedMinutes <= 0) return next;
   const targetMinute = Math.floor(next.simHours * 60 + 1e-7) + requestedMinutes;
-  const targetTickMinute = Math.ceil(targetMinute / 15) * 15;
-  const currentTickMinute = Math.floor(next.simHours * 60 / 15 + 1e-7) * 15;
-  const ticks = Math.max(0, Math.ceil((targetTickMinute - currentTickMinute) / 15));
+  const targetTick = Math.ceil(targetMinute / SIM_TICK_MINUTES);
+  const currentTick = Math.max(0, Math.floor(next.simTick ?? (next.simHours * 4) + 1e-7));
+  const ticks = Math.max(0, targetTick - currentTick);
   for (let tick = 0; tick < ticks; tick += 1) tickSimulation(next);
   return next;
 }
@@ -2632,8 +2634,8 @@ export function formatDuration(hours: number): string {
 export function createDiagnostics(state: GameState) {
   return {
     simulationMinute: Math.round(state.simHours * 60),
-    simulationTick: Math.round(state.simHours * 4),
-    quarterHourBoundary: Math.round(state.simHours * 4) === state.simHours * 4,
+    simulationTick: state.simTick,
+    quarterHourBoundary: Math.abs(state.simHours * 4 - state.simTick) < 1e-7,
     colonyCount: state.locations.filter((location) => !!location.colony).length,
     depositTonnes: round3(state.locations.reduce((sum, location) => sum + location.deposits.reduce((total, deposit) => total + deposit.remainingReserveT, 0), 0)),
     facilityCount: state.locations.reduce((sum, location) => sum + location.facilities.length, 0)
