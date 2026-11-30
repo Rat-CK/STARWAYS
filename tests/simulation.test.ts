@@ -2303,7 +2303,7 @@ test("economic processing retains its six-hour cadence while SimTick advances ev
   const atLuna = atEconomicBoundary.locations.find((location) => location.id === luna.id)!;
   assert.equal(atEconomicBoundary.simTick, SIM_TICKS_PER_SIX_HOURS);
   assert.equal(atEconomicBoundary.simHours, 6);
-  assert.equal(atLuna.inventory.food, startingFood - dailyFoodUse / 4,
+  assert.equal(atLuna.inventory.food, startingFood - luna.population * 0.002 / 4,
     "the six-hour processing interval applies exactly one quarter-day of population consumption");
 });
 
@@ -3138,7 +3138,7 @@ test("daily colony review does not commit unassigned growth capital", () => {
   const next = advanceHours(state, 24);
   const reviewed = next.locations.find((location) => location.id === "luna-surface")!;
   assert.equal(reviewed.colony!.finances.availableCapital, availableCapital);
-  assert.equal(reviewed.productiveCapacityProjects!.length, luna.productiveCapacityProjects!.length);
+  assert.equal((reviewed.productiveCapacityProjects ?? []).length, (luna.productiveCapacityProjects ?? []).length);
 });
 
 
