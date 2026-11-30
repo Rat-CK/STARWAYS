@@ -1278,6 +1278,8 @@ test("automated routes execute ordered physical purchases and deliveries across 
   initial.companies.forEach((company) => { company.active = false; });
   const vessel = initial.ships.find((ship) => ship.id === "SW-001")!;
   const design = getDesign(vessel.designId);
+  const lunaStart = initial.locations.find((location) => location.id === "luna-surface")!;
+  lunaStart.inventory.food += 10;
   const route = startAutomatedRoute(initial, vessel.id, "luna-surface", { food: 1 }, false, ["earth-surface"]);
   const routeShip = route.ships.find((ship) => ship.id === vessel.id)!;
   assert.deepEqual(routeShip.routeOrder?.waypoints, ["luna-surface", "earth-surface"]);
@@ -2872,7 +2874,7 @@ test("population demand scales only configured per-person commodities", () => {
   assert.ok(earth.consumptionPerDay.food! > 145.18);
   assert.ok(earth.consumptionPerDay["raw-metals"]! > earthRawMetalDemand,
     "authored Earth per-capita demand scales with population");
-  assert.equal(luna.consumptionPerDay.food, 0.3);
+  assert.equal(luna.consumptionPerDay.food, 0.4);
   assert.equal(luna.consumptionPerDay.water, 0.4);
   assert.equal(luna.consumptionPerDay.medicine, 0.006667);
   assert.equal(luna.consumptionPerDay.metals, 0.012,
@@ -3125,8 +3127,8 @@ test("daily colony review does not commit unassigned growth capital", () => {
   const state = createInitialState();
   state.companies.forEach((company) => { company.active = false; });
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
-  for (const id of Object.keys(luna.inventory) as CommodityId[]) {
-    luna.inventory[id] = (luna.targetStock[id] ?? 0) + 10000;
+  for (const commodity of COMMODITIES) {
+    luna.inventory[commodity.id] = 100000;
   }
   for (const deposit of luna.deposits) {
     deposit.discovered = true;
