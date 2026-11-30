@@ -1,3 +1,22 @@
+## Stage 0 — Data foundations and celestial-body archetypes
+
+**Branch:** `feature/0.8-aggregate-productive-capacity`  
+**Status:** Archetype configuration and deterministic family/class selection implemented; full physical world generation remains incomplete.
+
+Implemented:
+- Added reusable data definitions for Asteroid, Moon, Planetoid, Planet, Gas Giant and Asteroid Ring, retaining the workbook's proposed class bands without collapsing the distinct Planet and Planetoid labels.
+- Added allowed physical types, celestial kinds, parent kinds, environmental classes and productive-capability eligibility to each archetype.
+- Added deterministic seeded family/class-band/class selection and generator configuration version 1. The selector deliberately does not invent physical ranges, resources, or orbit values whose parameters remain OPEN in Workbook v1.0.
+- Assigned Earth to Planetoid X and Mars to Planetoid VIII. Luna is a Moon and the four authored asteroid prospects are Asteroids; their numeric body classes remain unassigned where the scenario data does not settle them.
+- Added world-profile and celestial-catalogue validation for family/type, body class, environmental class, celestial kind and parent-kind compatibility.
+- Preserved legacy saves by inferring missing archetype IDs from their existing physical type. No save-schema change or generator-version persistence is claimed in this stage.
+
+Remaining:
+- Configure physical/development/machinery/population/resource parameter ranges and meaningful generation weights after the workbook's OPEN decisions are resolved.
+- Generate complete physical body instances and scenario overrides from those definitions.
+- Persist generator/config version with saves during Stage 7.
+- Run the full Node 24 CI suite and review any failures before treating Stage 0 as verified.
+
 ## 0.8 — Aggregate productive-capacity migration
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
