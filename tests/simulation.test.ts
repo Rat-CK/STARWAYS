@@ -3143,3 +3143,31 @@ test("daily colony review does not commit unassigned growth capital", () => {
   assert.equal(reviewed.productiveCapacityProjects!.length, luna.productiveCapacityProjects!.length);
   assert.equal(next.colonyProcurementOrders.length, 0, "the test isolates investment accounting from legitimate supply escrow");
 });
+
+
+test("colony expansion demand follows the controller's strict priority", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.inventory.food = 0;
+  luna.targetStock.food = 100;
+  luna.consumptionPerDay.food = 0;
+  luna.marketCapacity.food = 1000;
+  luna.colony!.cdl = 5;
+  luna.colony!.finances.availableCapital = 1_000_000;
+  refreshMarketNeedProfiles(luna, state.simTick);
+  assert.equal(luna.marketNeeds.food!.expansionDemandT, 0,
+    "CDL and capital alone do not trigger expansion demand");
+
+  luna.colony!.controllerState = {
+    lastReviewedAtTick: state.simTick,
+    lastReviewedAtHours: state.simHours,
+    overallStatus: "stable",
+    highestPriority: "growth",
+    primaryGoalId: "growth-capability-review",
+    goals: [],
+    plans: []
+  };
+  refreshMarketNeedProfiles(luna, state.simTick);
+  assert.equal(luna.marketNeeds.food!.expansionDemandT, 12,
+    "growth demand is enabled only after the controller's priority review permits it");
+});
