@@ -151,7 +151,7 @@ function planForGoal(goal: ColonyGoal, observation: ColonyAIObservation): Colony
         "assess-energy-options",
         "assess-power",
         "Assess load reduction, storage and additional local generation options.",
-        ["Verify facility loads, available construction materials, site suitability and commissioning requirements."]
+        ["Verify aggregate capacity loads, available construction materials, site suitability and commissioning requirements."]
       ));
       break;
     case "capacity-pressure":
