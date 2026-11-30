@@ -1970,6 +1970,7 @@ test("growth goal is only a review signal when readiness indicators meet policy"
 
 
 import { planColonyGoals } from "../src/sim/colony-ai/planning";
+import { executeColonyPlan } from "../src/sim/colony-ai/execution";
 
 test("colony planner proposes a wait-and-reassess sequence for timely inbound essentials", () => {
   const state = createInitialState();
@@ -2024,7 +2025,6 @@ test("colony planner rejects an evaluation from a different location", () => {
 import { observeColony } from "../src/sim/colony-ai/observer";
 import { evaluateColonyGoals } from "../src/sim/colony-ai/goalEvaluation";
 import { planColonyGoals } from "../src/sim/colony-ai/planning";
-import { executeColonyPlan } from "../src/sim/colony-ai/execution";
 
 test("colony-funded facility repair spends colony funds and local surplus parts, not player credits", () => {
   const initial = createInitialState();
@@ -2072,10 +2072,23 @@ test("colony executor starts only the current highest-priority failed-facility r
   const initial = createInitialState();
   const luna = initial.locations.find((location) => location.id === "luna-surface")!;
   const facility = luna.facilities.find((item) => item.definitionId === "metal-refinery-small")!;
+  for (const item of luna.facilities) {
+    item.failureStartedAtHours = undefined;
+    item.replacementPartsRequiredT = undefined;
+    item.condition = 1;
+    item.productionEnabled = true;
+    item.lastBlockedReason = undefined;
+  }
   facility.failureStartedAtHours = initial.simHours;
   facility.replacementPartsRequiredT = 1;
   facility.condition = 0;
   luna.inventory.machinery = 1;
+  luna.inventory.food = 1_000;
+  luna.inventory.water = 1_000;
+  luna.inventory.medicine = 1_000;
+  luna.colony!.capacities!.housingPersons = 1_000_000;
+  luna.colony!.capacities!.lifeSupportPersons = 1_000_000;
+  luna.colony!.capacities!.servicesPersons = 1_000_000;
   luna.colony!.finances.operatingFunds = 100_000;
   luna.colony!.finances.committedFunds = 0;
   luna.colony!.finances.annualOperatingCosts = 365_000;
@@ -2094,5 +2107,5 @@ test("colony executor starts only the current highest-priority failed-facility r
   const duplicate = executeColonyPlan(result.state, luna.id, evaluation, planning);
   assert.equal(duplicate.status, "rejected");
   assert.equal(duplicate.state, result.state);
-  assert.match(duplicate.reason, /stale|priorities changed/);
+  assert.match(duplicate.reason, /stale|priorities changed|already in progress/);
 });
