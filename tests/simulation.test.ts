@@ -1981,6 +1981,20 @@ test("one-year simulation preserves physical inventory, deposit, fleet and contr
   assertLongRunInvariants(state, 1);
 });
 
+test("Luna retains the 27 November 2081 food and water shortage with declining population", () => {
+  // The scenario starts at 1 January 2080; 696 days reaches 27 November 2081.
+  const state = advanceHours(createInitialState(), 24 * 696);
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  const foodReserveTarget = (luna.consumptionPerDay.food ?? 0) * 7;
+  const waterReserveTarget = (luna.consumptionPerDay.water ?? 0) * 7;
+
+  assert.ok(luna.population < 120, `Luna's population should decline under sustained shortages (got ${luna.population})`);
+  assert.ok(luna.inventory.food < foodReserveTarget,
+    `Luna food should fall below seven days of current essential demand (stock ${luna.inventory.food}, target ${foodReserveTarget})`);
+  assert.ok(luna.inventory.water < waterReserveTarget,
+    `Luna water should fall below seven days of current essential demand (stock ${luna.inventory.water}, target ${waterReserveTarget})`);
+});
+
 test("five- and ten-year simulation checkpoints preserve core economy invariants", () => {
   let state = createInitialState();
   for (let year = 1; year <= 10; year += 1) {
