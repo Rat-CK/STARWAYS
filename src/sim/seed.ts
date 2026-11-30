@@ -251,7 +251,7 @@ export function createInitialState(): GameState {
         marketNeeds: makeMarketNeeds(earthTargets),
         population: 8_200_000_180,
         deposits: [],
-        facilities: [],
+        legacyFacilitiesForMigration: [],
         energy: { generationMwhPerWeek: 0, consumptionMwhPerWeek: 0, storageMwh: 0, storageCapacityMwh: 0 }
       },
       {
@@ -300,7 +300,7 @@ export function createInitialState(): GameState {
           createDeposit("luna-standard-metals", "Mare-region standard metal deposits", "raw-metals", 2044, 29.2, 70, 100, "moderate"),
           createDeposit("luna-water-ice", "Polar water-ice deposits", "water", 2044, 29.2, 70, 100, "high")
         ],
-        facilities: [
+        legacyFacilitiesForMigration: [
           { id: "luna-solar-01", definitionId: "solar-farm-small", name: "Solar Farm 01", commissionedAtHours: 0, condition: 1, operatingMode: "automated", staffedWorkers: 0, productionEnabled: true },
           { id: "luna-mine-01", definitionId: "small-mine", name: "Mare Mine 01", commissionedAtHours: 0, condition: 0.96, operatingMode: "staffed", staffedWorkers: 2, productionEnabled: true },
           { id: "luna-water-01", definitionId: "water-station-small", name: "Polar Water Station 01", commissionedAtHours: 0, condition: 0.94, operatingMode: "staffed", staffedWorkers: 1, productionEnabled: true },
