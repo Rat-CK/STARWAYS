@@ -1324,6 +1324,7 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
     ship.destinationId = undefined;
     ship.journeyRemainingHours = 0;
     ship.journeyTotalHours = 0;
+    ship.journeyArrivalTick = undefined;
     ship.journeyElapsedHours = 0;
     ship.journeyPhase = undefined;
     ship.journeyPlan = undefined;
