@@ -1,4 +1,4 @@
-import type { ColonyIndicators, Location, PopulationGroups, ProductiveCapacity } from "./types";
+import type { ColonyIndicators, Location, PopulationGroups } from "./types";
 
 const clamp = (value: number, minimum = 0, maximum = 100) =>
   Math.min(maximum, Math.max(minimum, Number.isFinite(value) ? value : 0));
