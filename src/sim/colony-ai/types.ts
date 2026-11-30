@@ -42,6 +42,9 @@ export interface ColonyAIObservation {
     productionEnabled: boolean;
     operatingMode: OperatingMode;
     staffedWorkers: number;
+    failureStartedAtHours?: number;
+    replacementPartsRequiredT?: number;
+    repairCompletesAtHours?: number;
     lastBlockedReason?: FacilityBlockedReason;
   }>;
   commodities: Array<{
