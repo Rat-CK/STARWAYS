@@ -1532,7 +1532,7 @@ export function startColonyFacilityRepair(state: GameState, locationId: string, 
   colony.finances.operatingFunds = round3(colony.finances.operatingFunds - labourFee);
   facility.repairStartedAtHours = next.simHours;
   facility.repairCompletesAtHours = next.simHours + requiredParts * FACILITY_REPAIR_HOURS_PER_PART;
-  facility.repairCompletesAtTick = next.simTick + durationHoursToTicks(requiredParts * FACILITY_REPAIR_HOURS_PER_PART);
+  facility.repairCompletesAtTick = addTicks(next.simTick, durationHoursToTicks(requiredParts * FACILITY_REPAIR_HOURS_PER_PART));
   facility.repairPartsReservedT = requiredParts;
   facility.lastBlockedReason = "repairing";
   addActivity(next,
