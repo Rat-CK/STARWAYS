@@ -208,6 +208,26 @@ export function evaluateColonyCdl(location: Location, indicators: ColonyIndicato
   };
 }
 
+/**
+ * Recalculate only explicitly configured per-person demand rates. Commodities
+ * without a configured rate retain their authored daily demand until a rate
+ * is agreed; this avoids inventing medicine or consumer-goods consumption.
+ */
+export function refreshPopulationDemand(location: Location): void {
+  const rates = location.consumptionPerPersonPerDay
+    ?? location.colony?.consumptionPerPersonPerDay;
+  if (!rates) return;
+  const population = Number.isFinite(location.population) ? Math.max(0, location.population) : 0;
+  for (const [id, rate] of Object.entries(rates)) {
+    if (rate === undefined) continue;
+    if (!Number.isFinite(rate) || rate < 0) {
+      throw new Error(`Population consumption rate for ${id} must be finite and non-negative.`);
+    }
+    location.consumptionPerDay[id as keyof typeof location.consumptionPerDay] =
+      Math.round(population * rate * 1_000_000) / 1_000_000;
+  }
+}
+
 export function updateColonyPopulation(location: Location, simHours: number): string[] {
   const colony = location.colony;
   if (!colony) return [];
