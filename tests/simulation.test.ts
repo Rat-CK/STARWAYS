@@ -19,6 +19,7 @@ import { marketHistoryKey, recordMarketPricePoint } from "../src/sim/marketHisto
 import { findCrossCompanyMatches } from "../src/sim/marketOrderMatching";
 import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, reserveCompanyWarehouseStock } from "../src/sim/companyWarehouse";
 import type { GameState } from "../src/sim/types";
+import { addTicks, assertValidSimTick, durationHoursToTicks } from "../src/sim/time";
 
 test("map zoom preserves the world point beneath its screen anchor", () => {
   const viewport = { width: 1200, height: 800 };
@@ -331,7 +332,8 @@ test("AI sell-order expiry returns reserved goods to the owning warehouse", () =
   const ask = reviewed.marketOrders.find((order) => order.ownerCompanyId === helios.id && order.side === "sell")!;
   assert.ok(ask);
   ask.expiresAtHours = reviewed.simHours + 6;
-  reviewed.nextMarketOrderExpiryHours = ask.expiresAtHours;
+  ask.expiresAtTick = reviewed.simTick + durationHoursToTicks(6);
+  reviewed.nextMarketOrderExpiryTick = ask.expiresAtTick;
   const expired = advanceHours(reviewed, 6);
   const company = expired.companies.find((item) => item.id === helios.id)!;
   assert.equal(expired.marketOrders.find((order) => order.id === ask.id)!.status, "expired");
@@ -1238,10 +1240,19 @@ test("market orders use price priority, expire on time and refund reserved funds
   const resting = placeMarketOrder(expiryStart, expiryEarth.id, "food", "buy", 1, 1, 1);
   assert.equal(resting.marketOrders[0].status, "open");
   assert.equal(resting.marketOrders[0].escrowedFundsCredits, 1);
+  assert.equal(resting.marketOrders[0].expiresAtTick, 4);
   const expired = advanceHours(resting, 1);
   assert.equal(expired.marketOrders[0].status, "expired");
   assert.equal(expired.marketOrders[0].escrowedFundsCredits, 0);
   assert.equal(expired.credits, beforeExpiry);
+});
+
+test("tick arithmetic rejects unsafe values and accepts the largest safe deadline", () => {
+  assert.equal(addTicks(Number.MAX_SAFE_INTEGER - 1, 1), Number.MAX_SAFE_INTEGER);
+  assert.throws(() => addTicks(Number.MAX_SAFE_INTEGER, 1), /Invalid simulation tick/);
+  assert.throws(() => addTicks(0, Number.MAX_SAFE_INTEGER + 1), /Invalid simulation tick duration/);
+  assert.throws(() => assertValidSimTick(1.5), /Invalid simulation tick/);
+  assert.throws(() => durationHoursToTicks(Number.MAX_VALUE), /safe tick range/);
 });
 
 
@@ -2153,6 +2164,26 @@ test("survey deadlines are stored as integer due ticks and legacy survey saves a
   legacy.surveyMissions = [{ id: "SUR-LEGACY", locationId: "luna-surface", depositId: "luna-water", startedAtHours: 0, completesAtHours: 24, costCredits: 100, status: "active" }];
   const restored = deserializeGameState(JSON.stringify(legacy));
   assert.equal(restored.surveyMissions[0].completesAtTick, 96);
+});
+
+test("market and colony procurement expiries migrate to integer due ticks", () => {
+  const initial = createInitialState();
+  const marketSave = JSON.parse(serializeGameState(initial)) as Record<string, any>;
+  marketSave.marketOrders = [{
+    id: "MKT-LEGACY", locationId: "earth-surface", ownerCompanyId: "player", side: "buy",
+    commodityId: "food", quantityT: 1, remainingT: 1, limitPriceCreditsPerT: 1,
+    createdAtHours: 0, expiresAtHours: 24, status: "open", escrowedFundsCredits: 1
+  }];
+  marketSave.colonyProcurementOrders = [{
+    id: "BUY-LEGACY", locationId: "luna-surface", commodityId: "food", quantityT: 1, remainingT: 1,
+    priority: "emergency", limitPriceCreditsPerT: 1, createdAtHours: 0, expiresAtHours: 48,
+    status: "open", escrowedFundsCredits: 1
+  }];
+  delete marketSave.nextMarketOrderExpiryTick;
+  const restored = deserializeGameState(JSON.stringify(marketSave));
+  assert.equal(restored.marketOrders[0].expiresAtTick, 96);
+  assert.equal(restored.nextMarketOrderExpiryTick, 96);
+  assert.equal(restored.colonyProcurementOrders[0].expiresAtTick, 192);
 });
 
 test("facility repair completion is resolved by its due SimTick", () => {
