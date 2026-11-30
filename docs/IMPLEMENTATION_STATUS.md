@@ -15,13 +15,13 @@ Implemented coverage:
 - Aggregate capability runtime state, capacity project and settlement development save/load.
 - Existing tests cover physical market settlement, freight, passengers, deposits, workforce, six-hour production and the long-run Luna shortage scenario.
 
-Verified by GitHub Actions on 30 November 2026: 109/109 simulation tests, strict TypeScript check and Vite production build passed in Node.js 24 (PR run #46516106471 on code commit `56cb6641c3b6a31cf528f1353dedc8199bf87d5e`).
+Verified by GitHub Actions on 30 November 2026: 113/113 simulation tests, strict TypeScript check and Vite production build passed in Node.js 24 (PR run #842 on code commit `f3132918353d2a2172f15be5b23427b30103ef19`).
 
 Still required before full Stage 8 acceptance:
 - Validate real schema-17/18 campaign fixtures, including mid-project and in-transit campaigns; current migration tests use synthetic fixtures plus a full in-transit save/load round-trip.
 - Exercise world selection, colony inspection, capability/project display, freight and passenger movement, and save/reload in a real browser session. Automated CI does not replace manual playtesting.
 - Review balance against the workbook's OPEN decisions. Do not change numerical values solely to make tests pass.
-- Configure defensible investment blueprints and delivered-cost/payback assumptions before enabling automatic creation/import of new capacity projects.
+- Supply and validate capability-specific recipe and project data before enabling automatic creation of new capacity projects. The controller architecture must derive estimates from that data and actual market/logistics state rather than use planet-specific or embedded economic constants.
 
 ## Stage 7 — Persistence and legacy cleanup
 
@@ -60,7 +60,7 @@ Implemented:
 - No direct inter-location transfer, free stock, invented funds or unpriced capacity blueprint is introduced.
 
 Remaining:
-- Automatic creation of new investment blueprints and project-material import decisions require configured capital/material costs, delivery costs and lead times, operating-cost/payback assumptions and any support-capacity prerequisites. These are explicitly OPEN in Workbook v1.0; the controller will not fabricate them. The execution lifecycle is complete for explicitly authored/approved project blueprints.
+- The workbook agrees that investment options must estimate capital, material, delivery, operating, workforce, infrastructure, payback and risk. It does not yet provide the capability-specific recipes, support requirements or numerical parameters needed to calculate every candidate. Implement the selector against editable capability/project data; do not invent missing data. The execution lifecycle is complete for explicitly authored/approved project blueprints.
 - Real historical campaign fixtures and browser inspection remain part of Stage 8 acceptance.
 
 **Verification:** 113/113 simulation tests, strict TypeScript and Vite production build passed in Node.js 24 GitHub Actions PR run #842 on commit `f3132918353d2a2172f15be5b23427b30103ef19`. Browser inspection remains outstanding.
@@ -114,7 +114,7 @@ Implemented:
 - Shared contract/rotational workforce and energy budget; workers are committed only when a capacity actually produces output.
 - Six-hour production constrained by capacity maturation, unreserved inputs, energy, output storage and discovered finite deposits. Extraction is bounded by each deposit's remaining reserve and annual extraction rate.
 - Industrial process inputs consume only unreserved local surplus. Market, freight and development allocations remain physical reservation metadata; no automatic transport is introduced.
-- Population demand scales from explicit per-person rates. Earth retains the exact authored starting demand baseline; Luna food, water and medicine rates track population. Other commodity rates remain static until configured.
+- Population demand scales from explicit per-person rates. Earth retains its authored starting demand baseline; Luna food and water use the agreed 0.002 t/person/day rate, while medicine remains at its separately configured provisional rate. Other commodity rates remain static until configured.
 - Luna solar generation is represented in the location energy profile, not executed from a facility instance.
 - Added aggregate production, extraction, workforce, input-reservation, energy and population-demand regression tests.
 - Added the 696-day Luna acceptance test: at 27 November 2081, food and water are both below seven days of current essential demand and population has declined.
