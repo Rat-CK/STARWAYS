@@ -16,15 +16,15 @@ The corrections are committed to the 0.6.4 iteration branch. GitHub Actions run 
 
 # STARWAYS 0.6.4 — Implementation Status
 
-**Snapshot:** 29 November 2026  
+**Snapshot:** 30 November 2026  
 **Application package version:** `0.5.3`  
-**Working branch:** `rebuild/0.6.4-universal-travel-propulsion`  
-**Design authority:** [Master Design Document v1.0](MASTER_DESIGN_DOCUMENT.md)  
-**Current state:** Pre-Alpha — the §48 Alpha quality gate is not met.
+**Current baseline:** `main` — 0.6.4 stabilisation merged 30 November 2026  
+**Design authority:** [STARWAYS MDD — 1.0 Pre-Alpha outlook](MASTER_DESIGN_DOCUMENT.md)  
+**Current state:** Pre-Alpha — the integrated 1.0 quality gate and browser playtesting are not yet demonstrated.
 
 **Latest inherited verification:** GitHub Actions run #359 passed on the 0.6.2 code at commit `991ad1cf07514e950a39e94630a821dcb0e3a441`: 55/55 simulation tests, TypeScript type-check and Vite production build. The 0.6.3 interface and 0.6.4 travel changes require fresh branch verification.
 
-This is the implementation checklist required by §50 of the Master Design Document. Status describes verified behaviour, not the presence of a type, data field or screen. “Implemented slice” is deliberately bounded to the behaviour listed; it does not mean the whole requirement or Alpha scope is complete.
+This is the implementation evidence and remaining-work register supporting the Master Design Document. Status describes verified behaviour, not the presence of a type, data field or screen. “Implemented slice” is deliberately bounded to the behaviour listed; it does not mean the whole requirement or Alpha scope is complete.
 
 ## 0.6.4 — Universal Travel & Propulsion Mechanics
 
