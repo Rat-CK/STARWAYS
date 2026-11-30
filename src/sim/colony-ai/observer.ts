@@ -98,6 +98,9 @@ export function observeColonyLocation(state: GameState, location: Location): Col
       productionEnabled: facility.productionEnabled,
       operatingMode: facility.operatingMode,
       staffedWorkers: facility.staffedWorkers,
+      failureStartedAtHours: facility.failureStartedAtHours,
+      replacementPartsRequiredT: facility.replacementPartsRequiredT,
+      repairCompletesAtHours: facility.repairCompletesAtHours,
       lastBlockedReason: facility.lastBlockedReason
     })),
     commodities: COMMODITIES.map((commodity) => ({
