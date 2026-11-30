@@ -1,3 +1,16 @@
+## 0.8 — Aggregate productive-capacity migration
+
+**Branch:** `feature/0.8-aggregate-productive-capacity`  
+**Status:** Foundation slice committed; runtime production migration not yet complete.
+
+- Added an aggregate `ProductiveCapacity` domain record with rated and effective output rates, input rates, energy demand, workforce requirement, commissioning tick and capability family.
+- Added a one-time compatibility adapter that groups legacy facility installations into capability-level rates. It excludes power-generation and construction assets from production capacity and maps water extraction separately from mineral extraction.
+- Added regression coverage for converting the seeded Luna installations into aggregate agriculture, water, extraction and refining capacity.
+- This adapter is not yet wired into save migration or the production engine. Legacy facilities remain active in simulation and UI until the subsequent engine, persistence, controller and interface stages are completed.
+- The production calculation, population-driven demand, development model and autonomous controller still require migration against the Planetary Economy & World System Workbook v1.0.
+
+**Next implementation slice:** persist the aggregate capacity model, convert authored seed data and legacy saves once, then move six-hour production off per-facility iteration while preserving physical inputs, finite deposits, energy, workforce and storage constraints.
+
 ## 0.7.6 — Authoritative SimTick migration (in progress)
 
 **Implementation branch:** `feature/0.7.6-authoritative-sim-ticks`
