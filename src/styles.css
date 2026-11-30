@@ -675,7 +675,7 @@ select, input { min-height: 31px; padding: 5px 8px; border: 1px solid var(--line
   gap: 18px;
 }
 .player-company-columns > section { min-width: 0; }
-.player-warehouse-row,
+.player-asset-row,
 .player-commitment-row {
   display: flex;
   flex-wrap: wrap;
@@ -685,10 +685,10 @@ select, input { min-height: 31px; padding: 5px 8px; border: 1px solid var(--line
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
 }
-.player-warehouse-row > div { display: grid; gap: 3px; min-width: 0; }
-.player-warehouse-row strong,
+.player-asset-row > div { display: grid; gap: 3px; min-width: 0; }
+.player-asset-row strong,
 .player-commitment-row span { font-size: 0.82rem; }
-.player-warehouse-row small,
+.player-asset-row small,
 .player-commitment-row small { color: var(--muted); font-size: 0.72rem; }
 .player-fleet-row {
   padding: 10px 0;
