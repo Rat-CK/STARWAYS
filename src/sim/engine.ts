@@ -11,7 +11,7 @@ import { marketHistoryKey, recordMarketPricePoint } from "./marketHistory";
 import { findCrossCompanyMatches } from "./marketOrderMatching";
 import { calculateShipTravel, calculateTravel, getJourneyPhase, getJourneyPosition, getJourneyVelocity, journeyFuelBurnBetween } from "./travel";
 import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, getCompanyWarehouseTotalT, reserveCompanyWarehouseStock } from "./companyWarehouse";
-import { tickToHours, durationHoursToTicks, hoursToTicks, addTicks, assertValidSimTick, SIM_TICK_MINUTES } from "./time";
+import { tickToHours, durationHoursToTicks, hoursToTicks, addTicks, assertValidSimTick, SIM_TICK_MINUTES, SIM_TICKS_PER_DAY, SIM_TICKS_PER_WEEK } from "./time";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -486,7 +486,11 @@ export function commissionShip(state: GameState, designId: string): GameState {
   next.credits = round3(next.credits - design.price);
   next.shipyardMaterials.metals = round3(next.shipyardMaterials.metals - design.metalRequirementT);
   next.shipyardMaterials.machinery = round3(next.shipyardMaterials.machinery - design.machineryRequirementT);
-  next.productionOrders.push({ id: `ORD-${String(next.nextOrderNumber).padStart(3, "0")}`, designId, remainingHours: design.productionHours, totalHours: design.productionHours });
+  next.productionOrders.push({
+    id: `ORD-${String(next.nextOrderNumber).padStart(3, "0")}`,
+    designId, remainingHours: design.productionHours, totalHours: design.productionHours,
+    completesAtTick: addTicks(next.simTick, durationHoursToTicks(design.productionHours))
+  });
   next.nextOrderNumber += 1;
   addActivity(next, `Commission accepted for one ${design.name}. Materials reserved.`, "ship");
   return next;
@@ -986,6 +990,7 @@ function launchShipInPlace(state: GameState, ship: Ship, destinationId: string):
   ship.destinationId = destinationId;
   ship.journeyRemainingHours = plan.totalHours;
   ship.journeyTotalHours = plan.totalHours;
+  ship.journeyArrivalTick = addTicks(state.simTick, durationHoursToTicks(plan.totalHours));
   ship.journeyElapsedHours = 0;
   ship.journeyPhase = getJourneyPhase(plan, 0);
   ship.journeyPlan = plan;
@@ -2548,8 +2553,11 @@ function tickSimulation(state: GameState): void {
   processFacilityRepairs(state);
 
   for (const order of [...state.productionOrders]) {
-    order.remainingHours -= elapsedHours;
-    if (order.remainingHours <= 1e-9) {
+    if (order.completesAtTick === undefined) {
+      order.completesAtTick = addTicks(state.simTick - 1, durationHoursToTicks(Math.max(0, order.remainingHours)));
+    }
+    order.remainingHours = Math.max(0, tickToHours(order.completesAtTick - state.simTick));
+    if (state.simTick >= order.completesAtTick) {
       const design = getDesign(order.designId);
       state.ships.push({
         id: `SW-${String(state.nextShipNumber).padStart(3, "0")}`,
@@ -2578,6 +2586,7 @@ function tickSimulation(state: GameState): void {
       ship.journeyTotalHours = migrated.plan.totalHours;
       ship.journeyElapsedHours = migrated.plan.totalHours * legacyProgress;
       ship.journeyRemainingHours = Math.max(0, migrated.plan.totalHours - (ship.journeyElapsedHours ?? 0));
+      ship.journeyArrivalTick = addTicks(state.simTick - 1, durationHoursToTicks(ship.journeyRemainingHours));
       ship.journeyPropellantConsumedT = migrated.plan.plannedPropellantT;
       ship.journeyLegacyFuelSettled = true;
     }
@@ -2594,7 +2603,11 @@ function tickSimulation(state: GameState): void {
     ship.journeyVelocityMps = getJourneyVelocity(plan, nextElapsed);
     const journeyOrigin = state.locations.find((item) => item.id === ship.locationId);
     if (journeyOrigin) ship.journeyPositionAU = getJourneyPosition(plan, nextElapsed, journeyOrigin);
-    if (ship.journeyRemainingHours <= 1e-9) arrivingShips.push(ship);
+    if (ship.journeyArrivalTick !== undefined && state.simTick >= ship.journeyArrivalTick) {
+      ship.journeyRemainingHours = 0;
+      ship.journeyElapsedHours = plan.totalHours;
+      arrivingShips.push(ship);
+    }
   }
   if (arrivingShips.length > 0) completeArrivalBatch(state, arrivingShips);
 
@@ -2603,9 +2616,8 @@ function tickSimulation(state: GameState): void {
   processQuarterHourEconomy(state, elapsedHours);
   processMarketOrders(state);
 
-  const elapsedMinute = Math.floor(state.simHours * 60 + 1e-7);
-  if (elapsedMinute % DAY_MINUTES === 0) processDailyReview(state);
-  if (elapsedMinute % WEEK_MINUTES === 0) processWeeklyReview(state);
+  if (state.simTick % SIM_TICKS_PER_DAY === 0) processDailyReview(state);
+  if (state.simTick % SIM_TICKS_PER_WEEK === 0) processWeeklyReview(state);
 }
 
 /** Advance to the next 15-minute simulation boundary(s), never skipping a tick. */
