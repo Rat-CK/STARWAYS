@@ -131,12 +131,14 @@ export function consumeLocalDemandStock(
   const requested = round6(nonNegative(requestedT));
   const physicalT = nonNegative(location.inventory[commodityId]);
   const recordedDevelopmentT = nonNegative(location.stockAllocations?.[commodityId]?.developmentCommittedT);
-  const uncommittedT = Math.max(0, physicalT - recordedDevelopmentT);
+  const essentialReserveT = Math.min(physicalT, getEssentialReserveTargetT(location, commodityId));
+  const developmentCommittedT = Math.min(Math.max(0, physicalT - essentialReserveT), recordedDevelopmentT);
+  const uncommittedT = Math.max(0, physicalT - developmentCommittedT);
   const canReallocateForContinuity = ESSENTIAL_COMMODITIES.has(commodityId);
   const consumableT = canReallocateForContinuity ? physicalT : uncommittedT;
   const consumedT = round6(Math.min(requested, consumableT));
   const crisisReleaseT = canReallocateForContinuity
-    ? round6(Math.min(recordedDevelopmentT, Math.max(0, consumedT - uncommittedT)))
+    ? round6(Math.min(developmentCommittedT, Math.max(0, consumedT - uncommittedT)))
     : 0;
   const remainingPhysicalT = round6(Math.max(0, physicalT - consumedT));
   let reallocatedDevelopmentT = crisisReleaseT;
