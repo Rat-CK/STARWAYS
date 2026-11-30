@@ -15,6 +15,7 @@ on:
       - feature/0.7.5-universal-15-minute-clock
       - rebuild/0.6.4-universal-travel-propulsion
       - feature/0.7.6-authoritative-sim-ticks
+      - feature/0.8-aggregate-productive-capacity
   pull_request:
     branches:
       - main
