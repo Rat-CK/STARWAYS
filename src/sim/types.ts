@@ -326,8 +326,7 @@ export interface Location {
   productiveCapacityProjects?: ProductiveCapacityProject[];
   /** Optional relative development and installed planetary assets. */
   development?: SettlementDevelopment;
-  /** Legacy save payload only; seed migration consumes and deletes this field. */
-  legacyFacilitiesForMigration?: FacilityInstance[];
+  facilities: FacilityInstance[];
   energy?: EnergyProfile;
   orbitalRadiusAU?: number;
   orbitalPhaseDeg?: number;
@@ -593,7 +592,7 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 19;
+  schemaVersion: 18;
   marketPriceHistory: import("./marketHistory").MarketPriceHistory;
   marketTrades: MarketTrade[];
   nextMarketTradeNumber: number;
