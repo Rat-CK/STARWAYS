@@ -138,7 +138,7 @@ function makeAsteroidSite(
     id, worldProfileId: id, name, subtitle: "Asteroid belt · automated extraction and export depot",
     kind: "asteroid", orbitalRadiusAU: 1.68, orbitalPhaseDeg: phase,
     logistics: { cargoHandlingLimitT: 4, departureFuelMultiplier: 1.35 },
-    inventory, companyInventory: blankStock(), targetStock, marketCapacity,
+    inventory, targetStock, marketCapacity,
     productionPerDay: { [commodityId]: annualExtractionT / 365 },
     consumptionPerDay: {}, marketNeeds: needs, population: 0,
     deposits: [
@@ -216,13 +216,13 @@ export function createInitialState(): GameState {
         id: "helios-freight", name: "Helios Freight Cooperative", role: "general-carrier",
         homeLocationId: "earth-surface", credits: 420000, operatingReserveCredits: 90000,
         shipIds: ["HF-001"], preferredCommodities: ["food", "water", "medicine", "machinery", "habitation-parts"],
-        minimumMarginCredits: 1200, dailyOperatingCostCredits: 85, lastMarketReviewHours: 0, active: true, warehouseInventory: {}, warehouseCapacityT: 30
+        minimumMarginCredits: 1200, dailyOperatingCostCredits: 85, lastMarketReviewHours: 0, active: true
       },
       {
         id: "beltline-materials", name: "Beltline Materials", role: "industrial-haulier",
         homeLocationId: "belt-prospect-01", credits: 310000, operatingReserveCredits: 70000,
         shipIds: ["BM-001"], preferredCommodities: ["raw-metals", "rare-metals", "volatiles", "metals", "machinery"],
-        minimumMarginCredits: 900, dailyOperatingCostCredits: 55, lastMarketReviewHours: 0, active: true, warehouseInventory: {}, warehouseCapacityT: 20
+        minimumMarginCredits: 900, dailyOperatingCostCredits: 55, lastMarketReviewHours: 0, active: true
       }
     ],
     locations: [
@@ -238,7 +238,6 @@ export function createInitialState(): GameState {
           perk: { name: "Space station network", description: "Orbital cargo handling supports loads up to 24 t and reduces departure fuel charges by 20%." }
         },
         inventory: earthInventory,
-        companyInventory: blankStock(),
         targetStock: earthTargets,
         marketCapacity: Object.fromEntries(COMMODITY_IDS.map((id) => [id, Math.max(earthTargets[id] * 1.75, earthTargets[id] + 10)])) as CommodityStock,
         productionPerDay: earthProduction,
