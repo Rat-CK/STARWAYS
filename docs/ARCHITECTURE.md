@@ -1,4 +1,4 @@
-# STARWAYS 0.6.3 architecture
+# STARWAYS — Current architecture (aggregate economy, schema 19)
 
 ## Guiding rule
 
@@ -6,7 +6,7 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 
 ## Main modules
 
-- `src/sim/types.ts` — shared simulation, commodity, market, deposit, migration-only legacy facility, colony, ship, celestial-body and freight-contract types.
+- `src/sim/types.ts` — shared simulation, commodity, market, deposit, aggregate productive-capacity/project, colony, ship, celestial-body and freight-contract types; legacy facility shapes are migration-only.
 - `src/sim/celestialBodies.ts` — canonical system-object identities, parent relationships, physical-profile links and economic-location resolution; validates family/body-kind/orbit compatibility.
 - `src/sim/bodyArchetypes.ts` — data-driven body-family and I–X class-band definitions, environmental eligibility, productive-capability eligibility, legacy-family inference and deterministic seeded family/class selection. Physical parameter ranges and weights remain explicitly provisional/open.
 - `src/sim/development.ts` — relative development-potential/readiness calculations, funded-work progression, labour-limited installation of physically committed machinery, and distinct delivered-robotics installation.
@@ -14,7 +14,7 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 - `src/sim/worlds.ts` — authored physical body instances, explicit archetype/class assignments, environmental class validation and terraformability metadata. Environmental class remains independent from body family/class.
 - `src/sim/colonies.ts` — aggregate population updates, six colony-capability indicators and CDL evaluation.
 - `src/sim/colony-ai/` — deterministic observation, forecasting, risk assessment and strict survival/security/growth ranking. Weekly reports persist; the daily project executor funds approved colony proposals from Available Capital, reserves local surplus, advances only unallocated workforce and commissions aggregate capacity through shared project functions. Blueprint creation remains configuration-gated on open cost/payback policy.
-- `src/sim/economy.ts` — legacy facility definitions/recipes (migration source), deposit life profiles and resource-lifespan helpers.
+- `src/sim/economy.ts` — legacy facility definitions/recipes used only by the one-time save migration adapter, plus deposit life profiles and resource-lifespan helpers.
 - `src/sim/productiveCapacity.ts` — one-time conversion of legacy installations into aggregate productive-capacity records; the source adapter for seeded and saved capability catalogues.
 - `src/sim/capacityProduction.ts` — deterministic six-hour aggregate production: capability priority, maturation, labour/energy/input/storage limits, and per-deposit extraction allowances. The active path does not execute legacy facility records.
 - `src/sim/colonies.ts` — population-scaled consumption refresh from explicit per-person rates; unset commodity rates retain the authored daily baseline.
@@ -147,7 +147,7 @@ The primary navigation exposes System, Worlds, Colonies, Markets, Economy, Compa
 
 ## Persistence and validation
 
-The browser application saves state locally through the shared persistence adapter. Automated tests cover round-trip preservation of dynamic inventories, deposits, facilities, colony finances/population, ships and manifests, companies, legacy stock-account migration, shipyard stock, production orders, contract escrow, market orders, price history, the bounded trade tape and simulation counters. Legacy saves receive current schema defaults without inheriting phantom new-game escrow offers; corrupt saves fall back to a fresh scenario. Browser restart/manual validation and broader no-duplication invariants remain outstanding. The deterministic invariant suite now advances the same seeded world through 1-, 5- and 10-year checkpoints; detailed metric reports and multi-seed balance analysis remain outstanding.
+The browser application saves state locally through the shared persistence adapter (schema 19). Current saves round-trip aggregate productive capacities, capacity projects, settlement development, colony-controller state, physical inventories, deposits, finances/population, ships and manifests, companies, contracts, market orders, price history, trade history and simulation counters. Pre-schema-19 facility-only saves are converted once at the migration boundary; legacy unfinished-batch inputs are restored without creating partial output. The live engine and UI do not execute or display individual facilities. Automated CI currently passes 113/113 simulation tests, strict TypeScript checking and the Vite production build on Node.js 24. Real historical-save validation and manual browser smoke testing remain outstanding. The deterministic invariant suite includes one-, five- and ten-year checkpoints; multi-seed balance analysis remains outstanding.
 
 Run locally:
 
