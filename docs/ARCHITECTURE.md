@@ -57,6 +57,14 @@ Energy generation is location-level `EnergyProfile` data. Luna's existing 50 MWh
 
 The handover's long-run behaviour is now a regression: advancing the initial scenario 696 days to 27 November 2081 leaves Luna below seven days of food and water demand and with a declining population. This is an intentional shortage, not a test failure.
 
+## Market and logistics integration — Stage 4
+
+Aggregate capacities write finished commodities into the same location-specific physical inventory used by market valuation, player/AI orders, colony procurement and cargo handling. Market prices and procurement need profiles therefore react to aggregate stock, consumption and storage without a second "capacity stock" or global commodity pool.
+
+Stock allocations remain reservations over physical stock: market sell orders reserve their unfilled quantity; accepted freight reserves source stock; funded capacity projects reserve locally available development stock. Production inputs are debited only from unreserved surplus. Market and freight commitments cannot be taken by a refinery or other process. Newly produced output can be listed at its source location, but placing the order does not remove the physical stock; settlement consumes or transfers it only when the existing matching workflow executes.
+
+A location does not satisfy another location's input requirement by itself. The user/logistics workflow must arrange and execute physical freight through ships, contracts and destination unloading. No direct remote inventory reads or automatic shipment have been added to capacity projects or production. Separate planetary markets and stocks remain separate.
+
 ## Time model
 
 **Authoritative clock:** `GameState.simTick` is an integer count of 15-minute simulation intervals. `simHours` is a derived compatibility and presentation value; it must not be independently advanced. The conversion boundary is centralised in `src/sim/time.ts`. Playback speed changes how many ticks the UI submits per real second, never the duration or rules of a tick. Current playback controls expose 1×, 2×, 3×, 4×, 8× and 16×.
