@@ -7,7 +7,8 @@ import { calculateTravel } from "../src/sim/travel";
 import { getLocationPositionAU } from "../src/sim/orbits";
 import { getJourneyPosition } from "../src/sim/travel";
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
-import { BODY_ARCHETYPES, assertBodyArchetypeCatalogueValid, getBodyArchetype, isCapabilityEligible, selectSeededBodyArchetype, validateBodyArchetypeAssignment } from "../src/sim/bodyArchetypes";
+import { BODY_ARCHETYPES, assertBodyArchetypeCatalogueValid, getBodyArchetype, getDevelopmentParameters, isCapabilityEligible, selectSeededBodyArchetype, validateBodyArchetypeAssignment } from "../src/sim/bodyArchetypes";
+import { applyFundedDevelopmentWork, calculateDevelopmentReadiness, getRealisedDevelopmentPotentialUnits, installCommittedMachinery, installDeliveredRobotics } from "../src/sim/development";
 import { assertCelestialCatalogueValid, CELESTIAL_BODIES, getCelestialBody, getEconomicLocationsForBody } from "../src/sim/celestialBodies";
 import { centerMapOnPoint, MAX_MAP_ZOOM, MIN_MAP_ZOOM, zoomMapAtPoint } from "../src/components/mapNavigation";
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
@@ -2455,6 +2456,119 @@ test("facility repair completion is resolved by its due SimTick", () => {
   assert.equal(dueFacility.repairCompletesAtTick, undefined);
 });
 
+
+
+const DEVELOPMENT_TEST_PARAMETERS = {
+  potentialScaleUnits: 10000,
+  machineryRequirementT: 100,
+  populationRequirementPersons: 1000,
+  serviceCapacityRequirementPersons: 1000,
+  workforceRequirementPersons: 100,
+  infrastructureRequirementUnits: 10,
+  investmentWorkUnitsPerPercent: 5,
+  machineryInstallationTPerWorkerDay: 2,
+  roboticsMaximumUnits: 3,
+  roboticsInstallationUnitsPerWorkerDay: 1
+};
+
+test("development potential is absolute scale while development level remains relative", () => {
+  const asteroidParameters = { ...DEVELOPMENT_TEST_PARAMETERS, potentialScaleUnits: 12 };
+  const planetParameters = { ...DEVELOPMENT_TEST_PARAMETERS, potentialScaleUnits: 12000 };
+  const asteroid = { levelPercent: 100, installedMachineryT: 0, installedRoboticsUnits: 0 };
+  const planet = { levelPercent: 100, installedMachineryT: 0, installedRoboticsUnits: 0 };
+  assert.equal(asteroid.levelPercent, planet.levelPercent);
+  assert.equal(getRealisedDevelopmentPotentialUnits(asteroidParameters, asteroid), 12);
+  assert.equal(getRealisedDevelopmentPotentialUnits(planetParameters, planet), 12000);
+  assert.equal(getDevelopmentParameters("planetoid", 10), undefined,
+    "class-specific physical and economic values remain open rather than being guessed");
+});
+
+test("development readiness reports each support constraint separately", () => {
+  const development = { levelPercent: 25, installedMachineryT: 50, installedRoboticsUnits: 0 };
+  const report = calculateDevelopmentReadiness(DEVELOPMENT_TEST_PARAMETERS, development, {
+    populationPersons: 400,
+    serviceCapacityPersons: 600,
+    workforcePersons: 20,
+    infrastructureCapacityUnits: 10,
+    environmentalSupportFactor: 0.5,
+    technologySupportFactor: 0.8,
+    logisticsSupportFactor: 0.7
+  });
+  assert.deepEqual(report, {
+    machinery: 0.5,
+    population: 0.4,
+    services: 0.6,
+    workforce: 0.2,
+    infrastructure: 1,
+    environment: 0.5,
+    technology: 0.8,
+    logistics: 0.7,
+    weakestEssentialFactor: 0.2,
+    limitingFactors: ["workforce"],
+    fullySupported: false
+  });
+  assert.throws(() => calculateDevelopmentReadiness(DEVELOPMENT_TEST_PARAMETERS, development, {
+    populationPersons: 400, serviceCapacityPersons: 600, workforcePersons: 20,
+    infrastructureCapacityUnits: 10, environmentalSupportFactor: 1.1,
+    technologySupportFactor: 0.8, logisticsSupportFactor: 0.7
+  }), /between 0 and 1/);
+});
+
+test("development only advances from funded work and a supplied constraint policy", () => {
+  const initial = { levelPercent: 25, installedMachineryT: 50, installedRoboticsUnits: 0 };
+  const noWork = applyFundedDevelopmentWork(initial, DEVELOPMENT_TEST_PARAMETERS, 0, 1);
+  const blocked = applyFundedDevelopmentWork(initial, DEVELOPMENT_TEST_PARAMETERS, 10, 0);
+  const funded = applyFundedDevelopmentWork(initial, DEVELOPMENT_TEST_PARAMETERS, 10, 0.5);
+  const capped = applyFundedDevelopmentWork({ ...initial, levelPercent: 99.5 }, DEVELOPMENT_TEST_PARAMETERS, 100, 1);
+
+  assert.equal(noWork.progressPercent, 0);
+  assert.equal(blocked.progressPercent, 0);
+  assert.equal(funded.progressPercent, 1);
+  assert.equal(funded.development.levelPercent, 26);
+  assert.equal(funded.realisedPotentialUnits, 2600);
+  assert.equal(funded.remainingPotentialUnits, 7400);
+  assert.equal(capped.development.levelPercent, 100);
+  assert.equal(initial.levelPercent, 25, "the calculation does not mutate the source state");
+});
+
+test("machinery installation transfers only committed stock and is workforce-rate limited", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.development = { levelPercent: 10, installedMachineryT: 0, installedRoboticsUnits: 0 };
+  const initialPhysicalMachinery = luna.inventory.machinery + luna.development.installedMachineryT;
+  reserveDevelopmentStock(luna, "machinery", 5);
+
+  assert.equal(installCommittedMachinery(luna, DEVELOPMENT_TEST_PARAMETERS, 0, 5), 0,
+    "no available workforce means no installation");
+  assert.equal(installCommittedMachinery(luna, DEVELOPMENT_TEST_PARAMETERS, 1, 0), 0,
+    "elapsed time without workers creates no installation");
+
+  const installed = installCommittedMachinery(luna, DEVELOPMENT_TEST_PARAMETERS, 1, 2);
+  assert.equal(installed, 4, "installation is limited by two worker-days at 2 t per worker-day");
+  assert.equal(luna.development.installedMachineryT, 4);
+  assert.equal(luna.inventory.machinery, 4);
+  assert.equal(getStockBuckets(luna, "machinery").developmentCommittedT, 1);
+  assert.equal(
+    luna.inventory.machinery + luna.development.installedMachineryT,
+    initialPhysicalMachinery,
+    "machinery moves from stock into installed assets without being created or lost"
+  );
+
+  const second = installCommittedMachinery(luna, DEVELOPMENT_TEST_PARAMETERS, 10, 10);
+  assert.equal(second, 1, "installation cannot exceed remaining committed physical stock");
+  assert.equal(luna.development.installedMachineryT, 5);
+  assert.equal(luna.inventory.machinery + luna.development.installedMachineryT, initialPhysicalMachinery);
+});
+
+test("robotics remains a distinct delivered asset with a configured installation cap", () => {
+  const development = { levelPercent: 0, installedMachineryT: 5, installedRoboticsUnits: 0 };
+  const installed = installDeliveredRobotics(development, DEVELOPMENT_TEST_PARAMETERS, 5, 2, 2);
+  assert.equal(installed, 3);
+  assert.equal(development.installedRoboticsUnits, 3);
+  assert.equal(installDeliveredRobotics(development, DEVELOPMENT_TEST_PARAMETERS, 5, 10, 10), 0,
+    "no robotics can be installed beyond its configured cap");
+  assert.equal(development.installedMachineryT, 5, "robotics installation does not change machinery");
+});
 
 test("legacy facilities migrate into aggregate productive capacities without retaining building identities", async () => {
   const { migrateFacilitiesToProductiveCapacities } = await import("../src/sim/productiveCapacity");
