@@ -266,6 +266,37 @@ export interface ProductiveCapacity {
   workforceRequired: number;
   installedAtTick: number;
   recipeId?: string;
+  /** Installed physical construction mass, unknown for legacy conversions. */
+  installedMaterialMassT?: number;
+  /** Capital committed to this installed capability, if known. */
+  installedCapitalCredits?: number;
+}
+
+export type ProductiveCapacityProjectStatus =
+  | "planning"
+  | "funded"
+  | "materials-ready"
+  | "constructing"
+  | "ready-to-commission"
+  | "commissioned"
+  | "cancelled";
+
+export type ProductiveCapacityFundingAccount = "player" | "colony";
+
+/** Aggregate investment project; contains no individual building identities. */
+export interface ProductiveCapacityProject {
+  id: string;
+  capacity: ProductiveCapacity;
+  fundingAccount: ProductiveCapacityFundingAccount;
+  requiredCapitalCredits: number;
+  fundedCapitalCredits: number;
+  requiredMaterialT: Partial<Record<CommodityId, number>>;
+  reservedMaterialT: Partial<Record<CommodityId, number>>;
+  constructionWorkerDaysRequired: number;
+  constructionWorkerDaysCompleted: number;
+  createdAtTick: number;
+  status: ProductiveCapacityProjectStatus;
+  commissionedAtTick?: number;
 }
 
 export interface Location {
@@ -287,6 +318,8 @@ export interface Location {
   deposits: ResourceDeposit[];
   /** Aggregate productive capability; legacy facilities are migration input only. */
   productiveCapacities?: ProductiveCapacity[];
+  /** Aggregate capacity projects; materials are only reserved from this location's physical stock. */
+  productiveCapacityProjects?: ProductiveCapacityProject[];
   /** Optional relative development and installed planetary assets. */
   development?: SettlementDevelopment;
   facilities: FacilityInstance[];
