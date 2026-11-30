@@ -11,7 +11,7 @@ import { marketHistoryKey, recordMarketPricePoint } from "./marketHistory";
 import { findCrossCompanyMatches } from "./marketOrderMatching";
 import { calculateShipTravel, calculateTravel, getJourneyPhase, getJourneyPosition, getJourneyVelocity, journeyFuelBurnBetween } from "./travel";
 import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, getCompanyWarehouseTotalT, reserveCompanyWarehouseStock } from "./companyWarehouse";
-import { tickToHours, durationHoursToTicks, hoursToTicks, addTicks, assertValidSimTick, SIM_TICKS_PER_DAY, SIM_TICKS_PER_WEEK } from "./time";
+import { tickToHours, durationHoursToTicks, hoursToTicks, addTicks, assertValidSimTick, SIM_TICKS_PER_DAY, SIM_TICKS_PER_WEEK, SIM_TICKS_PER_30_DAYS } from "./time";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -862,8 +862,8 @@ function processPeopleContractEvents(state: GameState): void {
     }
 
     if (contract.status !== "return_due") continue;
-    if (contract.lastReturnAttemptHours !== undefined && state.simHours - contract.lastReturnAttemptHours < 24) continue;
-    contract.lastReturnAttemptHours = state.simHours;
+    if (contract.lastReturnAttemptTick !== undefined && state.simTick - contract.lastReturnAttemptTick < SIM_TICKS_PER_DAY) continue;
+    contract.lastReturnAttemptTick = state.simTick;
     const ship = contract.assignedShipId ? state.ships.find((item) => item.id === contract.assignedShipId) : undefined;
     const destination = state.locations.find((item) => item.id === contract.destinationId);
     if (!ship || !destination || ship.status !== "docked" || ship.locationId !== contract.destinationId) continue;
@@ -1460,7 +1460,7 @@ export function startResourceSurvey(state: GameState, locationId: string, shipId
     depositId: target.id,
     startedAtHours: next.simHours,
     completesAtHours: next.simHours + parameters.durationHours,
-    completesAtTick: next.simTick + durationHoursToTicks(parameters.durationHours),
+    completesAtTick: addTicks(next.simTick, durationHoursToTicks(parameters.durationHours)),
     costCredits: parameters.costCredits,
     status: "active"
   });
@@ -1494,7 +1494,7 @@ export function startFacilityRepair(state: GameState, locationId: string, facili
   next.credits = round3(next.credits - labourFee);
   facility.repairStartedAtHours = next.simHours;
   facility.repairCompletesAtHours = next.simHours + requiredParts * FACILITY_REPAIR_HOURS_PER_PART;
-  facility.repairCompletesAtTick = next.simTick + durationHoursToTicks(requiredParts * FACILITY_REPAIR_HOURS_PER_PART);
+  facility.repairCompletesAtTick = addTicks(next.simTick, durationHoursToTicks(requiredParts * FACILITY_REPAIR_HOURS_PER_PART));
   facility.repairPartsReservedT = requiredParts;
   facility.lastBlockedReason = "repairing";
   addActivity(next,
@@ -2497,13 +2497,15 @@ function processDailyReview(state: GameState): void {
     if (lowestYears < 2) {
       // Survival and continuity outrank expansion; no automatic new settlement is created.
       colony.expansionCooldownUntilHours = Math.max(colony.expansionCooldownUntilHours, state.simHours + 365 * 24);
+      colony.expansionCooldownUntilTick = addTicks(state.simTick, 365 * SIM_TICKS_PER_DAY);
     } else if (lowestYears >= 5 && colony.cdl < 5 && colony.finances.availableCapital > 100000) {
       colony.finances.availableCapital = round3(colony.finances.availableCapital - 250);
       colony.finances.committedFunds = round3(colony.finances.committedFunds + 250);
     }
-    if (colony.finances.operatingFunds <= 0 && colony.cdl > 0 && state.simHours - colony.lastStrategicReviewHours > WEEK_MINUTES / 60) {
+    if (colony.finances.operatingFunds <= 0 && colony.cdl > 0 && state.simTick - (colony.lastStrategicReviewTick ?? hoursToTicks(colony.lastStrategicReviewHours)) >= SIM_TICKS_PER_WEEK) {
       colony.cdl = Math.max(0, colony.cdl - 1) as 0 | 1 | 2 | 3 | 4 | 5;
       colony.lastStrategicReviewHours = state.simHours;
+      colony.lastStrategicReviewTick = state.simTick;
       addActivity(state, `${location.name} has entered financial retrenchment; its development level has fallen to CDL ${colony.cdl}.`, "economy");
     }
   }
@@ -2530,6 +2532,7 @@ function processWeeklyReview(state: GameState): void {
       addActivity(state, `${location.name} has prioritised prospecting and replacement supply over expansion.`, "economy");
     }
     colony.lastStrategicReviewHours = state.simHours;
+    colony.lastStrategicReviewTick = state.simTick;
   }
 }
 
