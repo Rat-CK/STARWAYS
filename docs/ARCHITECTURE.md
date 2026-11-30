@@ -20,7 +20,7 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 - `src/sim/procurement.ts` — extracted local market demand-profile policy.
 - `src/sim/contracts.ts` — colony-funded freight-board generation, inbound-capacity reservations and escrow release.
 - `src/sim/persistence.ts` — whole-state JSON serialization, seeded-default migration, and validation of saved contracts, market orders, local price history, AI warehouse state and market trade history.
-- `src/sim/engine.ts` — physical inventory operations, market transactions, ship control, freight-contract transitions, minute clock and scheduled processing.
+- `src/sim/engine.ts` — physical inventory operations, market transactions, ship control, freight-contract transitions, integer tick clock and scheduled processing.
 - `src/components/mapNavigation.ts` — pure cursor-anchored zoom and viewport-centering transforms used by the strategic system map.
 - `src/components/SolarSystemView.tsx` — orbital plotting, planetary positions, asteroid depots, ship tracks and selection.
 - `src/App.tsx` — command interface, screen navigation, player actions, contract board and browser save integration.
@@ -30,7 +30,7 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 
 **Authoritative clock:** `GameState.simTick` is an integer count of 15-minute simulation intervals. `simHours` is a derived compatibility and presentation value; it must not be independently advanced. The conversion boundary is centralised in `src/sim/time.ts`. Playback speed changes how many ticks the UI submits per real second, never the duration or rules of a tick. Current playback controls expose 1×, 2×, 3×, 4×, 8× and 16×.
 
-The migration is staged: the engine clock now advances from `simTick`; resource survey and facility repair deadlines are stored and processed as integer due ticks. Other subsystem timestamps are being migrated from hour-based scheduling to integer due ticks. Do not describe event scheduling as fully tick-native until that migration and save migration are complete.
+The migration is staged: the engine clock now advances from `simTick`; resource survey, facility repair, market-order expiry and colony-procurement expiry deadlines are stored and processed as integer due ticks. Other subsystem timestamps are being migrated from hour-based scheduling to integer due ticks. Tick arithmetic is guarded by safe-integer validation and checked addition. Do not describe event scheduling as fully tick-native until that migration and save migration are complete.
 
 The engine owns one authoritative simulation clock with a fixed **15-minute tick**. At Speed ×1 the application processes one tick per real-world second; higher speed settings process the corresponding number of 15-minute ticks per second. Every tick is processed, including quiet ticks. The engine never skips to a future event timestamp.
 
