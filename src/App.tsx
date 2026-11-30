@@ -334,6 +334,7 @@ function App() {
     setInformationTab("world");
     setMarketChartRange(30);
     setSelectedShipId("");
+    setShipInspectorOpen(false);
     setContractShipId("SW-001");
     setDestinationId("luna-surface");
     setCargoId("food");
