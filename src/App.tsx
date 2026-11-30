@@ -107,6 +107,7 @@ function App() {
   const [informationTab, setInformationTab] = useState<"world" | "colony" | "market" | "fleet">("world");
   const [marketChartRange, setMarketChartRange] = useState<30 | 180 | 365>(30);
   const [selectedShipId, setSelectedShipId] = useState("");
+  const [shipInspectorOpen, setShipInspectorOpen] = useState(false);
   const [contractShipId, setContractShipId] = useState("SW-001");
   const [destinationId, setDestinationId] = useState("luna-surface");
   const [cargoId, setCargoId] = useState<CommodityId>("food");
@@ -425,9 +426,9 @@ function App() {
               <div className="panel-top"><div><span className="eyebrow">SOL SYSTEM · STRATEGIC PLOT</span><h1>System overview</h1></div><div className="map-tools"><span><i className="legend-dot planet"/>PLANETS</span><span><i className="legend-dot ship"/>VESSELS</span><span><i className="legend-dot orbit"/>ORBITAL PATHS</span></div></div>
               <div className="map-frame">
                 <SolarSystemView ships={playerShips} locations={game.locations} bodies={CELESTIAL_BODIES} simHours={game.simHours} speed={speed} paused={paused}
-                  selectedShipId={selectedShip?.id ?? ""} hoveredShipId="" selectedBodyId={selectedBody.id}
-                  onSelectBody={handleSelectBody} onSelectShip={(id) => { setSelectedShipId(id); if (id) setInformationTab("fleet"); }} onHoverShip={() => undefined}
-                  onOpenShip={(id) => { setSelectedShipId(id); setInformationTab("fleet"); }}/>
+                  selectedShipId={shipInspectorOpen ? selectedShipId : ""} hoveredShipId="" selectedBodyId={selectedBody.id}
+                  onSelectBody={handleSelectBody} onSelectShip={(id) => { setSelectedShipId(id); setShipInspectorOpen(!!id); if (id) setInformationTab("fleet"); }} onHoverShip={() => undefined}
+                  onOpenShip={(id) => { setSelectedShipId(id); setShipInspectorOpen(true); setInformationTab("fleet"); }}/>
               </div>
               <div className="map-footer"><span>DRAG TO PAN · SCROLL TO ZOOM · SELECT A BODY OR VESSEL</span><span>SIMULATION RESOLUTION: 1 MINUTE</span></div>
             </section>
