@@ -1,46 +1,55 @@
-## Stage 8 — Integrated verification
+## Stage 8 — Integrated verification and release gate
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Status:** Node.js 24 verification passed on commit `f3132918` (PR run #842): 113/113 simulation tests, strict TypeScript and Vite production build. Manual browser checks and real historical-save fixture validation remain outstanding.
+**Current head:** `b0aa603dcb02d86c656c9ac17c4d956701988931`  
+**Status:** Integrated simulation and build gates pass. This is not yet a complete manual/browser acceptance sign-off.
 
-Implemented coverage:
-- Legacy facility-only save conversion, one-time recovery of reserved batch input stock, and aggregate capacity round-trip.
-- Weekly controller review, priority/plan persistence and deterministic repeat evaluation.
-- CDL administration/research indicator independence from current CDL and scale-relative specialist-colony progression.
-- Controller project funding, physical material reservation, worker-day construction, commissioning, survival-priority blocking and daily engine integration.
-- Colony Development Level scoring weights, housing pressure response, project-execution scores and progression gates are supplied by the editable provisional CDL policy rather than embedded in calculation logic.
-- Colony procurement thresholds, top-up quantities, price multipliers, operating reserve, order duration and daily order limits are supplied by a separate editable provisional policy.
-- Growth stock demand is enabled only when the persisted colony-controller priority is `growth`; hard-coded CDL/capital gates and the unbacked automatic deposit-growth commitment have been removed.
-- Luna food and water per-person demand both use the workbook-agreed 0.002 t/person/day baseline.
-- Aggregate capability runtime state, capacity project and settlement development save/load.
-- Existing tests cover physical market settlement, freight, passengers, deposits, workforce, six-hour production and the long-run Luna shortage scenario.
+### Verified on the current branch head
 
-Verified by GitHub Actions on 30 November 2026: 113/113 simulation tests, strict TypeScript check and Vite production build passed in Node.js 24 (PR run #842 on code commit `f3132918353d2a2172f15be5b23427b30103ef19`).
+GitHub Actions run **#847** (30 November 2026) completed successfully under Node.js 24:
+- **113/113** simulation tests passed; 0 failed, skipped or cancelled.
+- Strict TypeScript check passed.
+- Vite production build passed.
 
-Still required before full Stage 8 acceptance:
-- Validate real schema-17/18 campaign fixtures, including mid-project and in-transit campaigns; current migration tests use synthetic fixtures plus a full in-transit save/load round-trip.
-- Exercise world selection, colony inspection, capability/project display, freight and passenger movement, and save/reload in a real browser session. Automated CI does not replace manual playtesting.
-- Review balance against the workbook's OPEN decisions. Do not change numerical values solely to make tests pass.
-- Supply and validate capability-specific recipe and project data before enabling automatic creation of new capacity projects. The controller architecture must derive estimates from that data and actual market/logistics state rather than use planet-specific or embedded economic constants.
+The integrated regression coverage includes:
+- Legacy facility-only save conversion, one-time recovery of reserved unfinished-batch inputs, and aggregate capacity save/load.
+- Aggregate production constrained by workforce, energy, inputs, storage and finite deposit extraction allowances.
+- Population-scaled essential demand and the 27 November 2081 Luna food/water shortage with declining population.
+- Shared physical stock and independent development, market and freight reservations.
+- Local market settlement and player-directed physical freight; no automatic shipment or remote stock access from colony projects.
+- Colony observation, forecasting, strict Survival → Future Security → Growth ranking, procurement escrow and approved project execution.
+- Capacity project funding, local material reservation, worker-day construction, commissioning and survival-priority blocking.
+- CDL policy injection and non-circular administration/research scoring.
+- SimTick determinism, legacy deadline migration and long-duration physical economy invariants.
+
+### Final acceptance items
+
+1. **Browser smoke test — outstanding.** Open a fresh campaign and verify world selection, colony inspection, capability/project displays, market interaction, player-directed freight and passenger movement, save/reload, and continued simulation after reload. Automated CI does not prove these UI flows.
+2. **Historical save fixture — outstanding.** When a pre-migration local campaign is available, test it as a compatibility/migration fixture, especially an active project and cargo in transit if present. This is separate from validating new-economy behaviour.
+3. **Economic balance review — outstanding by design.** Review provisional CDL/procurement policy values and workbook OPEN parameters through controlled fresh-world scenarios. Do not change values merely to make tests pass.
+4. **Automatic investment candidate generation — intentionally gated.** The controller executes explicitly authored/approved project blueprints. It must not invent capability recipes, material requirements, support infrastructure, delivery costs, labour, operating costs, payback or risk. Enable general candidate generation only when those inputs are defined in editable capability/project data.
+
+### Release decision
+
+The implementation and automated verification are ready for the final manual acceptance pass. Do not describe browser testing or real historical-save testing as complete until actually performed. Do not block fresh-world economy testing on the availability of an old save.
+
+---
 
 ## Stage 7 — Persistence and legacy cleanup
 
-**Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Status:** Schema-19 migration and runtime facility retirement implemented; Node.js 24 simulation/type-check/build gates passed on commit `54277d4` (run #788). Real historical save fixtures and manual browser reload checks remain outstanding.
+**Status:** Schema-19 migration and retirement of facility-based runtime behaviour are implemented. The current runtime uses aggregate productive capacities and capacity projects.
 
 Implemented:
-- Bumped the save schema to version 19 and persist aggregate productive capacities, capacity projects, settlement development assets, the last colony-controller review and the body-archetype generator configuration version. Historical saves without that field are explicitly marked unknown (`null`).
-- Older facility-only saves are converted once through the capability adapter. Facility identities, operating condition and active batch state do not survive into the live simulation.
-- Inputs reserved by an unfinished legacy production batch are returned to the location's physical stockpile when that batch is retired. No incomplete output is created, and a subsequent load cannot return the same inputs twice.
-- Existing locations retain inventories, deposits, market stock, reservations, population and finance; additional saved locations use the same migration boundary.
-- New campaigns convert authored starting installations into aggregate capability records and enter runtime with an empty legacy facility list.
-- The active engine no longer executes per-facility production, power, repair or maintenance state. Colony and industry panels display aggregate capabilities and capacity projects.
-- Retained facility definitions are compatibility/migration input only; cargo-handling limits remain separate location logistics data.
+- Schema 19 persists aggregate productive capacities, capacity projects, settlement development assets, colony-controller review state and body-archetype generator configuration version. Historic saves without a known generator version retain `null`.
+- Legacy facility-only saves are converted once through the migration adapter. Facility identities, condition and active batch state do not enter the current simulation.
+- Inputs reserved by an unfinished legacy production batch are restored to the physical location stockpile exactly once. No incomplete output is fabricated.
+- New campaigns convert authored starting installations into aggregate capacity records before simulation begins.
+- The active engine does not execute facility production, facility power, repair or maintenance. Colony and industry views display aggregate capabilities and projects.
+- Legacy facility definitions and records remain isolated at the persistence migration boundary solely to read older campaigns. Cargo-handling limits are separate location logistics data.
 
 Remaining:
-- Validate real schema-17/18 campaign fixtures, including mid-project and in-transit campaigns, rather than assuming synthetic migration fixtures cover every historic save.
-- The archetype selector's configuration version is stored in new campaigns. Full physical body-generation output is still not implemented, so no per-instance generated profile/version migration is claimed.
-- Remove the empty legacy `facilities` type/property only after the one-time migration window and compatibility requirements are formally closed.
+- Remove the compatibility decoder only when the project formally drops support for pre-schema-19 campaigns. Until then, migration-only legacy definitions are not live gameplay systems.
+- Validate a real historical campaign when one is supplied; synthetic migration tests are not a substitute for a real-world fixture.
 
 ## Stage 6 — Autonomous Colony Controller rebuild
 
