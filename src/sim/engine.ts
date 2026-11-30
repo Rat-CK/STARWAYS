@@ -2633,7 +2633,8 @@ export function advanceMinutes(state: GameState, minutes: number): GameState {
   const requestedMinutes = Math.max(0, Math.min(525600, Number.isFinite(minutes) ? minutes : 0));
   if (requestedMinutes <= 0) return next;
   const targetMinute = Math.floor(next.simHours * 60 + 1e-7) + requestedMinutes;
-  const targetTick = Math.ceil(targetMinute / SIM_TICK_MINUTES);
+  // Match scheduled-deadline rounding so floating-point residue cannot add a spurious tick.
+  const targetTick = Math.ceil(targetMinute / SIM_TICK_MINUTES - 1e-9);
   const currentTick = next.simTick ?? Math.floor(next.simHours * 4 + 1e-7);
   assertValidSimTick(currentTick);
   if (!Number.isSafeInteger(targetTick) || targetTick < 0) throw new Error("Requested simulation advance exceeds the safe tick range.");
