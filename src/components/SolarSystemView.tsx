@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, LocateFixed, Minus, Plus, RotateCcw, Rocket } from "lucide-react";
+import { ArrowUpRight, LocateFixed, Lock, Minus, Plus, RotateCcw, Rocket, Unlock } from "lucide-react";
 import { COMMODITIES } from "../sim/seed";
 import { formatDuration, formatGameDate, getDesign } from "../sim/engine";
 import type { CelestialBody, GameState } from "../sim/types";
@@ -295,6 +295,7 @@ export default function SolarSystemView(props: Props) {
   const propsRef = useRef(props);
   const transformRef = useRef({ panX: 0, panY: 0, zoom: 1 });
   const [zoomDisplay, setZoomDisplay] = useState(1);
+  const [cameraLocked, setCameraLocked] = useState(false);
   const hitTargetsRef = useRef<HitTarget[]>([]);
 
   const setMapZoom = (nextZoom: number, anchor?: Point) => {
@@ -508,6 +509,7 @@ export default function SolarSystemView(props: Props) {
 
       // Settlement / survey markers and moving company vessels.
       const dockedCounts = new Map<string, number>();
+      const shipPositions = new Map<string, Point>();
       for (const ship of current.ships) {
         const selected = ship.id === current.selectedShipId || ship.id === current.hoveredShipId;
         const color = ship.status === "in_transit" ? "#ffe16a" : "#8de6a0";
@@ -559,6 +561,7 @@ export default function SolarSystemView(props: Props) {
           const radius = (12 + Math.floor(index / 5) * 8) / scale;
           point = { x: anchor.x + Math.cos(angle) * radius, y: anchor.y + Math.sin(angle) * radius };
         }
+        shipPositions.set(ship.id, point);
         drawShipMarker(ctx, point, selected ? "#f7f0ac" : color, scale, selected);
         hitTargets.push({ kind: "ship", id: ship.id, x: centerX + point.x * scale, y: centerY + point.y * scale, radius: Math.max(10, 7 / scale * scale) });
       }
@@ -569,6 +572,21 @@ export default function SolarSystemView(props: Props) {
       ctx.arc(marsPoint.x, marsPoint.y, 2.2 / scale, 0, Math.PI * 2);
       ctx.fillStyle = "#e8ac86";
       ctx.fill();
+
+      if (cameraLocked) {
+        const lockBodyId = current.selectedBodyId;
+        const lockShipId = current.selectedShipId;
+        let lockPoint: Point | undefined;
+        if (lockShipId) lockPoint = shipPositions.get(lockShipId);
+        if (!lockPoint) {
+          if (lockBodyId === "sol") lockPoint = { x: 0, y: 0 };
+          else if (lockBodyId === "mercury" || lockBodyId === "venus" || lockBodyId === "earth" || lockBodyId === "mars") lockPoint = positions[lockBodyId];
+          else if (lockBodyId === "luna") lockPoint = positions.moon;
+          else if (lockBodyId.startsWith("belt-prospect-")) lockPoint = positions.asteroids[lockBodyId];
+          else if (lockBodyId === "earth-orbit-station") lockPoint = { x: positions.earth.x + .035, y: positions.earth.y - .025 };
+        }
+        if (lockPoint) transformRef.current = centerMapOnPoint(transformRef.current, lockPoint, { width, height });
+      }
 
       ctx.restore();
       hitTargetsRef.current = hitTargets;
@@ -590,6 +608,7 @@ export default function SolarSystemView(props: Props) {
         const dy = event.clientY - pointerDown.lastY;
         if (Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y) > 4) didDrag = true;
         if (didDrag) {
+          if (cameraLocked) setCameraLocked(false);
           transformRef.current.panX += dx;
           transformRef.current.panY += dy;
           pointerDown.lastX = event.clientX;
@@ -682,7 +701,7 @@ export default function SolarSystemView(props: Props) {
         <canvas ref={canvasRef} className="solar-system-canvas aurora-system-canvas" aria-label="Aurora-style 2D Solar System map with live orbital tracks, planet positions and spacecraft. Drag to pan, scroll to zoom, click to inspect." role="img" />
         <div className="aurora-map-caption">
           <span>SOL SYSTEM · TOP-DOWN PLOT</span>
-          <span>DRAG TO PAN · SCROLL TO ZOOM · CLOCKWISE ORBITS</span>
+          <span>DRAG TO PAN · SCROLL TO ZOOM · PROGRADE ORBITS</span>
         </div>
         <div className="map-navigation-controls" role="group" aria-label="Map navigation controls">
           <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => setMapZoom(transformRef.current.zoom * 1.35)}><Plus size={15}/></button>
@@ -690,7 +709,8 @@ export default function SolarSystemView(props: Props) {
           <span className="map-zoom-readout">{Math.round(zoomDisplay * 100)}%</span>
           <i/>
           <button type="button" aria-label="Focus selected celestial body" title="Focus selected body" onClick={focusSelectedBody}><LocateFixed size={14}/></button>
-          <button type="button" aria-label="Reset map view" title="Reset map view" onClick={resetMapView}><RotateCcw size={14}/></button>
+          <button type="button" aria-label={cameraLocked ? "Unlock camera" : "Lock camera to selection"} aria-pressed={cameraLocked} title={cameraLocked ? "Unlock camera" : "Lock camera to selected body or vessel"} onClick={() => setCameraLocked((locked) => !locked)}>{cameraLocked ? <Lock size={14}/> : <Unlock size={14}/>}</button>
+          <button type="button" aria-label="Reset map view" title="Reset map view" onClick={() => { setCameraLocked(false); resetMapView(); }}><RotateCcw size={14}/></button>
         </div>
         <div className="aurora-map-legend">
           <span><i className="aurora-key orbit-key" /> ORBITAL PATH</span>
