@@ -1333,7 +1333,8 @@ test("rival carriers physically fulfil colony-funded freight contracts through l
   const arrivedShip = delivered.ships.find((item) => item.id === ship.id)!;
   const finalCompany = delivered.companies.find((company) => company.id === carrier.id)!;
   assert.equal(completed.status, "completed");
-  assert.equal(completed.completedAtHours, 24 + outboundHours);
+  assert.equal(completed.completedAtHours, Math.ceil((24 + outboundHours) * 4 - 1e-8) / 4,
+    "freight completion is timestamped at the first 15-minute tick at or after arrival");
   assert.ok(arrivedShip.fuelT < assignedShip.fuelT, "the carrier burns physical propellant after departure; any dockside top-up is separate from the voyage burn");
   assert.equal(arrivedShip.activeContractId, undefined);
   assert.equal(arrivedShip.cargo.food ?? 0, 0);
@@ -1399,7 +1400,8 @@ test("workforce contracts move aggregate workers for a fixed term and physically
   const workingShip = atColony.ships.find((item) => item.id === ship.id)!;
   const staffedLuna = atColony.locations.find((item) => item.id === contract.destinationId)!;
   assert.equal(workingContract.status, "working");
-  assert.equal(workingContract.workEndsAtHours, outboundHours + 48);
+  assert.equal(workingContract.workEndsAtHours, atColony.simHours + 48,
+    "the fixed employment term starts when workers physically arrive at the colony tick");
   assert.equal(workingShip.status, "docked");
   assert.equal(workingShip.passengersOnboard, 0);
   assert.equal(staffedLuna.colony!.populationGroups!.contractWorkers, workersBefore + contract.passengerCount);
@@ -1520,10 +1522,9 @@ test("physical player freight fulfils a colony buy order and releases payment fr
   assert.equal(settled.status, "filled");
   assert.equal(settled.remainingT, 0);
   assert.equal(settled.escrowedFundsCredits, 0);
-  const onSixHourBoundary = Math.abs(arrived.simHours / 6 - Math.round(arrived.simHours / 6)) < 1e-8;
   assert.equal(arrivedLuna.inventory.food,
-    order.quantityT - (onSixHourBoundary ? arrivedLuna.consumptionPerDay.food / 4 : 0),
-    "the delivery is settled before any consumption scheduled at the same six-hour boundary");
+    order.quantityT - arrivedLuna.consumptionPerDay.food / 96,
+    "the delivery settles before one 15-minute interval of consumption on its arrival tick");
   assert.equal(arrivedShip.cargo.food ?? 0, 0);
   assert.equal(arrivedShip.status, "docked");
   assert.equal(arrived.credits, loaded.credits + order.quantityT * order.limitPriceCreditsPerT);
@@ -1542,7 +1543,7 @@ test("simultaneous carriers share a scarce colony procurement order proportional
   assert.equal(order.quantityT, 4);
 
   // Put two physically distinct two-tonne consignments in transit to the same
-  // destination minute. Their origin stock has already left Earth's market.
+  // destination tick. Their origin stock has already left Earth's market.
   earth.inventory.food -= 4;
   const playerShip = funded.ships.find((item) => item.id === "SW-001")!;
   const rivalShip = funded.ships.find((item) => item.id === "HF-001")!;
@@ -1570,7 +1571,8 @@ test("simultaneous carriers share a scarce colony procurement order proportional
   const rivalAfter = arrived.companies.find((item) => item.id === "helios-freight")!;
 
   assert.equal(settled.status, "filled");
-  assert.equal(deliveredLuna.inventory.food, 4);
+  assert.equal(deliveredLuna.inventory.food, 3.998,
+    "both deliveries settle proportionally before one 15-minute interval of local consumption");
   assert.equal(deliveredPlayer.cargo.food ?? 0, 0);
   assert.equal(deliveredRival.cargo.food ?? 0, 0);
   assert.equal(arrived.credits, playerCredits + 2 * order.limitPriceCreditsPerT);
