@@ -258,7 +258,10 @@ function App() {
   const routeReturnCargoTotal = COMMODITIES.reduce((sum, item) => sum + (routeReturnManifest[item.id] ?? 0), 0);
   const routePurchaseEstimate = routeOrigin ? COMMODITIES.reduce((sum, item) => sum + getMarketPrice(routeOrigin, item.id) * (routeManifest[item.id] ?? 0), 0) : 0;
   const routeReturnPurchaseEstimate = routeDestination ? COMMODITIES.reduce((sum, item) => sum + getMarketPrice(routeDestination, item.id) * (routeReturnManifest[item.id] ?? 0), 0) : 0;
-  const routeOutboundTravel = routeOrigin && routeDestination && selectedShip && selectedDesign
+  // The default route destination can match a restored vessel's current location.
+  // Treat that as an unconfigured route preview rather than invoking the travel
+  // calculator, which correctly rejects zero-distance journeys.
+  const routeOutboundTravel = routeOrigin && routeDestination && routeOrigin.id !== routeDestination.id && selectedShip && selectedDesign
     ? calculateShipJourney(game, selectedShip.id, routeOrigin.id, routeDestination.id, routeManifest)
     : undefined;
   const routeReturnTravel = routeOrigin && routeDestination && selectedShip && selectedDesign && routeOutboundTravel
