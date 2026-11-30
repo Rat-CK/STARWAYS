@@ -182,7 +182,7 @@ test("legacy separate stock accounts migrate into the one local stockpile", () =
   const oldCompanyStock = { food: 2.25 };
   earth.companyInventory = oldCompanyStock;
   const helios = legacy.companies.find((item) => item.id === "helios-freight")!;
-  helios.destination stockpileInventory = { "earth-surface": { water: 3.5 } };
+  helios.warehouseInventory = { "earth-surface": { water: 3.5 } };
   helios.warehouseCapacityT = 30;
   helios.warehouseAverageCostCreditsPerT = { "earth-surface": { water: 640 } };
 
