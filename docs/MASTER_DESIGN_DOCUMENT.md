@@ -37,7 +37,7 @@ The central experience is to understand where goods and people are needed, deter
 4. **Worlds matter:** environment, resources, technology and distance shape what is viable.
 5. **Emergent depth:** meaningful complexity comes from understandable systems interacting, not arbitrary modifiers or micromanagement.
 6. **Readable operations interface:** restrained, information-first 2D presentation; the system map and economic dossiers should make the simulation legible.
-7. **Continuous time:** the simulation advances on a deterministic 15-minute tick; scheduled reviews and event resolution share one authoritative clock.
+7. **Continuous time:** the simulation advances on a deterministic 15-minute tick. An integer SimTick is authoritative; the player sees derived calendar time, and playback speed changes processing cadence without changing simulation rules.
 
 ## 3. Setting and established lore
 
