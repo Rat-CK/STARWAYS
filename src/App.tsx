@@ -410,7 +410,7 @@ function App() {
           <button className={paused ? "time-play" : "time-pause"} onClick={() => setPaused((value) => !value)} title={paused ? "Resume simulation" : "Pause simulation"}>{paused ? <Play size={14}/> : <Pause size={14}/>}<span>{paused ? "Resume" : "Pause"}</span></button>
           <span className="time-divider"/>
           <span className="time-caption">PLAYBACK</span>
-          {[1, 2, 3, 4].map((value) => <button key={value} className={speed === value ? "speed-choice active" : "speed-choice"} onClick={() => setSpeed(value)}>{value}×</button>)}
+          {[1, 2, 3, 4, 8, 16].map((value) => <button key={value} className={speed === value ? "speed-choice active" : "speed-choice"} onClick={() => setSpeed(value)}>{value}×</button>)}
           <span className="time-divider"/>
           <span className="time-caption">ADVANCE</span>
           {[{ label: "+15m", minutes: 15 }, { label: "+1h", minutes: 60 }, { label: "+6h", minutes: 360 }, { label: "+1d", minutes: minutesPerDay }, { label: "+2d", minutes: 2 * minutesPerDay }, { label: "+3d", minutes: 3 * minutesPerDay }, { label: "+4d", minutes: 4 * minutesPerDay }].map((item) => <button key={item.label} className="step-choice" onClick={() => stepTime(item.minutes)}>{item.label}</button>)}
