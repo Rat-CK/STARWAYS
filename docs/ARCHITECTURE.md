@@ -37,11 +37,11 @@ The engine owns one authoritative simulation clock with a fixed **15-minute tick
 Each tick:
 1. Advances simulation time to the next 15-minute boundary.
 2. Resolves due events (market-order expiry, surveys, repairs, shipyard completion and arrivals) against that timestamp.
-3. Advances continuous work by the measured elapsed simulation hours (ship travel, construction, production batches, extraction, consumption and inventory).
-4. Matches market orders against the resulting physical state.
+3. Advances continuously timed physical movement, including ship trajectory, fuel burn and arrival checks.
+4. At each 24-tick boundary (six simulation hours: 00:00, 06:00, 12:00 and 18:00), runs one complete economic interval: production batches, inputs and outputs, population/workforce consumption, power, extraction, inventory updates and market-order matching.
 5. Runs daily or weekly reviews when the tick lands on those calendar boundaries.
 
-The 15-minute interval is the simulation resolution, not a requirement to scan every entity or redraw every interface panel. Systems may use event/dirty-state triggers or longer scheduled reviews where appropriate, but all timing is derived from the same clock. Quiet ticks still advance time and perform minimal necessary processing. UI rendering is separate from simulation execution.
+The 15-minute interval is the authoritative clock resolution, not the economic processing interval. Economic production and consumption retain the six-hour schedule. Quiet ticks still advance time, resolve due events and advance physical travel without prematurely applying economic work. UI rendering is separate from simulation execution.
 
 The public engine advancement API accepts a requested duration and processes every intervening 15-minute tick. If a legacy save is at a minute that is not divisible by 15, the next tick advances to the next quarter-hour boundary; elapsed-time systems receive the actual partial interval, so no work is invented or skipped. Events due between ticks resolve on the first tick at or after their due time.
 
