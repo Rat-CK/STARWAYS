@@ -250,8 +250,10 @@ export function deserializeGameState(raw: string | null): GameState {
   // Backfill active repair deadlines for saves created before tick scheduling.
   for (const location of fresh.locations) {
     for (const facility of location.facilities) {
-      if (facility.repairCompletesAtTick === undefined && isFiniteNumber(facility.repairCompletesAtHours)) {
-        facility.repairCompletesAtTick = Math.max(fresh.simTick, Math.ceil(facility.repairCompletesAtHours * 4 - 1e-9));
+      if (!Number.isSafeInteger(facility.repairCompletesAtTick) || (facility.repairCompletesAtTick ?? -1) < 0) {
+        facility.repairCompletesAtTick = isFiniteNumber(facility.repairCompletesAtHours)
+          ? Math.max(fresh.simTick, Math.ceil(facility.repairCompletesAtHours * 4 - 1e-9))
+          : undefined;
       }
     }
   }
@@ -334,11 +336,12 @@ export function deserializeGameState(raw: string | null): GameState {
     for (const item of saved.surveyMissions) if (isResourceSurveyMission(item) && !unique.has(item.id)) unique.set(item.id, item);
     fresh.surveyMissions = [...unique.values()].map((mission) => ({
       ...mission,
-      completesAtTick: isFiniteNumber((mission as ResourceSurveyMission & { completesAtTick?: number }).completesAtTick)
-        ? (mission as ResourceSurveyMission & { completesAtTick: number }).completesAtTick
+      completesAtTick: Number.isSafeInteger(mission.completesAtTick) && (mission.completesAtTick ?? -1) >= 0
+        ? mission.completesAtTick
         : Math.max(fresh.simTick, Math.ceil(mission.completesAtHours * 4 - 1e-9)),
-      ...(mission.resolvedAtHours !== undefined && !isFiniteNumber((mission as ResourceSurveyMission & { resolvedAtTick?: number }).resolvedAtTick)
-        ? { resolvedAtTick: Math.max(0, Math.ceil(mission.resolvedAtHours * 4 - 1e-9)) } : {})
+      resolvedAtTick: Number.isSafeInteger(mission.resolvedAtTick) && (mission.resolvedAtTick ?? -1) >= 0
+        ? mission.resolvedAtTick
+        : mission.resolvedAtHours !== undefined ? Math.max(0, Math.ceil(mission.resolvedAtHours * 4 - 1e-9)) : undefined
     }));
   }
 function isMarketTrade(value: unknown): value is MarketTrade {
@@ -436,10 +439,12 @@ function isMarketTrade(value: unknown): value is MarketTrade {
         ? contract.departureDeadlineTick : Math.max(fresh.simTick, Math.ceil(contract.departureDeadlineHours * 4 - 1e-9)),
       arrivalDeadlineTick: Number.isSafeInteger(contract.arrivalDeadlineTick) && (contract.arrivalDeadlineTick ?? -1) >= 0
         ? contract.arrivalDeadlineTick : Math.max(fresh.simTick, Math.ceil(contract.arrivalDeadlineHours * 4 - 1e-9)),
-      ...(contract.workEndsAtHours !== undefined && !Number.isSafeInteger(contract.workEndsAtTick)
-        ? { workEndsAtTick: Math.max(fresh.simTick, Math.ceil(contract.workEndsAtHours * 4 - 1e-9)) } : {}),
-      ...(contract.lastReturnAttemptHours !== undefined && !Number.isSafeInteger(contract.lastReturnAttemptTick)
-        ? { lastReturnAttemptTick: Math.max(0, Math.ceil(contract.lastReturnAttemptHours * 4 - 1e-9)) } : {})
+      workEndsAtTick: Number.isSafeInteger(contract.workEndsAtTick) && (contract.workEndsAtTick ?? -1) >= 0
+        ? contract.workEndsAtTick
+        : contract.workEndsAtHours !== undefined ? Math.max(fresh.simTick, Math.ceil(contract.workEndsAtHours * 4 - 1e-9)) : undefined,
+      lastReturnAttemptTick: Number.isSafeInteger(contract.lastReturnAttemptTick) && (contract.lastReturnAttemptTick ?? -1) >= 0
+        ? contract.lastReturnAttemptTick
+        : contract.lastReturnAttemptHours !== undefined ? Math.max(0, Math.ceil(contract.lastReturnAttemptHours * 4 - 1e-9)) : undefined
     }));
   }
   if (Array.isArray(saved.colonyProcurementOrders)) {
