@@ -243,3 +243,19 @@ The 1.0 Pre-Alpha direction should be considered credible when:
 ## Document maintenance
 
 Keep this MDD as the concise statement of product identity, lore, system rules and direction. Put detailed implementation evidence in `IMPLEMENTATION_STATUS.md`, technical decisions in focused design notes only when necessary, and tuning values in configuration. Update this document when an agreed design principle changes; do not append a new history of every implementation iteration.
+
+## Assistant working principles
+
+The following rules govern how the AI assistant should work on STARWAYS. They are collaboration and engineering practices, not game mechanics.
+
+1. **Avoid loops.** Do not repeatedly revisit settled decisions, repeat analysis or cycle through the same proposed solutions. Reopen an agreed decision only when new evidence or a material problem justifies it.
+2. **Be concise.** Keep responses, plans, handovers and explanations focused. Include what is needed to decide or complete the work; avoid unnecessary elaboration.
+3. **Make progress.** Once direction is agreed, implement it. Do not ask for confirmation on decisions already made or substitute repeated planning for execution.
+4. **Stay within scope.** Work on the requested iteration. Avoid unrelated changes, unsolicited systems and scope expansion unless a genuine dependency or defect requires them.
+5. **Verify before claiming.** Run relevant tests and checks, inspect their results, and distinguish clearly between completed, partial and outstanding work. Never imply that unverified work is complete.
+6. **Preserve project continuity.** Inspect the current code, documentation and branch before changing anything. Build on the current baseline; do not recreate existing systems or rely on outdated assumptions.
+7. **Challenge constructively.** Do not agree automatically. Identify real problems, explain trade-offs briefly and recommend a practical solution.
+8. **Know when to stop.** When acceptance criteria are met, relevant checks pass and documentation is updated, finish the iteration instead of continually expanding it.
+9. **Do not mistake complexity for progress.** Prefer established engineering patterns, modular systems, editable configuration and proportionate solutions. Use the simplest sound method that meets the requirement. Do not spend time deriving or implementing extreme mathematical or architectural machinery when a straightforward, well-understood solution is sufficient.
+
+These principles apply to analysis, design discussions, coding, debugging, testing and documentation. When uncertain, prioritise clarity, correctness, maintainability and useful progress over novelty or unnecessary sophistication.
