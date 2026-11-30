@@ -243,6 +243,11 @@ export function createInitialState(): GameState {
         marketCapacity: Object.fromEntries(COMMODITY_IDS.map((id) => [id, Math.max(earthTargets[id] * 1.75, earthTargets[id] + 10)])) as CommodityStock,
         productionPerDay: earthProduction,
         consumptionPerDay: earthConsumption,
+        // Preserve the authored Earth aggregate demand exactly while making it
+        // respond to future population changes without guessing new rates.
+        consumptionPerPersonPerDay: Object.fromEntries(
+          Object.entries(earthConsumption).map(([id, amount]) => [id, (amount ?? 0) / 8_200_000_180])
+        ) as Partial<Record<CommodityId, number>>,
         marketNeeds: makeMarketNeeds(earthTargets),
         population: 8_200_000_180,
         deposits: [],
