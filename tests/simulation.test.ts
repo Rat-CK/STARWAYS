@@ -2120,3 +2120,27 @@ test("simulation advances on fixed 15-minute ticks and never skips a quiet tick"
   assert.equal(hour.simHours, 1, "one hour consists of four processed 15-minute ticks");
   assert.equal(advanceMinutes(hour, 15).simHours, 1.25, "subsequent advancement remains on the same tick grid");
 });
+
+test("SimTick is authoritative and calendar time is derived from integer ticks", () => {
+  const initial = createInitialState();
+  assert.equal(initial.simTick, 0);
+  const oneDay = advanceMinutes(initial, 24 * 60);
+  assert.equal(oneDay.simTick, 96);
+  assert.equal(oneDay.simHours, 24);
+  const oneWeek = advanceMinutes(initial, 7 * 24 * 60);
+  assert.equal(oneWeek.simTick, 672);
+  assert.equal(oneWeek.simHours, 168);
+});
+
+test("legacy saves migrate to the next tick without losing their remaining partial interval", () => {
+  const initial = createInitialState();
+  initial.simHours = 10.1;
+  const legacy = JSON.parse(serializeGameState(initial)) as Record<string, unknown>;
+  delete legacy.simTick;
+  const restored = deserializeGameState(JSON.stringify(legacy));
+  assert.equal(restored.simHours, 10.1);
+  assert.equal(restored.simTick, 40);
+  const advanced = advanceMinutes(restored, 1);
+  assert.equal(advanced.simTick, 41);
+  assert.equal(advanced.simHours, 10.25);
+});
