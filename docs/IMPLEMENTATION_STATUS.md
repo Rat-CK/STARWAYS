@@ -1,21 +1,23 @@
 ## Stage 8 — Integrated verification
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Status:** Automated integrated verification passed on commit `54277d4` (GitHub Actions run #788); manual browser checks and real historical-save fixture validation remain outstanding.
+**Status:** Automated Node.js 24 verification passed on commit `ab3494f`; the integrated controller project-execution path is covered by dedicated regression tests. Manual browser checks and real historical-save fixture validation remain outstanding.
 
 Implemented coverage:
 - Legacy facility-only save conversion, one-time recovery of reserved batch input stock, and aggregate capacity round-trip.
 - Weekly controller review, priority/plan persistence and deterministic repeat evaluation.
-- CDL administration/research indicator independence from current CDL.
+- CDL administration/research indicator independence from current CDL and scale-relative specialist-colony progression.
+- Controller project funding, physical material reservation, worker-day construction, commissioning, survival-priority blocking and daily engine integration.
 - Aggregate capability runtime state, capacity project and settlement development save/load.
-- Existing tests continue to cover physical market settlement, freight, passengers, deposits, workforce, six-hour production and the long-run Luna shortage scenario.
+- Existing tests cover physical market settlement, freight, passengers, deposits, workforce, six-hour production and the long-run Luna shortage scenario.
 
-Verified by GitHub Actions run #788 (30 November 2026): Node.js 24, all 106/106 simulation tests, strict TypeScript check and Vite production build passed on commit `54277d4afd0d7bafb59a2ce05b40ad3b0919a93d`.
+Verified by GitHub Actions on 30 November 2026: 108/108 simulation tests, strict TypeScript check and Vite production build passed in Node.js 24 (push run #46515659803 and PR run #46515670202).
 
-Still required:
+Still required before full Stage 8 acceptance:
 - Validate real schema-17/18 campaign fixtures, including mid-project and in-transit campaigns; current migration tests use synthetic fixtures plus a full in-transit save/load round-trip.
-- Exercise world selection, colony inspection, capability/project display, freight and passenger movement, and save/reload in the browser. Automated CI does not replace manual playtesting.
-- Review balancing against the workbook's OPEN decisions; do not change numerical values solely to make tests pass.
+- Exercise world selection, colony inspection, capability/project display, freight and passenger movement, and save/reload in a real browser session. Automated CI does not replace manual playtesting.
+- Review balance against the workbook's OPEN decisions. Do not change numerical values solely to make tests pass.
+- Configure defensible investment blueprints and delivered-cost/payback assumptions before enabling automatic creation/import of new capacity projects.
 
 ## Stage 7 — Persistence and legacy cleanup
 
@@ -39,21 +41,23 @@ Remaining:
 ## Stage 6 — Autonomous Colony Controller rebuild
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Status:** Aggregate observation, assessment, goal evaluation and planning are integrated into the scheduled weekly review and persisted. Controller decisions remain advisory; automatic investment execution is bounded by the workbook's unresolved financial/cost policy.
+**Status:** Observation, diagnosis, strict goal priority, weekly persistence, daily procurement and execution of approved aggregate-capacity projects are integrated. Automatic generation of new investment blueprints remains configuration-gated because the workbook leaves project cost, delivery, payback and installation assumptions OPEN.
 
 Implemented:
 - The observer reads population groups, workforce, essential stocks and coverage, inbound shipments, aggregate productive capacities, energy, deposits, local prices, colony finances, development assets and active projects.
-- Assessment and goal evaluation diagnose actual supply, capacity, workforce, energy, finance and finite-resource constraints.
-- Survival → future security → growth remains the strict priority order; scoring ranks goals only within the same priority.
-- Weekly review stores status, highest priority, primary goal, explanations and proposed plan in the colony save state. Unchanged reviews do not flood the activity log.
-- Planning and execution revalidate submitted observations and plans against authoritative state. A supplied capacity blueprint may create a planning-only project proposal; it does not spend funds, reserve stock, dispatch freight or start construction.
-- Existing procurement, market, freight and capacity-project systems retain their shared validation and physical settlement paths. No direct inter-location transfer or free stock is introduced.
+- Assessment and goal evaluation diagnose supply, capacity, workforce, energy, finance and finite-resource risks. Survival → future security → growth is a strict priority order; scores only rank goals within a priority.
+- Weekly review persists status, highest priority, primary goal, explanations and proposed plans. Unchanged reviews do not flood the activity log.
+- Existing daily procurement creates escrow-funded colony buy orders within storage and operating-cash limits. Physical delivery still requires a real carrier and market settlement; the controller does not teleport goods.
+- A pre-authored colony-funded capacity project is automatically considered only when it addresses the current highest-priority capacity-continuity goal or the colony has reached growth readiness. The controller fully funds it from Available Capital, reserves all required local unreserved materials, advances construction using workforce not already required by installed capacities, and commissions it through the shared project functions.
+- Fully funded projects wait safely for local physical materials; already committed projects resume when materials become available. Player-funded planning proposals are never funded from colony capital.
+- Survival and future-security goals block new growth investment. Project transitions are recorded in the activity log.
+- No direct inter-location transfer, free stock, invented funds or unpriced capacity blueprint is introduced.
 
 Remaining:
-- A complete autonomous investment/import execution policy still needs agreed capital-reserve, cost, lead-time, reliability and payback thresholds. The workbook marks relevant values OPEN, so this implementation does not invent them.
-- Browser inspection of the persisted controller report and integrated colony behaviour remains part of Stage 8 verification.
+- Automatic creation of new investment blueprints and project-material import decisions require configured capital/material costs, delivery costs and lead times, operating-cost/payback assumptions and any support-capacity prerequisites. These are explicitly OPEN in Workbook v1.0; the controller will not fabricate them. The execution lifecycle is complete for explicitly authored/approved project blueprints.
+- Real historical campaign fixtures and browser inspection remain part of Stage 8 acceptance.
 
-**Verification:** Weekly controller integration, persisted report, migration, simulation tests, strict TypeScript and production build passed in GitHub Actions run #788 on commit `54277d`. Browser inspection remains outstanding.
+**Verification:** 108/108 simulation tests, strict TypeScript and Vite production build passed in Node.js 24 GitHub Actions run #46515659803 on commit `ab3494f`; PR workflow #46515670202 also passed. Browser inspection remains outstanding.
 
 ## Stage 5 — Colony Development Level rebuild
 

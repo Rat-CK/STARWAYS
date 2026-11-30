@@ -3033,3 +3033,47 @@ test("autonomous colony controller does not invest while an essential survival s
   assert.equal(luna.inventory.machinery, 10);
   assert.equal(luna.inventory.metals, 10);
 });
+
+
+test("daily colony review advances a funded controller project through the simulation engine", () => {
+  const state = createInitialState();
+  state.companies.forEach((company) => { company.active = false; });
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  for (const capacity of luna.productiveCapacities!) {
+    for (const id of Object.keys(capacity.baseOutputPerDay) as CommodityId[]) {
+      capacity.effectiveOutputPerDay[id] = capacity.baseOutputPerDay[id] ?? 0;
+    }
+  }
+  const agriculture = luna.productiveCapacities!.find((capacity) => capacity.capability === "agriculture")!;
+  for (const id of Object.keys(agriculture.effectiveOutputPerDay) as CommodityId[]) {
+    agriculture.effectiveOutputPerDay[id] = 0;
+  }
+  luna.inventory.food = 1000;
+  luna.inventory.water = 1000;
+  luna.inventory.medicine = 1000;
+  luna.consumptionPerDay.food = 0;
+  luna.consumptionPerDay.water = 0;
+  luna.consumptionPerDay.medicine = 0;
+  luna.colony!.finances.availableCapital = 20000;
+  luna.colony!.finances.annualOperatingCosts = 0;
+  luna.inventory.machinery = 10;
+  luna.inventory.metals = 10;
+  const requiredWorkforce = luna.productiveCapacities!.reduce((sum, capacity) => sum + capacity.workforceRequired, 0);
+  luna.colony!.contractWorkers = requiredWorkforce + 1;
+  luna.colony!.populationGroups!.contractWorkers = requiredWorkforce + 1;
+  const project = createProductiveCapacityProject(state, luna, makeCapacityProjectInput({
+    id: "daily-review-agriculture-project",
+    requiredCapitalCredits: 10000,
+    requiredMaterialT: { machinery: 2, metals: 4 },
+    constructionWorkerDaysRequired: 2
+  }));
+
+  const reviewed = advanceHours(state, 24);
+  const reviewedLuna = reviewed.locations.find((location) => location.id === "luna-surface")!;
+  const reviewedProject = reviewedLuna.productiveCapacityProjects!.find((item) => item.id === project.id)!;
+  assert.equal(reviewedProject.status, "constructing");
+  assert.equal(reviewedProject.fundedCapitalCredits, 10000);
+  assert.equal(reviewedProject.constructionWorkerDaysCompleted, 1);
+  assert.ok(reviewed.activities.some((activity) => activity.message.includes("colony controller construction advanced")),
+    "the controller's actual execution is visible in the activity history");
+});
