@@ -1,13 +1,17 @@
 ## Stage 8 — Integrated verification
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Status:** Automated Node.js 24 verification passed on commit `ab3494f`; the integrated controller project-execution path is covered by dedicated regression tests. Manual browser checks and real historical-save fixture validation remain outstanding.
+**Status:** Node.js 24 verification passed on commit `f3132918` (PR run #842): 113/113 simulation tests, strict TypeScript and Vite production build. Manual browser checks and real historical-save fixture validation remain outstanding.
 
 Implemented coverage:
 - Legacy facility-only save conversion, one-time recovery of reserved batch input stock, and aggregate capacity round-trip.
 - Weekly controller review, priority/plan persistence and deterministic repeat evaluation.
 - CDL administration/research indicator independence from current CDL and scale-relative specialist-colony progression.
 - Controller project funding, physical material reservation, worker-day construction, commissioning, survival-priority blocking and daily engine integration.
+- Colony Development Level scoring weights, housing pressure response, project-execution scores and progression gates are supplied by the editable provisional CDL policy rather than embedded in calculation logic.
+- Colony procurement thresholds, top-up quantities, price multipliers, operating reserve, order duration and daily order limits are supplied by a separate editable provisional policy.
+- Growth stock demand is enabled only when the persisted colony-controller priority is `growth`; hard-coded CDL/capital gates and the unbacked automatic deposit-growth commitment have been removed.
+- Luna food and water per-person demand both use the workbook-agreed 0.002 t/person/day baseline.
 - Aggregate capability runtime state, capacity project and settlement development save/load.
 - Existing tests cover physical market settlement, freight, passengers, deposits, workforce, six-hour production and the long-run Luna shortage scenario.
 
@@ -41,7 +45,7 @@ Remaining:
 ## Stage 6 — Autonomous Colony Controller rebuild
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Status:** Observation, diagnosis, strict goal priority, weekly persistence, daily procurement and execution of approved aggregate-capacity projects are integrated. Automatic generation of new investment blueprints remains configuration-gated because the workbook leaves project cost, delivery, payback and installation assumptions OPEN.
+**Status:** Observation, diagnosis, strict goal priority, weekly persistence, daily procurement and execution of approved aggregate-capacity projects are integrated. The agreed controller priority now also governs expansion demand. Automatic creation of new capacity blueprints remains gated on the workbook's genuinely OPEN capability-specific recipes, support requirements and numerical project inputs; the controller does not fabricate them.
 
 Implemented:
 - The observer reads population groups, workforce, essential stocks and coverage, inbound shipments, aggregate productive capacities, energy, deposits, local prices, colony finances, development assets and active projects.
@@ -51,13 +55,15 @@ Implemented:
 - A pre-authored colony-funded capacity project is automatically considered only when it addresses the current highest-priority capacity-continuity goal or the colony has reached growth readiness. The controller fully funds it from Available Capital, reserves all required local unreserved materials, advances construction using workforce not already required by installed capacities, and commissions it through the shared project functions.
 - Fully funded projects wait safely for local physical materials; already committed projects resume when materials become available. Player-funded planning proposals are never funded from colony capital.
 - Survival and future-security goals block new growth investment. Project transitions are recorded in the activity log.
+- Growth-related market demand is not inferred from CDL or an arbitrary capital threshold; it is enabled only after the controller's current strategic review ranks growth highest.
+- Procurement strategy inputs are isolated in `src/sim/colony-ai/configuration/procurement-policy.ts` and remain explicitly provisional.
 - No direct inter-location transfer, free stock, invented funds or unpriced capacity blueprint is introduced.
 
 Remaining:
 - Automatic creation of new investment blueprints and project-material import decisions require configured capital/material costs, delivery costs and lead times, operating-cost/payback assumptions and any support-capacity prerequisites. These are explicitly OPEN in Workbook v1.0; the controller will not fabricate them. The execution lifecycle is complete for explicitly authored/approved project blueprints.
 - Real historical campaign fixtures and browser inspection remain part of Stage 8 acceptance.
 
-**Verification:** 109/109 simulation tests, strict TypeScript and Vite production build passed in Node.js 24 GitHub Actions PR run #46516106471 on code commit `56cb6641c3b6a31cf528f1353dedc8199bf87d5e` (push run #46516096677 was also triggered). Browser inspection remains outstanding.
+**Verification:** 113/113 simulation tests, strict TypeScript and Vite production build passed in Node.js 24 GitHub Actions PR run #842 on commit `f3132918353d2a2172f15be5b23427b30103ef19`. Browser inspection remains outstanding.
 
 ## Stage 5 — Colony Development Level rebuild
 
@@ -73,7 +79,7 @@ Implemented:
 - Added a regression assertion for the non-circular administration/research score.
 
 Remaining:
-- Numeric CDL thresholds and class-specific development potential remain OPEN in Workbook v1.0; no new balance constants are claimed as final.
+- Numeric CDL thresholds and class-specific development potential remain OPEN in Workbook v1.0; the existing starting values are isolated in `src/sim/colony-ai/configuration/cdl-policy.ts` and remain provisional.
 - Robotics scope, lifecycle, modifiers and funded settlement-development progression remain subject to the workbook's OPEN decisions and integrated verification.
 
 **Verification:** Non-circular CDL indicator regression, 106-test simulation suite, strict TypeScript and production build passed in GitHub Actions run #788 on commit `54277d`. Threshold balancing remains open.
