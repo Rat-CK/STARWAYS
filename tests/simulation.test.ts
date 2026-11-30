@@ -176,11 +176,21 @@ test("legacy separate stock accounts migrate into the one local stockpile", () =
     schemaVersion: number;
     locations: Array<Record<string, unknown>>;
     companies: Array<Record<string, unknown>>;
+    contracts: Array<Record<string, unknown>>;
+    marketOrders: Array<Record<string, unknown>>;
   };
   legacy.schemaVersion = 17;
   const earth = legacy.locations.find((item) => item.id === "earth-surface")!;
   const oldCompanyStock = { food: 2.25 };
   earth.companyInventory = oldCompanyStock;
+  legacy.contracts[0].status = "accepted";
+  legacy.contracts[0].quantityT = 0.75;
+  legacy.contracts[0].originId = "earth-surface";
+  legacy.marketOrders = [{
+    id: "MKT-LEGACY", locationId: "earth-surface", ownerCompanyId: "player", side: "sell", commodityId: "food",
+    quantityT: 1, remainingT: 0.5, limitPriceCreditsPerT: 1000, createdAtHours: 0, expiresAtHours: 168,
+    status: "partial", escrowedFundsCredits: 0, reservedCostBasisCreditsPerT: 900
+  }];
   const helios = legacy.companies.find((item) => item.id === "helios-freight")!;
   helios.warehouseInventory = { "earth-surface": { water: 3.5 } };
   helios.warehouseCapacityT = 30;
@@ -190,8 +200,10 @@ test("legacy separate stock accounts migrate into the one local stockpile", () =
   const migratedEarth = migrated.locations.find((item) => item.id === "earth-surface")!;
   const migratedHelios = migrated.companies.find((item) => item.id === "helios-freight")!;
   assert.equal(migrated.schemaVersion, 18);
-  assert.equal(migratedEarth.inventory.food, createInitialState().locations.find((item) => item.id === "earth-surface")!.inventory.food + 2.25);
+  assert.equal(migratedEarth.inventory.food, createInitialState().locations.find((item) => item.id === "earth-surface")!.inventory.food + 2.75);
   assert.equal(migratedEarth.inventory.water, createInitialState().locations.find((item) => item.id === "earth-surface")!.inventory.water + 3.5);
+  assert.equal(migratedEarth.stockAllocations?.food?.marketReservedT, 0.5);
+  assert.equal(migratedEarth.stockAllocations?.food?.freightReservedT, 0.75);
   assert.equal("companyInventory" in migratedEarth, false);
   assert.equal("warehouseInventory" in migratedHelios, false);
   assert.equal("warehouseCapacityT" in migratedHelios, false);
