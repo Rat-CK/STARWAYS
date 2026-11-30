@@ -87,7 +87,7 @@ export function evaluateColonyGoals(
     const urgency = policy.thresholds.operatingCashTargetDays > 0
       ? (policy.thresholds.operatingCashTargetDays - cashRunway) / policy.thresholds.operatingCashTargetDays * 100
       : 100;
-    addGoal(goals, policy, {
+    addGoal(goals, {
       id: "survival-operating-cash",
       priority: "survival",
       kind: "operating-cash",
@@ -99,7 +99,7 @@ export function evaluateColonyGoals(
   for (const facility of observation.facilities) {
     if (facility.productionEnabled && facility.condition > 0 && !facility.lastBlockedReason) continue;
     const failed = facility.condition <= 0;
-    addGoal(goals, policy, {
+    addGoal(goals, {
       id: "survival-facility-" + facility.id,
       priority: "survival",
       kind: "facility-continuity",
@@ -114,7 +114,7 @@ export function evaluateColonyGoals(
       const urgency = policy.thresholds.energyCoveragePercent > 0
         ? (policy.thresholds.energyCoveragePercent - coverage) / policy.thresholds.energyCoveragePercent * 100
         : 100;
-      addGoal(goals, policy, {
+      addGoal(goals, {
         id: "survival-energy-continuity",
         priority: "survival",
         kind: "energy-continuity",
@@ -133,7 +133,7 @@ export function evaluateColonyGoals(
     if (pressure <= policy.thresholds.capacityPressurePercent) continue;
     const urgency = 100 * (pressure - policy.thresholds.capacityPressurePercent)
       / Math.max(1, 100 - policy.thresholds.capacityPressurePercent);
-    addGoal(goals, policy, {
+    addGoal(goals, {
       id: "survival-capacity-" + name.replace(/\s+/g, "-"),
       priority: "survival",
       kind: "capacity-pressure",
@@ -149,7 +149,7 @@ export function evaluateColonyGoals(
     const urgency = policy.thresholds.depositRunwayTargetYears > 0
       ? (policy.thresholds.depositRunwayTargetYears - years) / policy.thresholds.depositRunwayTargetYears * 100
       : 100;
-    addGoal(goals, policy, {
+    addGoal(goals, {
       id: "security-deposit-" + deposit.id,
       priority: "future-security",
       kind: "resource-security",
@@ -163,7 +163,7 @@ export function evaluateColonyGoals(
     && indicators.productionReliability >= policy.thresholds.growthReadinessPercent
     && indicators.financialHealth >= policy.thresholds.growthReadinessPercent
     && indicators.resilienceAndLogistics >= policy.thresholds.growthReadinessPercent) {
-    addGoal(goals, policy, {
+    addGoal(goals, {
       id: "growth-capability-review",
       priority: "growth",
       kind: "growth-readiness",
