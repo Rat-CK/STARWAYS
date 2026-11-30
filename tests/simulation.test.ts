@@ -2746,6 +2746,10 @@ test("legacy facilities migrate into aggregate productive capacities without ret
     luna.facilities, FACILITY_DEFINITIONS, INDUSTRY_RECIPES
   );
 
+  assert.deepEqual(luna.productiveCapacities, capacities,
+    "seed creation provides the aggregate compatibility mirror for existing installations");
+  assert.equal(luna.facilities.length, 7,
+    "legacy facilities remain during the transition and are not claimed to be removed");
   assert.ok(capacities.some((capacity) => capacity.capability === "extraction"));
   assert.ok(capacities.some((capacity) => capacity.capability === "agriculture"));
   assert.ok(capacities.some((capacity) => capacity.capability === "water"));
