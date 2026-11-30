@@ -19,7 +19,7 @@ import { marketHistoryKey, recordMarketPricePoint } from "../src/sim/marketHisto
 import { findCrossCompanyMatches } from "../src/sim/marketOrderMatching";
 import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, reserveCompanyWarehouseStock } from "../src/sim/companyWarehouse";
 import type { GameState } from "../src/sim/types";
-import { addTicks, assertValidSimTick, durationHoursToTicks, SIM_TICKS_PER_DAY, SIM_TICKS_PER_WEEK, SIM_TICKS_PER_30_DAYS } from "../src/sim/time";
+import { addTicks, assertValidSimTick, durationHoursToTicks, SIM_TICKS_PER_DAY, SIM_TICKS_PER_SIX_HOURS, SIM_TICKS_PER_WEEK, SIM_TICKS_PER_30_DAYS } from "../src/sim/time";
 import { refreshNextCargoContractDeadlineTick } from "../src/sim/contracts";
 
 test("map zoom preserves the world point beneath its screen anchor", () => {
@@ -1560,9 +1560,11 @@ test("physical player freight fulfils a colony buy order and releases payment fr
   assert.equal(settled.status, "filled");
   assert.equal(settled.remainingT, 0);
   assert.equal(settled.escrowedFundsCredits, 0);
-  assert.equal(arrivedLuna.inventory.food,
-    order.quantityT - arrivedLuna.consumptionPerDay.food / 96,
-    "the delivery settles before one 15-minute interval of consumption on its arrival tick");
+  const arrivalIntervalConsumption = arrived.simTick % SIM_TICKS_PER_SIX_HOURS === 0
+    ? arrivedLuna.consumptionPerDay.food / 4
+    : 0;
+  assert.equal(arrivedLuna.inventory.food, order.quantityT - arrivalIntervalConsumption,
+    "the delivery settles before any six-hour economic processing scheduled on its arrival tick");
   assert.equal(arrivedShip.cargo.food ?? 0, 0);
   assert.equal(arrivedShip.status, "docked");
   assert.equal(arrived.credits, loaded.credits + order.quantityT * order.limitPriceCreditsPerT);
@@ -1610,8 +1612,8 @@ test("simultaneous carriers share a scarce colony procurement order proportional
   const rivalAfter = arrived.companies.find((item) => item.id === "helios-freight")!;
 
   assert.equal(settled.status, "filled");
-  assert.equal(deliveredLuna.inventory.food, order.quantityT - deliveredLuna.consumptionPerDay.food / 96,
-    "both deliveries settle proportionally, then exactly one 15-minute interval of local consumption is applied");
+  assert.equal(deliveredLuna.inventory.food, order.quantityT,
+    "both deliveries settle before the next six-hour economic processing boundary");
   assert.equal(deliveredPlayer.cargo.food ?? 0, 0);
   assert.equal(deliveredRival.cargo.food ?? 0, 0);
   assert.equal(arrived.credits, playerCredits + 2 * order.limitPriceCreditsPerT);
@@ -2159,6 +2161,26 @@ test("simulation advances on fixed 15-minute ticks and never skips a quiet tick"
   const hour = advanceHours(initial, 1);
   assert.equal(hour.simHours, 1, "one hour consists of four processed 15-minute ticks");
   assert.equal(advanceMinutes(hour, 15).simHours, 1.25, "subsequent advancement remains on the same tick grid");
+});
+
+test("economic processing retains its six-hour cadence while SimTick advances every 15 minutes", () => {
+  const initial = createInitialState();
+  const luna = initial.locations.find((location) => location.id === "luna-surface")!;
+  const startingFood = luna.inventory.food;
+  const dailyFoodUse = luna.consumptionPerDay.food;
+
+  const beforeEconomicBoundary = advanceMinutes(initial, (SIM_TICKS_PER_SIX_HOURS - 1) * 15);
+  const beforeLuna = beforeEconomicBoundary.locations.find((location) => location.id === luna.id)!;
+  assert.equal(beforeEconomicBoundary.simTick, SIM_TICKS_PER_SIX_HOURS - 1);
+  assert.equal(beforeLuna.inventory.food, startingFood,
+    "quarter-hour clock ticks do not trigger unscheduled economic consumption");
+
+  const atEconomicBoundary = advanceMinutes(beforeEconomicBoundary, 15);
+  const atLuna = atEconomicBoundary.locations.find((location) => location.id === luna.id)!;
+  assert.equal(atEconomicBoundary.simTick, SIM_TICKS_PER_SIX_HOURS);
+  assert.equal(atEconomicBoundary.simHours, 6);
+  assert.equal(atLuna.inventory.food, startingFood - dailyFoodUse / 4,
+    "the six-hour processing interval applies exactly one quarter-day of population consumption");
 });
 
 test("SimTick is authoritative and calendar time is derived from integer ticks", () => {
