@@ -1,22 +1,25 @@
 ## Stage 1 — Development model
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Status:** Foundational domain model and pure calculations implemented; full scenario configuration and runtime project integration remain incomplete.
+**Status:** Core development model implemented and verified under Node.js 24. Numerical class values remain intentionally OPEN; funded project execution is connected through the next productive-capacity stage.
 
 Implemented:
 - Added separate location-level development state and class-specific, data-driven development parameters. No class values are populated while the workbook's machinery, population/service, infrastructure and scale parameters remain OPEN.
-- Added absolute potential scale distinct from realised development percentage.
+- Added absolute potential scale distinct from realised development percentage; verified that a fully developed asteroid and planet can have different absolute potential.
 - Added separate readiness factors for machinery, population, services, workforce, infrastructure, environmental support, technology and logistics. The weakest factor is exposed as a diagnostic, not imposed as a final aggregation policy.
-- Development progression accepts only already-funded project work and an explicit constraint factor; elapsed time alone cannot advance development.
+- Development progression accepts only already-funded project work and an explicit constraint factor; elapsed time alone cannot advance development. The policy factor remains explicit while the workbook aggregation decision is OPEN.
 - Machinery installation consumes development-committed physical stock into an installed-machinery asset, bounded by stock, workforce-days and the class requirement.
 - Robotics is tracked separately and installation requires already-delivered units, workforce-days and a configured maximum. Robotics output effects and replacement lifecycle remain OPEN.
+- Location-level readiness reads the actual population and weakest configured housing/life-support/services capacity, while available workforce is supplied explicitly.
 
 Remaining:
 - Populate class-specific development requirements only after balancing the workbook's OPEN values.
-- Connect funded development work to capacity/investment projects and the engine's scheduled economic processing.
-- Integrate population/service and environmental support calculations with live colony data; add scenario-level overrides where justified.
-- Complete robotics production/delivery, modifiers and replacement/maintenance policy.
+- Connect already-funded development work to the investment-project execution path introduced in Stage 2 and the scheduled economic processing.
+- Populate class-level parameters only after numerical balance decisions are agreed; the current OPEN values are not guessed.
+- Complete robotics production/delivery, modifiers and replacement/maintenance policy as the capacity/production model is completed.
 - Add player inspection/command surfaces; persistence migration is Stage 7.
+
+**Verification:** GitHub Actions run #629 at commit `9a09fcaebb5a328edac53c2309b0475d17409a9c` passed all 100/100 simulation tests, TypeScript type-check and Vite production build under Node.js 24.
 
 ## Stage 0 — Data foundations and celestial-body archetypes
 
