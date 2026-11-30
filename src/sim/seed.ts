@@ -148,7 +148,7 @@ function makeAsteroidSite(
         ? [createDeposit("belt-prospect-01-deposit-02", "Unclassified metal-bearing zone", "raw-metals", 120, 20, 6, 18, "moderate", false)]
         : [])
     ],
-    legacyFacilitiesForMigration: [
+    facilities: [
       { id: `${id}-mine-01`, definitionId: "small-mine", name: "Automated Extraction Unit 01", commissionedAtHours: 0, condition: 0.96, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true },
       { id: `${id}-mine-02`, definitionId: "small-mine", name: "Automated Extraction Unit 02", commissionedAtHours: 0, condition: 0.93, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true },
       { id: `${id}-mine-03`, definitionId: "small-mine", name: "Automated Extraction Unit 03", commissionedAtHours: 0, condition: 0.91, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true },
@@ -207,7 +207,7 @@ export function createInitialState(): GameState {
   });
 
   const initialState: GameState = {
-    schemaVersion: 19,
+    schemaVersion: 18,
     simTick: 0,
     simHours: 0,
     credits: 400000,
@@ -251,7 +251,7 @@ export function createInitialState(): GameState {
         marketNeeds: makeMarketNeeds(earthTargets),
         population: 8_200_000_180,
         deposits: [],
-        legacyFacilitiesForMigration: [],
+        facilities: [],
         energy: { generationMwhPerWeek: 0, consumptionMwhPerWeek: 0, storageMwh: 0, storageCapacityMwh: 0 }
       },
       {
@@ -300,7 +300,7 @@ export function createInitialState(): GameState {
           createDeposit("luna-standard-metals", "Mare-region standard metal deposits", "raw-metals", 2044, 29.2, 70, 100, "moderate"),
           createDeposit("luna-water-ice", "Polar water-ice deposits", "water", 2044, 29.2, 70, 100, "high")
         ],
-        legacyFacilitiesForMigration: [
+        facilities: [
           { id: "luna-solar-01", definitionId: "solar-farm-small", name: "Solar Farm 01", commissionedAtHours: 0, condition: 1, operatingMode: "automated", staffedWorkers: 0, productionEnabled: true },
           { id: "luna-mine-01", definitionId: "small-mine", name: "Mare Mine 01", commissionedAtHours: 0, condition: 0.96, operatingMode: "staffed", staffedWorkers: 2, productionEnabled: true },
           { id: "luna-water-01", definitionId: "water-station-small", name: "Polar Water Station 01", commissionedAtHours: 0, condition: 0.94, operatingMode: "staffed", staffedWorkers: 1, productionEnabled: true },
@@ -363,11 +363,10 @@ export function createInitialState(): GameState {
   // mirrored records must not also be executed by the runtime yet.
   for (const location of initialState.locations) {
     location.productiveCapacities = migrateFacilitiesToProductiveCapacities(
-      location.legacyFacilitiesForMigration ?? [],
+      location.facilities,
       FACILITY_DEFINITIONS,
       INDUSTRY_RECIPES
     );
-    delete location.legacyFacilitiesForMigration;
   }
 
   refreshCargoContractBoard(initialState, SHIP_DESIGNS);
