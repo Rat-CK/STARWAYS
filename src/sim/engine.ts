@@ -1596,13 +1596,13 @@ function facilityPriority(category: FacilityDefinition["category"]): number {
 }
 
 /** Allocate actual six-hour MWh, rather than applying one location-wide ratio. */
-function calculateFacilityPowerFactors(location: Location): Map<string, number> {
+function calculateFacilityPowerFactors(location: Location, elapsedHours: number): Map<string, number> {
   const factors = new Map<string, number>();
   for (const facility of location.facilities) factors.set(facility.id, 1);
   const energy = location.energy;
   if (!energy) return factors;
 
-  const intervalWeeks = 6 / 168;
+  const intervalWeeks = elapsedHours / 168;
   const baseGeneration = energy.baseGenerationMwhPerWeek ?? energy.generationMwhPerWeek;
   const baseConsumption = energy.baseConsumptionMwhPerWeek ?? energy.consumptionMwhPerWeek;
   energy.baseGenerationMwhPerWeek = baseGeneration;
@@ -1783,7 +1783,7 @@ function processQuarterHourEconomy(state: GameState, elapsedHours: number): void
   const intervalDays = elapsedHours / 24;
 
   for (const location of state.locations) {
-    const powerFactors = calculateFacilityPowerFactors(location);
+    const powerFactors = calculateFacilityPowerFactors(location, elapsedHours);
     processFacilityBatches(state, location, powerFactors, elapsedHours);
 
     const facilityProduction: Partial<Record<CommodityId, number>> = {};
