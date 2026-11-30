@@ -212,3 +212,14 @@ The initial route preview now skips journey calculation when a restored vessel's
 - **Vessel tracker:** tracker visibility is now explicit UI state. Dismissing the inspector no longer causes the fallback first player vessel to reopen it. Starting a new campaign resets the inspector to closed.
 - **Camera lock:** the map now has a persistent lock toggle that follows the selected celestial body or selected player vessel as its position changes. Manual dragging releases the lock; reset also unlocks.
 - **Verification still required:** run the full Node.js 24 CI suite and browser-playtest orbital direction, selection/dismissal, body/vessel camera lock, and new-campaign starting balance. No merge until these checks pass.
+
+## 0.7.1 — Autonomous Colony Controller, Part 1
+
+**Implemented on the iteration branch:** `feature/0.7.1-colony-observer-forecasting`
+
+- Added a read-only colony observer that snapshots population groups, capacity, finance, capability indicators, energy, facility condition/blockers, commodity stock/consumption/targets, discovered and undiscovered deposits, physical inbound ship cargo, and active funded procurement orders.
+- Added deterministic forecasts for operating cash runway, annual operating result, commodity stock coverage and gaps, known inbound stock, discovered deposit longevity, facility constraints and energy coverage.
+- Added an explainable colony assessment with configurable thresholds for essential supply, operating cash, deposit longevity and capability-readiness signals.
+- Added focused regression tests for read-only observation, inbound cargo and procurement visibility, forecasts, and critical risk reporting.
+- This slice is deliberately observational: it does not issue orders, spend funds, alter colony state, start projects or change the simulation scheduler.
+- **Verification pending:** Node.js 24 simulation tests, TypeScript check and production build via CI. No browser behaviour or strategic decision-making is claimed as implemented.
