@@ -2472,6 +2472,11 @@ function recordDailyMarketHistory(state: GameState): void {
 }
 
 function processDailyReview(state: GameState): void {
+  // People deadlines and procurement expiries are created on whole-day
+  // boundaries (including 30-day employment terms), so this daily scheduler
+  // resolves them on their exact due tick without scanning history every tick.
+  processPeopleContractEvents(state);
+  processColonyProcurementOrderExpiries(state);
   for (const location of state.locations) {
     if (location.colony) {
       for (const id of ["food", "water", "medicine"] as CommodityId[]) {
@@ -2549,8 +2554,6 @@ function tickSimulation(state: GameState): void {
   processResourceSurveys(state);
   processFacilityRepairs(state);
   processCargoContractDeadlines(state);
-  processPeopleContractEvents(state);
-  processColonyProcurementOrderExpiries(state);
 
   for (const order of [...state.productionOrders]) {
     if (order.completesAtTick === undefined) {
