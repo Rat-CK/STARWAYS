@@ -2148,7 +2148,7 @@ test("colony forecasts report cash runway, stock coverage, inbound stock and dep
   assert.equal(forecast.deposits.find((item) => item.depositId === luna.deposits[0].id)!.remainingYears, 5);
 });
 
-test("colony assessment explains critical supply, cash, deposit and facility risks", () => {
+test("colony assessment explains critical supply, cash, deposit and capacity risks", () => {
   const state = createInitialState();
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
   luna.colony!.finances.operatingFunds = 100;
@@ -2158,13 +2158,16 @@ test("colony assessment explains critical supply, cash, deposit and facility ris
   luna.deposits[0].discovered = true;
   luna.deposits[0].remainingReserveT = 50;
   luna.deposits[0].baseAnnualExtractionT = 100;
-  luna.facilities[0].condition = 0;
+  const failedCapacity = luna.productiveCapacities![0];
+  for (const id of Object.keys(failedCapacity.effectiveOutputPerDay) as CommodityId[]) {
+    failedCapacity.effectiveOutputPerDay[id] = 0;
+  }
   const assessment = assessColony(observeColony(state, luna.id)!);
   assert.equal(assessment.overallStatus, "critical");
   assert.ok(assessment.risks.some((risk) => risk.id === "essential-critical-food"));
   assert.ok(assessment.risks.some((risk) => risk.id === "finance-cash-critical"));
   assert.ok(assessment.risks.some((risk) => risk.id.startsWith("deposit-critical-")));
-  assert.ok(assessment.risks.some((risk) => risk.id.startsWith("facility-") && risk.severity === "critical"));
+  assert.ok(assessment.risks.some((risk) => risk.id === "capacity-" + failedCapacity.id && risk.severity === "critical"));
 });
 
 
