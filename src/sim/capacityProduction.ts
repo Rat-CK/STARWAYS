@@ -170,7 +170,6 @@ export function processProductiveCapacityTick(
     const requiredWorkforce = Math.max(0, capacity.workforceRequired);
     if (requiredWorkforce > EPSILON) {
       workforceFactor = Math.min(1, workforceRemaining / requiredWorkforce);
-      workforceRemaining = Math.max(0, workforceRemaining - requiredWorkforce * workforceFactor);
       if (workforceFactor <= EPSILON) {
         result.blockedCapacityIds.push(capacity.id);
         continue;
@@ -247,6 +246,7 @@ export function processProductiveCapacityTick(
       result.consumedInputsT[id] = round6((result.consumedInputsT[id] ?? 0) + quantity);
     }
 
+    let capacityProducedOutput = false;
     for (const [id, rate] of effectiveOutputs) {
       let quantity = rate * elapsedDays * outputFactor;
       if (capacity.capability === "extraction" || capacity.capability === "water") {
@@ -258,8 +258,14 @@ export function processProductiveCapacityTick(
       if (quantity <= EPSILON) continue;
       location.inventory[id] = round6((location.inventory[id] ?? 0) + quantity);
       result.producedT[id] = round6((result.producedT[id] ?? 0) + quantity);
+      capacityProducedOutput = true;
     }
 
+    // A blocked capacity must not consume labour and starve a lower-priority
+    // capability that has the inputs, energy and storage to run.
+    if (capacityProducedOutput && requiredWorkforce > EPSILON) {
+      workforceRemaining = Math.max(0, workforceRemaining - requiredWorkforce * workforceFactor);
+    }
     const actualEnergy = requestedEnergyMwh * energyFactor;
     availableEnergyMwh = Math.max(0, availableEnergyMwh - actualEnergy);
     result.energyUsedMwh = round6(result.energyUsedMwh + actualEnergy);
