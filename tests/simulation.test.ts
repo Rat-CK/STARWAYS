@@ -514,7 +514,7 @@ test("seeded body archetype selection is reproducible and returns an eligible cl
   }
 
   assert.throws(() => selectSeededBodyArchetype(Number.NaN), /safe integer/);
-  assert.throws(() => selectSeededBodyArchetype(1, []), /at least one/);
+  assert.throws(() => selectSeededBodyArchetype(1, []), /[Aa]t least one/);
   assert.throws(() => selectSeededBodyArchetype(1, ["moon", "moon"]), /unique/);
   assert.throws(() => selectSeededBodyArchetype(1, ["unknown"]), /Unknown body archetype/);
   assert.equal(isCapabilityEligible("asteroid", "extraction"), true);
