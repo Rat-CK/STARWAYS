@@ -1,0 +1,109 @@
+import { DEFAULT_COLONY_AI_THRESHOLDS, type ColonyAIThresholds } from "./configuration/defaults";
+import type { ColonyAIObservation, ColonyAssessment, ColonyRisk } from "./types";
+
+/** Converts observed conditions and forecasts into an explainable status report. */
+export function assessColony(
+  observation: ColonyAIObservation,
+  thresholds: ColonyAIThresholds = DEFAULT_COLONY_AI_THRESHOLDS
+): ColonyAssessment {
+  const risks: ColonyRisk[] = [];
+  const opportunities: ColonyAssessment["opportunities"] = [];
+  const forecast = (awaitForecast => awaitForecast)(undefined);
+  void forecast;
+
+  for (const commodity of observation.commodities) {
+    if (commodity.dailyConsumptionT <= 0) continue;
+    const days = commodity.stockT / commodity.dailyConsumptionT;
+    if (["food", "water", "medicine"].includes(commodity.id)) {
+      if (days <= thresholds.criticalEssentialCoverageDays) {
+        risks.push({
+          id: "essential-critical-" + commodity.id,
+          severity: "critical",
+          subject: commodity.id + " supply",
+          detail: "Current local stock covers approximately " + days.toFixed(1) + " days of consumption."
+        });
+      } else if (days <= thresholds.warningEssentialCoverageDays) {
+        risks.push({
+          id: "essential-warning-" + commodity.id,
+          severity: "warning",
+          subject: commodity.id + " supply",
+          detail: "Current local stock covers approximately " + days.toFixed(1) + " days of consumption."
+        });
+      }
+    }
+  }
+
+  const dailyCost = observation.finances.annualOperatingCosts / 365;
+  if (dailyCost > 0) {
+    const runway = observation.finances.operatingFunds / dailyCost;
+    if (runway <= thresholds.criticalOperatingCashRunwayDays) {
+      risks.push({
+        id: "finance-cash-critical",
+        severity: "critical",
+        subject: "Operating funds",
+        detail: "Operating funds cover approximately " + runway.toFixed(1) + " days at current annual operating costs."
+      });
+    } else if (runway <= thresholds.warningOperatingCashRunwayDays) {
+      risks.push({
+        id: "finance-cash-warning",
+        severity: "warning",
+        subject: "Operating funds",
+        detail: "Operating funds cover approximately " + runway.toFixed(1) + " days at current annual operating costs."
+      });
+    }
+  }
+
+  for (const deposit of observation.deposits) {
+    if (!deposit.discovered || deposit.annualExtractionT <= 0) continue;
+    const years = deposit.remainingReserveT / deposit.annualExtractionT;
+    if (years <= thresholds.criticalDepositRunwayYears) {
+      risks.push({
+        id: "deposit-critical-" + deposit.id,
+        severity: "critical",
+        subject: deposit.name,
+        detail: "At the current base extraction rate, the discovered reserve has approximately " + years.toFixed(1) + " years remaining."
+      });
+    } else if (years <= thresholds.warningDepositRunwayYears) {
+      risks.push({
+        id: "deposit-warning-" + deposit.id,
+        severity: "warning",
+        subject: deposit.name,
+        detail: "At the current base extraction rate, the discovered reserve has approximately " + years.toFixed(1) + " years remaining."
+      });
+    }
+  }
+
+  for (const facility of observation.facilities) {
+    if (!facility.productionEnabled || facility.condition <= 0 || facility.lastBlockedReason) {
+      risks.push({
+        id: "facility-" + facility.id,
+        severity: facility.condition <= 0 ? "critical" : "warning",
+        subject: facility.name,
+        detail: facility.condition <= 0
+          ? "The facility has failed."
+          : "The facility is not operating normally" + (facility.lastBlockedReason ? ": " + facility.lastBlockedReason + "." : ".")
+      });
+    }
+  }
+
+  const indicators = observation.indicators;
+  if (indicators && indicators.productionReliability >= thresholds.cdlOpportunityReadinessPercent
+    && indicators.financialHealth >= thresholds.cdlOpportunityReadinessPercent
+    && indicators.resilienceAndLogistics >= thresholds.cdlOpportunityReadinessPercent) {
+    opportunities.push({
+      id: "capability-readiness",
+      subject: "Colony capability",
+      detail: "Production, financial health and resilience indicators are strong; review the full CDL requirements before committing further investment."
+    });
+  }
+
+  const criticalCount = risks.filter((risk) => risk.severity === "critical").length;
+  const warningCount = risks.filter((risk) => risk.severity === "warning").length;
+  return {
+    locationId: observation.locationId,
+    assessedAtHours: observation.simHours,
+    risks,
+    opportunities,
+    overallStatus: criticalCount > 0 ? "critical" : warningCount > 0 ? "strained" : "stable"
+  };
+}
