@@ -345,6 +345,7 @@ test("AI sell orders cross player buy orders from the shared stockpile", () => {
   const earth = initial.locations.find((item) => item.id === "earth-surface")!;
   earth.inventory.food = 1.5;
   earth.consumptionPerDay.food = 0;
+  delete earth.consumptionPerPersonPerDay;
   earth.productionPerDay.food = 0;
   earth.marketNeeds.food = { emergencyDemandT: 0, expansionDemandT: 0, operationalDemandT: 0, reserveTargetT: 0, storageCapacityT: 10 };
   const reviewed = advanceHours(initial, 24);
@@ -1322,6 +1323,7 @@ test("buy orders escrow funds, partially fill against physical stock and release
   const earth = initial.locations.find((location) => location.id === "earth-surface")!;
   earth.inventory.food = 0.5;
   earth.consumptionPerDay.food = 0;
+  delete earth.consumptionPerPersonPerDay;
   earth.productionPerDay.food = 0;
   const limit = 100_000;
   const beforeCredits = initial.credits;
@@ -1354,6 +1356,7 @@ test("sell orders reserve shared local stock and partially settle only eligible 
   const earth = initial.locations.find((location) => location.id === "earth-surface")!;
   earth.inventory.food = 2;
   earth.consumptionPerDay.food = 0;
+  delete earth.consumptionPerPersonPerDay;
   earth.productionPerDay.food = 0;
   earth.marketNeeds.food = {
     emergencyDemandT: 0.5,
@@ -1388,6 +1391,7 @@ test("market orders use price priority, expire on time and refund reserved funds
   const earth = initial.locations.find((location) => location.id === "earth-surface")!;
   earth.inventory.food = 0;
   earth.consumptionPerDay.food = 0;
+  delete earth.consumptionPerPersonPerDay;
   earth.productionPerDay.food = 0;
   const basePrice = COMMODITIES.find((item) => item.id === "food")!.basePrice;
 
