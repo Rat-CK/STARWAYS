@@ -336,7 +336,7 @@ test("AI buy orders wait for an assigned vessel and collect goods into that ship
     "the buyer's ship pickup is the only difference from the same economic interval without active carriers");
 });
 
-test("AI buy orders remain funded without a separate warehouse or storage capacity", () => {
+test("AI buy orders remain funded while awaiting a docked collection vessel", () => {
   const initial = createInitialState();
   const helios = initial.companies.find((company) => company.id === "helios-freight")!;
   helios.shipIds = [];
@@ -367,7 +367,7 @@ test("shared stock transfer is atomic, conserves mass and rejects overdrafts", (
   assert.throws(() => transferCommodity(market, warehouse, "food", Number.NaN), /greater than zero/);
   assert.throws(() => transferCommodity(market, market, "food", 1), /same inventory account/);
   assert.equal(market.food, 7.5, "invalid operations must leave the source unchanged");
-  assert.equal(warehouse.food, 4.5, "invalid operations must leave the destination unchanged");
+  assert.equal(destinationStock.food, 4.5, "invalid operations must leave the destination unchanged");
   const finalCargo = { food: 1 };
   const finalMarket = { food: 0 };
   transferCommodity(finalCargo, finalMarket, "food", 1);
@@ -1205,7 +1205,7 @@ test("buy orders escrow funds, partially fill against physical stock and release
   assert.throws(() => cancelMarketOrder(cancelled, order.id), /no longer active/);
 });
 
-test("sell orders reserve physical company stock and partially settle only eligible local demand", () => {
+test("sell orders reserve shared local stock and partially settle only eligible demand", () => {
   const initial = createInitialState();
   const earth = initial.locations.find((location) => location.id === "earth-surface")!;
   earth.inventory.food = 2;
