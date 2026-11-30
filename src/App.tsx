@@ -694,7 +694,7 @@ function App() {
           <div className="companies-layout">
             <section className="panel player-company-panel">
               <div className="panel-top">
-                <div><span className="eyebrow">OWNER-OPERATED COMMERCIAL CARRIER</span><h1>STARWAYS Logistics</h1><p>Your independent transport business: cash, physical stock, fleet, contracted work and outstanding commitments.</p></div>
+                <div><span className="eyebrow">OWNER-OPERATED COMMERCIAL CARRIER</span><h1>STARWAYS Logistics</h1><p>Your independent transport business: cash, fleet, contracted work and outstanding commitments.</p></div>
                 <span className="company-status active">YOUR COMPANY</span>
               </div>
               <div className="player-account-grid">
@@ -708,8 +708,7 @@ function App() {
               <div className="player-company-pulse">
                 <div><strong>{playerShips.length}</strong><span>FLEET VESSELS</span></div>
                 <div><strong>{fleetInTransit}</strong><span>UNDERWAY</span></div>
-                <div><strong>{tonnes(cargoInTransit)}</strong><span>CARGO ABOARD</span></div>
-                <div><strong>{tonnes(cargoInTransit)}</strong><span>CARGO ABOARD</span></div>
+                <div><strong>{playerShips.filter((ship) => ship.status === "docked").length}</strong><span>DOCKED VESSELS</span></div>
                 <div><strong>{playerPassengersOnboard}</strong><span>PASSENGERS ABOARD</span></div>
                 <div><strong>{playerActiveCargoContracts.length + playerActivePeopleContracts.length}</strong><span>ACTIVE CONTRACTS</span></div>
               </div>
