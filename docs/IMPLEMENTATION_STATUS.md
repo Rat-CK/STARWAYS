@@ -17,7 +17,7 @@ Initial implementation slice:
 - Legacy saves without SimTick retain their stored game-hour value and resume from the corresponding completed tick, advancing to the next quarter-hour boundary on the next tick.
 - Added 8× and 16× playback controls; speed remains a UI cadence setting and the engine still processes each tick.
 
-**Remaining:** remove legacy hour-based deadline fields after migration and compatibility coverage are complete, and continue the wider simulation determinism review. Browser testing and full Node 24 CI remain pending.
+**Remaining:** remove legacy hour-based compatibility fields only after save compatibility coverage proves they are no longer needed. Physical journey, production-rate, facility-age and historical timestamps intentionally remain in physical/display units. Browser testing and full Node 24 CI remain pending.
 
 ## 0.6.4 stabilisation audit — 29 November 2026
 
