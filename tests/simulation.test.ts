@@ -2981,7 +2981,7 @@ test("autonomous colony controller funds, reserves, constructs and commissions a
     id: "controller-approved-agriculture",
     requiredCapitalCredits: 10000,
     requiredMaterialT: { machinery: 2, metals: 4 },
-    constructionWorkerDaysRequired: 4
+    constructionWorkerDaysRequired: 16
   }));
   const startingCapital = luna.colony!.finances.availableCapital;
   const startingMachinery = luna.inventory.machinery;
