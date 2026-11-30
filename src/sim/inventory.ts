@@ -185,7 +185,11 @@ export function normaliseStockAllocations(location: Location): void {
     const marketReservedT = nonNegative(value?.marketReservedT);
     const freightReservedT = nonNegative(value?.freightReservedT);
     if (requested > 0 || marketReservedT > 0 || freightReservedT > 0) {
-      next[commodityId] = { developmentCommittedT: requested, marketReservedT, freightReservedT };
+      next[commodityId] = {
+        developmentCommittedT: requested,
+        ...(marketReservedT > 0 ? { marketReservedT } : {}),
+        ...(freightReservedT > 0 ? { freightReservedT } : {})
+      };
     }
   }
   location.stockAllocations = next;
