@@ -481,3 +481,6 @@ Implemented slice:
 - Survey save migration now omits `resolvedAtTick` when a mission is still active, preserving the optional-field shape. Completed missions retain or migrate their actual resolution tick; survey duration remains the existing seven-day provisional mechanic, not an arbitrary one-year delay.
 - Freight boundary audit: player freight remains player-directed. The player selects/loads cargo, chooses a destination and launches the vessel; arrival performs physical market/procurement settlement. Player-programmed automated routes are explicit player orders. Autonomous route/contract dispatch is restricted to AI-owned company vessels. Colony procurement creates funded demand but does not dispatch player vessels.
 - **Verification pending:** rerun the full Node.js 24 simulation suite, type-check and production build after these corrections. PR #11 remains draft and unmerged.
+
+
+**Stage 5 verification note (30 November 2026):** A follow-up branch check found an incomplete Stage 7 cleanup had removed legacy simulation types and engine code while the UI still depended on them. Those premature changes were reverted to the Stage 5 baseline. The latest restored head requires fresh CI verification before Stage 5 is marked complete.
