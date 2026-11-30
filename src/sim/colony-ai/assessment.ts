@@ -1,4 +1,5 @@
 import { DEFAULT_COLONY_AI_THRESHOLDS, type ColonyAIThresholds } from "./configuration/defaults";
+import { forecastColony } from "./forecasting";
 import type { ColonyAIObservation, ColonyAssessment, ColonyRisk } from "./types";
 
 /** Converts observed conditions and forecasts into an explainable status report. */
@@ -8,12 +9,11 @@ export function assessColony(
 ): ColonyAssessment {
   const risks: ColonyRisk[] = [];
   const opportunities: ColonyAssessment["opportunities"] = [];
-  const forecast = (awaitForecast => awaitForecast)(undefined);
-  void forecast;
+  const forecast = forecastColony(observation);
 
   for (const commodity of observation.commodities) {
     if (commodity.dailyConsumptionT <= 0) continue;
-    const days = commodity.stockT / commodity.dailyConsumptionT;
+    const days = forecast.commodities.find((item) => item.commodityId === commodity.id)?.currentCoverageDays ?? Infinity;
     if (["food", "water", "medicine"].includes(commodity.id)) {
       if (days <= thresholds.criticalEssentialCoverageDays) {
         risks.push({
@@ -35,7 +35,7 @@ export function assessColony(
 
   const dailyCost = observation.finances.annualOperatingCosts / 365;
   if (dailyCost > 0) {
-    const runway = observation.finances.operatingFunds / dailyCost;
+    const runway = forecast.operatingCashRunwayDays ?? Infinity;
     if (runway <= thresholds.criticalOperatingCashRunwayDays) {
       risks.push({
         id: "finance-cash-critical",
@@ -55,7 +55,7 @@ export function assessColony(
 
   for (const deposit of observation.deposits) {
     if (!deposit.discovered || deposit.annualExtractionT <= 0) continue;
-    const years = deposit.remainingReserveT / deposit.annualExtractionT;
+    const years = forecast.deposits.find((item) => item.depositId === deposit.id)?.remainingYears ?? Infinity;
     if (years <= thresholds.criticalDepositRunwayYears) {
       risks.push({
         id: "deposit-critical-" + deposit.id,
