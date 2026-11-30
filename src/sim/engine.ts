@@ -17,7 +17,6 @@ import { tickToHours, durationHoursToTicks, addTicks, assertValidSimTick, SIM_TI
 import { processProductiveCapacityTick } from "./capacityProduction";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
-const round6 = (value: number) => Math.round((value + Number.EPSILON) * 1_000_000) / 1_000_000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const HOUR_MINUTES = 60;
 const DAY_MINUTES = 1440;

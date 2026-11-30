@@ -214,7 +214,7 @@ test("legacy separate stock accounts migrate into the one local stockpile", () =
   const migrated = deserializeGameState(JSON.stringify(legacy));
   const migratedEarth = migrated.locations.find((item) => item.id === "earth-surface")!;
   const migratedHelios = migrated.companies.find((item) => item.id === "helios-freight")!;
-  assert.equal(migrated.schemaVersion, 18);
+  assert.equal(migrated.schemaVersion, 19);
   assert.equal(migratedEarth.inventory.food, createInitialState().locations.find((item) => item.id === "earth-surface")!.inventory.food + 2.75);
   assert.equal(migratedEarth.inventory.water, createInitialState().locations.find((item) => item.id === "earth-surface")!.inventory.water + 3.5);
   assert.equal(migratedEarth.stockAllocations?.food?.marketReservedT, 0.5);
@@ -927,7 +927,7 @@ test("legacy save migration keeps saved stocks and time without inventing new-ga
   const earth = restored.locations.find((location) => location.id === "earth-surface")!;
   const luna = restored.locations.find((location) => location.id === "luna-surface")!;
 
-  assert.equal(restored.schemaVersion, 18);
+  assert.equal(restored.schemaVersion, 19);
   assert.equal(restored.simHours, 48);
   assert.equal(restored.credits, 12_345);
   assert.equal(earth.inventory.food, 125);
@@ -2415,6 +2415,19 @@ test("cargo and workforce contract deadlines migrate to authoritative ticks", ()
   assert.equal(people.departureDeadlineTick, Math.ceil(people.departureDeadlineHours * 4 - 1e-9));
   assert.equal(people.arrivalDeadlineTick, Math.ceil(people.arrivalDeadlineHours * 4 - 1e-9));
 });
+
+const DEVELOPMENT_TEST_PARAMETERS = {
+  potentialScaleUnits: 10000,
+  machineryRequirementT: 100,
+  populationRequirementPersons: 1000,
+  serviceCapacityRequirementPersons: 1000,
+  workforceRequirementPersons: 100,
+  infrastructureRequirementUnits: 10,
+  investmentWorkUnitsPerPercent: 5,
+  machineryInstallationTPerWorkerDay: 2,
+  roboticsMaximumUnits: 3,
+  roboticsInstallationUnitsPerWorkerDay: 1
+};
 
 test("development potential is absolute scale while development level remains relative", () => {
   const asteroidParameters = { ...DEVELOPMENT_TEST_PARAMETERS, potentialScaleUnits: 12 };
