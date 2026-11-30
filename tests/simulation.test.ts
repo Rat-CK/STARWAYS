@@ -19,7 +19,7 @@ import { marketHistoryKey, recordMarketPricePoint } from "../src/sim/marketHisto
 import { findCrossCompanyMatches } from "../src/sim/marketOrderMatching";
 import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, reserveCompanyWarehouseStock } from "../src/sim/companyWarehouse";
 import type { GameState } from "../src/sim/types";
-import { addTicks, assertValidSimTick, durationHoursToTicks } from "../src/sim/time";
+import { addTicks, assertValidSimTick, durationHoursToTicks, SIM_TICKS_PER_DAY, SIM_TICKS_PER_WEEK, SIM_TICKS_PER_30_DAYS } from "../src/sim/time";
 
 test("map zoom preserves the world point beneath its screen anchor", () => {
   const viewport = { width: 1200, height: 800 };
@@ -520,13 +520,16 @@ test("freight contract acceptance, pickup, travel and escrow settlement move phy
   assert.equal(initial.credits, initialCredits, "simulation commands must not mutate their input state");
 });
 
-test("uncollected freight contracts expire, return reserved goods and refund the issuer escrow", () => {
+test("cargo deadlines resolve on their first due tick, even between daily reviews", () => {
   const initial = createInitialState();
   initial.companies.forEach((company) => { company.active = false; });
   const contract = initial.contracts.find((item) => item.commodityId === "food")!;
+  // Cargo delivery windows may fall between calendar review boundaries.
+  contract.pickupDeadlineTick = initial.simTick + 1;
+  contract.pickupDeadlineHours = initial.simHours + 0.25;
   const ship = initial.ships.find((item) => item.id === "SW-001")!;
   const accepted = acceptCargoContract(initial, contract.id, ship.id);
-  const expired = advanceHours(accepted, contract.pickupDeadlineHours);
+  const expired = advanceMinutes(accepted, 15);
   const expiredContract = expired.contracts.find((item) => item.id === contract.id)!;
   const origin = expired.locations.find((item) => item.id === contract.originId)!;
   const expiredShip = expired.ships.find((item) => item.id === ship.id)!;
@@ -2144,8 +2147,10 @@ test("SimTick is authoritative and calendar time is derived from integer ticks",
   assert.equal(oneDay.simTick, 96);
   assert.equal(oneDay.simHours, 24);
   const oneWeek = advanceMinutes(initial, 7 * 24 * 60);
-  assert.equal(oneWeek.simTick, 672);
+  assert.equal(oneWeek.simTick, SIM_TICKS_PER_WEEK);
   assert.equal(oneWeek.simHours, 168);
+  assert.equal(SIM_TICKS_PER_DAY, 96);
+  assert.equal(SIM_TICKS_PER_30_DAYS, 2880);
 });
 
 test("legacy saves migrate to the next tick without losing their remaining partial interval", () => {
