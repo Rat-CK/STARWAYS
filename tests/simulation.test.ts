@@ -2146,6 +2146,7 @@ test("growth goal is only a review signal when readiness indicators meet policy"
 
 
 import { planColonyGoals } from "../src/sim/colony-ai/planning";
+import { executeColonyProjectCycle } from "../src/sim/colony-ai/projectExecution";
 import { executeColonyPlan } from "../src/sim/colony-ai/execution";
 
 test("colony planner proposes a wait-and-reassess sequence for timely inbound essentials", () => {
@@ -2953,4 +2954,77 @@ test("specialised small colonies are not blocked by universal CDL population thr
     "a small specialist settlement meeting its own capability and workforce requirements can progress");
   assert.equal(report.unmetRequirements.some((item) => item.toLowerCase().includes("population target")), false);
   assert.equal(calculateColonyIndicators(outpost, state.simHours).populationAndCivic > 0, true);
+});
+
+
+test("autonomous colony controller funds, reserves, constructs and commissions a viable approved capacity project", () => {
+  const state = createInitialState();
+  state.companies.forEach((company) => { company.active = false; });
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  const agriculture = luna.productiveCapacities!.find((capacity) => capacity.capability === "agriculture")!;
+  for (const id of Object.keys(agriculture.effectiveOutputPerDay) as CommodityId[]) {
+    agriculture.effectiveOutputPerDay[id] = 0;
+  }
+  luna.inventory.food = 1000;
+  luna.inventory.water = 1000;
+  luna.inventory.medicine = 1000;
+  luna.consumptionPerDay.food = 0;
+  luna.consumptionPerDay.water = 0;
+  luna.consumptionPerDay.medicine = 0;
+  luna.colony!.finances.availableCapital = 20000;
+  luna.inventory.machinery = 10;
+  luna.inventory.metals = 10;
+  const requiredWorkforce = luna.productiveCapacities!.reduce((sum, capacity) => sum + capacity.workforceRequired, 0);
+  luna.colony!.contractWorkers = requiredWorkforce + 4;
+  luna.colony!.populationGroups!.contractWorkers = requiredWorkforce + 4;
+  const project = createProductiveCapacityProject(state, luna, makeCapacityProjectInput({
+    id: "controller-approved-agriculture",
+    requiredCapitalCredits: 10000,
+    requiredMaterialT: { machinery: 2, metals: 4 },
+    constructionWorkerDaysRequired: 4
+  }));
+  const startingCapital = luna.colony!.finances.availableCapital;
+  const startingMachinery = luna.inventory.machinery;
+  const startingMetals = luna.inventory.metals;
+
+  const first = executeColonyProjectCycle(state, luna, 1);
+  assert.equal(first.projectId, project.id);
+  assert.equal(project.status, "constructing");
+  assert.equal(project.fundedCapitalCredits, 10000);
+  assert.equal(luna.colony!.finances.availableCapital, startingCapital - 10000);
+  assert.equal(luna.inventory.machinery, startingMachinery, "reserved materials remain physical stock until commissioning");
+  assert.equal(luna.inventory.metals, startingMetals);
+  assert.equal(getStockBuckets(luna, "machinery").developmentCommittedT, 2);
+  assert.equal(getStockBuckets(luna, "metals").developmentCommittedT, 4);
+
+  executeColonyProjectCycle(state, luna, 1);
+  executeColonyProjectCycle(state, luna, 1);
+  const final = executeColonyProjectCycle(state, luna, 1);
+  assert.equal(final.action, "commissioned");
+  assert.equal(project.status, "commissioned");
+  assert.ok(luna.productiveCapacities!.some((capacity) => capacity.id === project.capacity.id));
+  assert.equal(luna.inventory.machinery, startingMachinery - 2);
+  assert.equal(luna.inventory.metals, startingMetals - 4);
+  assert.equal(luna.colony!.finances.committedFunds >= 0, true);
+});
+
+test("autonomous colony controller does not invest while an essential survival shortage outranks growth", () => {
+  const state = createInitialState();
+  state.companies.forEach((company) => { company.active = false; });
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.inventory.food = 0;
+  luna.consumptionPerDay.food = 1;
+  luna.colony!.finances.availableCapital = 20000;
+  luna.inventory.machinery = 10;
+  luna.inventory.metals = 10;
+  const project = createProductiveCapacityProject(state, luna, makeCapacityProjectInput({
+    id: "controller-deferred-agriculture",
+    requiredCapitalCredits: 10000
+  }));
+  const result = executeColonyProjectCycle(state, luna, 1);
+  assert.equal(result.action, "waiting");
+  assert.equal(project.status, "planning");
+  assert.equal(luna.colony!.finances.availableCapital, 20000);
+  assert.equal(luna.inventory.machinery, 10);
+  assert.equal(luna.inventory.metals, 10);
 });

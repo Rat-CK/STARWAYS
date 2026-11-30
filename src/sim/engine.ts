@@ -5,6 +5,7 @@ import { assessColony } from "./colony-ai/assessment";
 import { evaluateColonyGoals } from "./colony-ai/goalEvaluation";
 import { observeColonyLocation } from "./colony-ai/observer";
 import { planColonyGoals } from "./colony-ai/planning";
+import { executeColonyProjectCycle } from "./colony-ai/projectExecution";
 import type { AICompany, CargoTransportContract, CommodityId, GameState, Location, MarketBidQuote, MarketOrder, PeoplePopulationSource, PeopleTransportContract, ColonyProcurementOrder, Ship, ShipDesign } from "./types";
 import { getContractReservedInboundT, refreshCargoContractBoard, refreshNextCargoContractDeadlineTick, refreshPeopleContractBoard, releaseCargoContractEscrow, releasePeopleContractEscrow } from "./contracts";
 import { consumeLocalDemandStock, getMarketAvailableStock, getMarketSurplusTargetT, releaseLocalStock, reserveLocalStock } from "./inventory";
@@ -2073,6 +2074,9 @@ function processDailyReview(state: GameState): void {
   }
   recordDailyMarketHistory(state);
   refreshColonyProcurementOrders(state);
+  for (const location of state.locations) {
+    if (location.colony) executeColonyProjectCycle(state, location, 1);
+  }
   processAICompanyReview(state);
   refreshCargoContractBoard(state, SHIP_DESIGNS);
   refreshPeopleContractBoard(state);
