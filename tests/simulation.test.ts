@@ -1887,6 +1887,28 @@ test("physical stock is allocated between essential reserves, development commit
   assert.equal(metalBuckets.physicalT, startingMetals - 1);
 });
 
+test("development commitments preserve concurrent market and freight reservations", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.inventory.metals = 10;
+
+  reserveLocalStock(luna, "metals", 2, "marketReservedT");
+  reserveLocalStock(luna, "metals", 1, "freightReservedT");
+  reserveDevelopmentStock(luna, "metals", 3);
+
+  assert.deepEqual(luna.stockAllocations?.metals, {
+    marketReservedT: 2,
+    freightReservedT: 1,
+    developmentCommittedT: 3
+  });
+  const buckets = getStockBuckets(luna, "metals");
+  assert.equal(buckets.physicalT, 10);
+  assert.equal(buckets.marketReservedT, 2);
+  assert.equal(buckets.freightReservedT, 1);
+  assert.equal(buckets.developmentCommittedT, 3);
+  assert.equal(buckets.surplusT, 4);
+});
+
 test("player purchases and freight contracts cannot strip essential reserves or project commitments", () => {
   const state = createInitialState();
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
