@@ -9,6 +9,8 @@ export interface LocationStockBuckets {
   essentialReserveTargetT: number;
   essentialReserveT: number;
   developmentCommittedT: number;
+  marketReservedT: number;
+  freightReservedT: number;
   surplusT: number;
 }
 
@@ -40,13 +42,17 @@ export function getStockBuckets(location: Location, commodityId: CommodityId): L
     Math.max(0, physicalT - essentialReserveT),
     recordedCommitment
   );
-  const surplusT = Math.max(0, physicalT - essentialReserveT - developmentCommittedT);
+  const marketReservedT = Math.min(Math.max(0, physicalT - essentialReserveT - developmentCommittedT), nonNegative(location.stockAllocations?.[commodityId]?.marketReservedT));
+  const freightReservedT = Math.min(Math.max(0, physicalT - essentialReserveT - developmentCommittedT - marketReservedT), nonNegative(location.stockAllocations?.[commodityId]?.freightReservedT));
+  const surplusT = Math.max(0, physicalT - essentialReserveT - developmentCommittedT - marketReservedT - freightReservedT);
 
   return {
     physicalT: round3(physicalT),
     essentialReserveTargetT,
     essentialReserveT: round3(essentialReserveT),
     developmentCommittedT: round3(developmentCommittedT),
+    marketReservedT: round3(marketReservedT),
+    freightReservedT: round3(freightReservedT),
     surplusT: round3(surplusT)
   };
 }
@@ -125,9 +131,8 @@ export function consumeLocalDemandStock(
   commodityId: CommodityId,
   requestedT: number
 ): { consumedT: number; reallocatedDevelopmentT: number } {
-  // The economy advances in 15-minute intervals. Keep internal physical
-  // stock to gram precision so sub-kilogram consumption is accumulated rather
-  // than rounded up/down independently on every tick.
+  // Economic consumption resolves on scheduled six-hour intervals. Keep internal
+  // physical stock to gram precision so fractional use is accumulated accurately.
   const requested = round6(nonNegative(requestedT));
   const physicalT = nonNegative(location.inventory[commodityId]);
   const recordedDevelopmentT = nonNegative(location.stockAllocations?.[commodityId]?.developmentCommittedT);
@@ -166,7 +171,48 @@ export function normaliseStockAllocations(location: Location): void {
   for (const [id, value] of Object.entries(location.stockAllocations ?? {})) {
     const commodityId = id as CommodityId;
     const requested = nonNegative(value?.developmentCommittedT);
-    if (requested > 0) next[commodityId] = { developmentCommittedT: requested };
+    const marketReservedT = nonNegative(value?.marketReservedT);
+    const freightReservedT = nonNegative(value?.freightReservedT);
+    if (requested > 0 || marketReservedT > 0 || freightReservedT > 0) {
+      next[commodityId] = { developmentCommittedT: requested, marketReservedT, freightReservedT };
+    }
   }
   location.stockAllocations = next;
+}
+
+
+/** Reserve existing local physical stock for a market sell order or accepted freight contract. */
+export function reserveLocalStock(
+  location: Location,
+  commodityId: CommodityId,
+  quantityT: number,
+  reservation: "marketReservedT" | "freightReservedT"
+): void {
+  const quantity = round3(nonNegative(quantityT));
+  if (quantity <= 0) throw new Error("Stock reservation must be greater than zero.");
+  if (getMarketAvailableStock(location, commodityId) + 0.0001 < quantity) {
+    throw new Error("Insufficient unreserved local stock for this reservation.");
+  }
+  location.stockAllocations ??= {};
+  const current = location.stockAllocations[commodityId] ?? { developmentCommittedT: 0 };
+  location.stockAllocations[commodityId] = {
+    ...current,
+    [reservation]: round6(nonNegative(current[reservation]) + quantity)
+  };
+}
+
+/** Release a reservation without moving or creating physical goods. */
+export function releaseLocalStock(
+  location: Location,
+  commodityId: CommodityId,
+  quantityT: number,
+  reservation: "marketReservedT" | "freightReservedT"
+): number {
+  const current = location.stockAllocations?.[commodityId];
+  if (!current) return 0;
+  const released = Math.min(nonNegative(quantityT), nonNegative(current[reservation]));
+  current[reservation] = round6(Math.max(0, nonNegative(current[reservation]) - released));
+  if (current.developmentCommittedT <= 0.000001 && (current.marketReservedT ?? 0) <= 0.000001
+    && (current.freightReservedT ?? 0) <= 0.000001) delete location.stockAllocations![commodityId];
+  return round6(released);
 }
