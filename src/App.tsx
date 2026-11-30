@@ -245,11 +245,6 @@ function App() {
       .reduce((sum, contract) => sum + contract.rewardCredits, 0);
   const playerSellOrderReceipts = game.marketOrders.filter((order) => order.ownerCompanyId === "player" && order.side === "sell")
     .reduce((sum, order) => sum + (order.quantityT - order.remainingT) * order.limitPriceCreditsPerT, 0);
-  const playerWarehouseTotals = COMMODITIES.reduce((totals, commodity) => {
-    totals[commodity.id] = game.locations.reduce((sum, location) => sum + (location.companyInventory[commodity.id] ?? 0), 0);
-    return totals;
-  }, {} as Partial<Record<CommodityId, number>>);
-  const playerWarehouseTonnes = Object.values(playerWarehouseTotals).reduce((sum, quantity) => sum + (quantity ?? 0), 0);
   const playerPassengersOnboard = playerShips.reduce((sum, ship) => sum + (ship.passengersOnboard ?? 0), 0);
   const events = useMemo(() => game.activities.slice(0, 12), [game.activities]);
   const routeOrigin = selectedShip ? game.locations.find((location) => location.id === selectedShip.locationId) : undefined;
@@ -613,7 +608,7 @@ function App() {
                 ))}
                 {marketPressureItems.length === 0 && <p className="empty-note">No local stock, production or consumption records are available.</p>}
               </div>
-              <div className="market-grid-head"><span>COMMODITY</span><span>PHYSICAL STOCK</span><span>BUY PRICE / T</span><span>OWNED STOCK</span><span>TRADE</span></div>
+              <div className="market-grid-head"><span>COMMODITY</span><span>PHYSICAL STOCK</span><span>BUY PRICE / T</span><span>RESERVED STOCK</span><span>TRADE</span></div>
               {COMMODITIES.map((item) => {
                 const stock = marketLocation.inventory[item.id] ?? 0;
                 const buckets = getStockBuckets(marketLocation, item.id);
@@ -628,7 +623,7 @@ function App() {
                   <div className="market-good"><i className={item.category}/><div><strong>{item.name}</strong><small>{item.description}</small></div></div>
                   <div><strong>{tonnes(stock)}</strong><small>{target > 0 ? `${(stock / target).toFixed(1)}× reserve target` : "No local target"}</small><small>Essential reserve {tonnes(buckets.essentialReserveT)} · Development {tonnes(buckets.developmentCommittedT)}</small><small>Surplus available {tonnes(buckets.surplusT)}</small><small className={net >= 0 ? "positive" : "negative"}>{net >= 0 ? "+" : ""}{net.toFixed(2)} t/day net</small><small>Emergency {(needs?.emergencyDemandT ?? 0).toFixed(1)} · Expansion {(needs?.expansionDemandT ?? 0).toFixed(1)} · Operational {(needs?.operationalDemandT ?? 0).toFixed(1)} t</small></div>
                   <div className="price-cell"><strong>{currency(getMarketPrice(marketLocation, item.id))}</strong><small>per tonne</small></div>
-                  <div><strong>{tonnes(marketLocation.companyInventory[item.id] ?? 0)}</strong><small>company stock</small></div>
+                  <div><strong>{tonnes(buckets.marketReservedT + buckets.freightReservedT)}</strong><small>market & freight reservations</small></div>
                   <div className="trade-buttons"><strong>{purchaseQuote.purchasedT >= marketPurchaseQuantity ? currency(purchaseQuote.totalCost) : "Insufficient stock"}</strong><small>{purchaseQuote.purchasedT > 0 ? `${currency(purchaseQuote.averagePrice)} / t average` : "No executable quote"}</small><button onClick={() => selectedShip && perform(() => loadCargo(game, selectedShip.id, item.id, marketPurchaseQuantity))} disabled={purchaseQuote.purchasedT + 0.0001 < marketPurchaseQuantity || purchaseQuote.totalCost > game.credits || !selectedShip || selectedShip.status !== "docked" || selectedShip.locationId !== marketLocation.id || !getDesign(selectedShip.designId).compatible.includes(item.id)}>Load {marketPurchaseQuantity.toFixed(1)} t</button></div>
                 </div>;
               })}
@@ -642,17 +637,17 @@ function App() {
                 </div>)}
               </div>
               <div className="market-order-panel">
-              <div className="panel-top"><div><span className="eyebrow">LIMIT ORDER BOOK</span><h2>Trade instructions</h2><p>Buy orders reserve available capital. Sell orders reserve physical company stock. Partial fills remain open until filled, withdrawn or expired.</p></div></div>
+              <div className="panel-top"><div><span className="eyebrow">LIMIT ORDER BOOK</span><h2>Trade instructions</h2><p>Buy orders reserve available capital. Sell orders reserve goods in the shared local stockpile. Partial fills remain open until filled, withdrawn or expired.</p></div></div>
               <div className="market-order-form">
                 <label>COMMODITY<select value={marketOrderCommodity} onChange={(event) => { setMarketOrderCommodity(event.target.value as CommodityId); setMarketOrderLimitPrice(0); }}>{COMMODITIES.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-                <label>SIDE<select value={marketOrderSide} onChange={(event) => setMarketOrderSide(event.target.value as "buy" | "sell")}><option value="buy">Buy · acquire market stock</option><option value="sell">Sell · offer warehouse stock</option></select></label>
+                <label>SIDE<select value={marketOrderSide} onChange={(event) => setMarketOrderSide(event.target.value as "buy" | "sell")}><option value="buy">Buy · acquire market stock</option><option value="sell">Sell · offer local stock</option></select></label>
                 <label>QUANTITY (T)<input type="number" min="0.1" step="0.1" value={marketOrderQuantity} onChange={(event) => setMarketOrderQuantity(Math.max(0.1, Number(event.target.value) || 0.1))}/></label>
                 <label>LIMIT PRICE (CR / T)<input type="number" min="1" step="1" value={Math.round(marketOrderLimit)} onChange={(event) => setMarketOrderLimitPrice(Math.max(1, Number(event.target.value) || 1))}/></label>
                 <button className="action-button primary" onClick={submitMarketOrder}>Place {marketOrderSide} order</button>
               </div>
               <div className="market-order-note"><span>GOOD FOR 7 DAYS</span>{marketOrderSide === "buy"
                 ? <small>Maximum reservation: {currency(marketOrderQuantity * marketOrderLimit)}. Unused funds are returned as the order fills or is withdrawn.</small>
-                : <small>Available warehouse stock: {tonnes(Math.max(0, (marketLocation.companyInventory[marketOrderCommodity] ?? 0) - game.contracts.filter((item) => item.status === "accepted" && item.originId === marketLocation.id && item.commodityId === marketOrderCommodity).reduce((sum, item) => sum + item.quantityT, 0)))}</small>}
+                : <small>Available local stock: {tonnes(getMarketAvailableStock(marketLocation, marketOrderCommodity))}</small>}
               </div>
               <div className="section-line"><span>OPEN ORDERS</span><strong>{marketOrderOpen.length}</strong></div>
               {marketOrderOpen.length === 0 && <p className="empty-note">No open orders at this market.</p>}
@@ -687,9 +682,9 @@ function App() {
               </div>
             </section>
             <aside className="panel account-panel">
-              <span className="eyebrow">COMPANY ACCOUNT</span><h2>Warehouse · {marketLocation.name}</h2>
-              {COMMODITIES.filter((item) => (marketLocation.companyInventory[item.id] ?? 0) > 0).map((item) => <div className="account-row" key={item.id}><span>{item.shortName}</span><strong>{tonnes(marketLocation.companyInventory[item.id])}</strong></div>)}
-              {COMMODITIES.every((item) => (marketLocation.companyInventory[item.id] ?? 0) <= 0) && <p className="empty-note">No company-owned goods at this location.</p>}
+              <span className="eyebrow">MARKET ACCOUNT</span><h2>{marketLocation.name} stockpile</h2>
+              <p className="empty-note">One shared physical stockpile serves local production, population demand, market orders and ship loading. Reserved quantities remain physically here until collection or settlement.</p>
+              <div className="account-row"><span>Buy-order escrow</span><strong>{currency(game.marketOrders.filter((order) => order.ownerCompanyId === "player" && order.side === "buy" && ["open", "partial"].includes(order.status)).reduce((sum, order) => sum + order.escrowedFundsCredits, 0))}</strong></div>
               <div className="account-total"><span>AVAILABLE CAPITAL</span><strong>{currency(game.credits)}</strong></div>
             </aside>
           </div>
@@ -713,24 +708,13 @@ function App() {
               <div className="player-company-pulse">
                 <div><strong>{playerShips.length}</strong><span>FLEET VESSELS</span></div>
                 <div><strong>{fleetInTransit}</strong><span>UNDERWAY</span></div>
-                <div><strong>{tonnes(playerWarehouseTonnes)}</strong><span>WAREHOUSE STOCK</span></div>
+                <div><strong>{tonnes(cargoInTransit)}</strong><span>CARGO ABOARD</span></div>
                 <div><strong>{tonnes(cargoInTransit)}</strong><span>CARGO ABOARD</span></div>
                 <div><strong>{playerPassengersOnboard}</strong><span>PASSENGERS ABOARD</span></div>
                 <div><strong>{playerActiveCargoContracts.length + playerActivePeopleContracts.length}</strong><span>ACTIVE CONTRACTS</span></div>
               </div>
               <div className="player-company-columns">
                 <section>
-                  <div className="section-line"><span>COMPANY WAREHOUSES</span><strong>{game.locations.filter((location) => Object.values(location.companyInventory).some((quantity) => (quantity ?? 0) > 0)).length} LOCATIONS</strong></div>
-                  {game.locations.map((location) => {
-                    const localStock = COMMODITIES.filter((item) => (location.companyInventory[item.id] ?? 0) > 0);
-                    if (localStock.length === 0) return null;
-                    const localTonnes = localStock.reduce((sum, item) => sum + (location.companyInventory[item.id] ?? 0), 0);
-                    return <div className="player-warehouse-row" key={location.id}>
-                      <div><strong>{location.name}</strong><small>{localStock.map((item) => item.shortName + " " + tonnes(location.companyInventory[item.id] ?? 0)).join(" · ")}</small></div>
-                      <b>{tonnes(localTonnes)}</b>
-                    </div>;
-                  })}
-                  {playerWarehouseTonnes <= 0 && <p className="empty-note">No company-owned goods are currently held in local warehouses.</p>}
                   <div className="section-line"><span>SHIPYARD MATERIAL ASSETS</span></div>
                   <div className="player-warehouse-row"><div><strong>Earth shipyard</strong><small>{tonnes(game.shipyardMaterials.metals)} refined metals · {tonnes(game.shipyardMaterials.machinery)} machine parts</small></div><b>{Object.values(game.shipyardStock).reduce((sum, stock) => sum + stock, 0)} completed ships</b></div>
                 </section>
@@ -937,8 +921,8 @@ function App() {
                 <div><strong>{game.contracts.filter((item) => item.status === "completed").length + game.peopleContracts.filter((item) => item.status === "completed").length}</strong><span>COMPLETED</span></div>
               </div>
               <div className="contract-instructions">
-                <div><b>01</b><p><strong>Accept</strong> the offer with a compatible ship docked at the origin. The goods move into company inventory and the destination capacity is reserved.</p></div>
-                <div><b>02</b><p><strong>Collect</strong> the reserved goods. They leave the warehouse and become the vessel's physical manifest.</p></div>
+                <div><b>01</b><p><strong>Accept</strong> the offer with a compatible ship docked at the origin. The goods are reserved in the origin stockpile and destination receiving capacity is reserved.</p></div>
+                <div><b>02</b><p><strong>Collect</strong> the reserved goods. They transfer from the local stockpile into that vessel's independent cargo hold.</p></div>
                 <div><b>03</b><p><strong>Dispatch</strong> the vessel to the named destination before the delivery deadline.</p></div>
                 <div><b>04</b><p><strong>Settle</strong> on arrival. Only accepted cargo is transferred and the colony's escrowed reward is paid.</p></div>
               </div>
