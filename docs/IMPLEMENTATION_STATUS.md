@@ -198,3 +198,8 @@ GitHub Actions run #359 passed at commit `991ad1cf07514e950a39e94630a821dcb0e3a4
 4. Tune vessel performance and freight economics only after observing actual calculated journeys; do not restore fixed route durations to solve balance problems.
 
 Do not promote this branch to Alpha based on build success or interface completeness. The acceptance gate remains the behaviour and playtest evidence defined in §48 of the Master Design Document.
+
+
+## Browser startup regression follow-up
+
+The initial route preview now skips journey calculation when a restored vessel's current location matches the selected route destination. The travel calculator retains its same-origin/destination validation; only the UI preview guards the unconfigured route. Browser reload verification remains outstanding.
