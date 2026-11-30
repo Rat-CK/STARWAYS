@@ -362,6 +362,15 @@ test("shared stock transfer is atomic, conserves mass and rejects overdrafts", (
   const finalMarket = { food: 0 };
   transferCommodity(finalCargo, finalMarket, "food", 1);
   assert.equal(finalCargo.food, 0, "stock accounts retain explicit zero balances");
+
+  const fractionalMarket = { food: 12.123625 };
+  const fractionalWarehouse = { food: 0.000125 };
+  const initialMass = fractionalMarket.food + fractionalWarehouse.food;
+  transferCommodity(fractionalMarket, fractionalWarehouse, "food", 4.5);
+  assert.equal(fractionalMarket.food, 7.623625, "source balances retain sub-kilogram stock precision");
+  assert.equal(fractionalWarehouse.food, 4.500125, "destination balances retain sub-kilogram stock precision");
+  assert.equal(fractionalMarket.food + fractionalWarehouse.food, initialMass,
+    "physical transfers must conserve fractional inventory exactly");
 });
 
 test("market demand policy partitions shortage and respects storage and expansion eligibility", () => {
