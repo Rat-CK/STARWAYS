@@ -73,17 +73,17 @@ export function assessColony(
     }
   }
 
-  for (const facility of observation.facilities) {
-    if (!facility.productionEnabled || facility.condition <= 0 || facility.lastBlockedReason) {
-      risks.push({
-        id: "facility-" + facility.id,
-        severity: facility.condition <= 0 ? "critical" : "warning",
-        subject: facility.name,
-        detail: facility.condition <= 0
-          ? "The facility has failed."
-          : "The facility is not operating normally" + (facility.lastBlockedReason ? ": " + facility.lastBlockedReason + "." : ".")
-      });
-    }
+  for (const capacity of forecast.capacityConstraints) {
+    if (capacity.outputCoveragePercent >= 100) continue;
+    risks.push({
+      id: "capacity-" + capacity.capacityId,
+      severity: capacity.outputCoveragePercent <= 0 ? "critical" : "warning",
+      subject: capacity.capability + " capacity",
+      detail: capacity.outputCoveragePercent <= 0
+        ? "This installed productive capability has no effective rated output; check physical inputs, workforce, energy, deposits and storage."
+        : "This installed productive capability is currently at " + capacity.outputCoveragePercent.toFixed(1)
+          + "% of its configured effective output."
+    });
   }
 
   const indicators = observation.indicators;
