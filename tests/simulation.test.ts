@@ -365,8 +365,8 @@ test("shared stock transfer is atomic, conserves mass and rejects overdrafts", (
   assert.throws(() => transferCommodity(market, destinationStock, "food", 8), /Insufficient physical/);
   assert.equal(market.food, 7.5, "a rejected transfer must not debit its source");
   assert.equal(destinationStock.food, 4.5, "a rejected transfer must not credit its destination");
-  assert.throws(() => transferCommodity(market, warehouse, "food", 0), /greater than zero/);
-  assert.throws(() => transferCommodity(market, warehouse, "food", Number.NaN), /greater than zero/);
+  assert.throws(() => transferCommodity(market, destinationStock, "food", 0), /greater than zero/);
+  assert.throws(() => transferCommodity(market, destinationStock, "food", Number.NaN), /greater than zero/);
   assert.throws(() => transferCommodity(market, market, "food", 1), /same inventory account/);
   assert.equal(market.food, 7.5, "invalid operations must leave the source unchanged");
   assert.equal(destinationStock.food, 4.5, "invalid operations must leave the destination unchanged");
