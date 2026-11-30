@@ -140,11 +140,11 @@ The 0.6.2 branch adds two navigation regression tests. Final CI evidence is pend
 
 | ID | Current status | Evidence / remaining work |
 |---|---|---|
-| TIME-01 | Partial | Minute clock, 1×–4× playback and manual stepping exist; add deterministic clock-control tests. |
-| TIME-02 | Partial | Six-hour processing path exists; add explicit tests for every processing boundary and exactly-once execution. |
-| TIME-03 | Partial | Daily review runs; verify midnight boundary and repeated stepping with scheduler tests. |
+| TIME-01 | Implemented slice (verification pending) | Authoritative 15-minute tick; ×1 is one tick per real second and higher speeds process multiple ticks. Advancement processes every intervening tick; clock-boundary regression coverage added. |
+| TIME-02 | Implemented slice (verification pending) | Production, consumption, extraction, facility batches and market matching now use elapsed time on each 15-minute tick; no six-hour economy cadence remains. |
+| TIME-03 | Implemented slice (verification pending) | Daily reviews remain midnight-aligned jobs on the central 15-minute clock. |
 | TIME-04 | Partial | Weekly colony review exists; add deterministic seven-day boundary and multi-year tests. |
-| TIME-05 | Implemented slice | Ship arrival and contract deadline events execute in the minute loop; test build completion and all event types. |
+| TIME-05 | Implemented slice (verification pending) | Ship arrivals, construction completion, surveys, repairs and order expiry resolve on the first 15-minute tick at or after their due timestamp. |
 | INV-01 | In progress | Market, contract, route, repair and industrial withdrawals use one shared surplus calculation; major market, cargo, contract and delivery movements now use atomic stock transactions. A complete auditable transaction ledger and remaining industrial transaction integration are outstanding. |
 | INV-02 | Implemented slice | Essential reserves derive from local consumption and colony reserve policy, development commitments allocate existing stock, and surplus is the ordinary market/industrial pool. Crisis reallocation and stock-bucket regression coverage are verified; project catalogue integration remains. |
 | WRL-01 | Partial | Physical world profiles and environmental data are present; validate full environmental constraints across all bodies. |
@@ -269,3 +269,18 @@ Implemented slice:
 - Repair initiation is recorded in the existing activity history. Rejected proposals return an explicit reason and do not mutate simulation state.
 - No automatic purchasing, freight booking, construction, surveys, growth action, scheduler integration or save-schema change is included.
 - **Verification pending:** Node.js 24 simulation tests, TypeScript check and production build via CI.
+
+
+## 0.7.5 — Universal 15-minute simulation clock
+
+**Implementation branch:** `feature/0.7.5-universal-15-minute-clock` (based on the 0.7.4 colony-controller branch).
+
+- Replaced the minute-by-minute engine loop with one authoritative 15-minute simulation tick.
+- At Speed ×1, the application processes one 15-minute tick per real-world second; ×2–×4 process the corresponding multiple of ticks.
+- Every intervening tick is processed, including quiet ticks. The engine does not skip to the next event.
+- Ship travel, shipyard construction, surveys, repairs, production batches, extraction, consumption and market matching advance from the same measured elapsed interval.
+- Daily and weekly reviews remain aligned to their calendar boundaries on the central clock. Due events between ticks resolve on the first tick at or after their timestamp.
+- Legacy minute-resolution save timestamps advance to the next quarter-hour boundary; the first interval uses its actual elapsed duration.
+- Manual stepping now starts at +15 minutes; hour/day steps remain composed of 15-minute ticks.
+- **Maintenance design recorded:** deterministic 30-day interval from commissioning and from the previous completed maintenance; Mine 1 baseline example requires one maintenance part per interval. Other facility requirements, technology modifiers and unavailable-stock behaviour remain to be configured.
+- **Verification pending:** Node.js 24 simulation suite, TypeScript check, production build and boundary/event regression tests. No merge.
