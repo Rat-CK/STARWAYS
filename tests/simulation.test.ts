@@ -8,7 +8,7 @@ import { getLocationPositionAU } from "../src/sim/orbits";
 import { getJourneyPosition } from "../src/sim/travel";
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
 import { BODY_ARCHETYPES, assertBodyArchetypeCatalogueValid, getBodyArchetype, getDevelopmentParameters, isCapabilityEligible, selectSeededBodyArchetype, validateBodyArchetypeAssignment } from "../src/sim/bodyArchetypes";
-import { applyFundedDevelopmentWork, calculateDevelopmentReadiness, getRealisedDevelopmentPotentialUnits, installCommittedMachinery, installDeliveredRobotics } from "../src/sim/development";
+import { applyFundedDevelopmentWork, calculateDevelopmentReadiness, calculateLocationDevelopmentReadiness, getRealisedDevelopmentPotentialUnits, installCommittedMachinery, installDeliveredRobotics } from "../src/sim/development";
 import { assertCelestialCatalogueValid, CELESTIAL_BODIES, getCelestialBody, getEconomicLocationsForBody } from "../src/sim/celestialBodies";
 import { centerMapOnPoint, MAX_MAP_ZOOM, MIN_MAP_ZOOM, zoomMapAtPoint } from "../src/components/mapNavigation";
 import { calculateColonyIndicators, evaluateColonyCdl } from "../src/sim/colonies";
@@ -2512,6 +2512,26 @@ test("development readiness reports each support constraint separately", () => {
     infrastructureCapacityUnits: 10, environmentalSupportFactor: 1.1,
     technologySupportFactor: 0.8, logisticsSupportFactor: 0.7
   }), /between 0 and 1/);
+});
+
+test("location development readiness reads population and service capacity without inventing workforce", () => {
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  luna.development = { levelPercent: 10, installedMachineryT: 0, installedRoboticsUnits: 0 };
+  const report = calculateLocationDevelopmentReadiness(luna, DEVELOPMENT_TEST_PARAMETERS, {
+    workforcePersons: 34,
+    infrastructureCapacityUnits: 5,
+    environmentalSupportFactor: 0.4,
+    technologySupportFactor: 0.5,
+    logisticsSupportFactor: 0.6
+  });
+  assert.equal(report.population, 0.12, "population is read from the location");
+  assert.equal(report.services, 0.14, "service capacity is the weakest of housing, life support and services");
+  assert.equal(report.workforce, 0.34, "only explicitly available workers contribute");
+  assert.equal(report.infrastructure, 0.5);
+  assert.equal(report.environment, 0.4);
+  assert.equal(report.machinery, 0);
+  assert.deepEqual(report.limitingFactors, ["machinery"]);
 });
 
 test("development only advances from funded work and a supplied constraint policy", () => {
