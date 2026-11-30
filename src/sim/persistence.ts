@@ -90,7 +90,7 @@ function mergeLocation(seed: Location, value: unknown): Location {
   const old = value;
   const legacyFacilities = Array.isArray(old.facilities)
     ? old.facilities.filter(isLegacyFacilityInstance)
-    : (seed.facilities ?? []);
+    : (seed.legacyFacilitiesForMigration ?? []);
   const savedCapacities = Array.isArray(old.productiveCapacities)
     ? old.productiveCapacities.filter(isProductiveCapacity)
     : migrateFacilitiesToProductiveCapacities(
@@ -122,6 +122,7 @@ function mergeLocation(seed: Location, value: unknown): Location {
   // Legacy facility records are conversion input only. They are never returned
   // to the active simulation or written back into the current save schema.
   delete (merged as unknown as Record<string, unknown>).facilities;
+  delete (merged as unknown as Record<string, unknown>).legacyFacilitiesForMigration;
   delete (merged as unknown as Record<string, unknown>).legacyFacilitiesForMigration;
 
   if (isRecord(old.energy)) {
@@ -321,7 +322,7 @@ export function deserializeGameState(raw: string | null): GameState {
   }
   // Backfill active repair deadlines for saves created before tick scheduling.
   for (const location of fresh.locations) {
-    for (const facility of location.facilities) {
+    for (const facility of location.legacyFacilitiesForMigration ?? []) {
       if (!Number.isSafeInteger(facility.repairCompletesAtTick) || (facility.repairCompletesAtTick ?? -1) < 0) {
         facility.repairCompletesAtTick = isFiniteNumber(facility.repairCompletesAtHours)
           ? Math.max(fresh.simTick, Math.ceil(facility.repairCompletesAtHours * 4 - 1e-9))
