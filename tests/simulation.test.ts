@@ -588,6 +588,7 @@ test("save/load round-trip preserves dynamic world, colony, industry, fleet, fin
     limitPriceCreditsPerT: 1200,
     createdAtHours: 40,
     expiresAtHours: 200,
+    expiresAtTick: 800,
     status: "partial" as const,
     escrowedFundsCredits: 2400
   };
@@ -1594,8 +1595,8 @@ test("simultaneous carriers share a scarce colony procurement order proportional
   const rivalAfter = arrived.companies.find((item) => item.id === "helios-freight")!;
 
   assert.equal(settled.status, "filled");
-  assert.equal(deliveredLuna.inventory.food, 3.998,
-    "both deliveries settle proportionally before one 15-minute interval of local consumption");
+  assert.equal(deliveredLuna.inventory.food, order.quantityT - deliveredLuna.consumptionPerDay.food / 96,
+    "both deliveries settle proportionally, then exactly one 15-minute interval of local consumption is applied");
   assert.equal(deliveredPlayer.cargo.food ?? 0, 0);
   assert.equal(deliveredRival.cargo.food ?? 0, 0);
   assert.equal(arrived.credits, playerCredits + 2 * order.limitPriceCreditsPerT);
