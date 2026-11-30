@@ -1,3 +1,24 @@
+## Stage 2 — Productive capacities
+
+**Branch:** `feature/0.8-aggregate-productive-capacity`  
+**Status:** Aggregate capacity investment and seed compatibility foundation implemented; active production remains on the legacy path until Stage 3.
+
+Implemented:
+- Added aggregate investment-project state and lifecycle without per-building identities: planning, partial/full funding, local materials-ready, construction, ready-to-commission, commissioned and cancelled.
+- Projects explicitly state capital, required physical commodities, workforce-day construction requirement and target capacity. The capacity blueprint carries rated/effective outputs, inputs, energy, workforce and capability.
+- Funding deducts real credits from either the player account or colony available capital; partial funding cannot unlock materials or construction.
+- Project materials are preflighted and reserved atomically from the destination's local unreserved stock. No freight, remote inventory access or automatic shipment is performed.
+- Construction advances only through supplied worker-days. Commissioning consumes reserved materials and installs an aggregate capacity with its actual commissioning tick, installed material mass and committed capital value.
+- Cancellation releases material allocations and refunds committed funding.
+- Seed creation performs a one-time conversion of the seven Luna legacy installations into aggregate capacity records. The seven facility records remain unchanged as a temporary compatibility source; the six-hour engine continues executing only the legacy route until Stage 3.
+- Fixed development reservation updates so they preserve any simultaneous market and freight reservations in the same stock account.
+
+Remaining:
+- Move production, extraction and energy/workforce/input/storage constraints to the aggregate engine in Stage 3; do not execute the seed mirror before then.
+- Populate class-specific capacity potential and investment cost/rates only when workbook OPEN parameters are agreed.
+- Connect development progress and installed machinery/robotics to capacity installation through explicit funded projects; no implicit progress.
+- Persistence of project/capacity/development state is Stage 7; market/logistics UI and autonomous controller integration remain later stages.
+
 ## Stage 1 — Development model
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
@@ -14,7 +35,7 @@ Implemented:
 
 Remaining:
 - Populate class-specific development requirements only after balancing the workbook's OPEN values.
-- Connect already-funded development work to the investment-project execution path introduced in Stage 2 and the scheduled economic processing.
+- Connect already-funded development work to the investment-project execution path introduced in Stage 2 and the scheduled economic processing; project funding and material reservation are now represented, while development-percentage allocation remains a separate workbook-open policy.
 - Populate class-level parameters only after numerical balance decisions are agreed; the current OPEN values are not guessed.
 - Complete robotics production/delivery, modifiers and replacement/maintenance policy as the capacity/production model is completed.
 - Add player inspection/command surfaces; persistence migration is Stage 7.
