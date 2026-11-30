@@ -2188,6 +2188,22 @@ test("market and colony procurement expiries migrate to integer due ticks", () =
   assert.equal(restored.colonyProcurementOrders[0].expiresAtTick, 192);
 });
 
+test("legacy in-flight ships and shipyard orders migrate to due ticks", () => {
+  const initial = createInitialState();
+  const legacy = JSON.parse(serializeGameState(initial)) as Record<string, any>;
+  const ship = legacy.ships.find((item: any) => item.id === "SW-001");
+  ship.status = "in_transit";
+  ship.destinationId = "luna-surface";
+  ship.journeyRemainingHours = 37.5;
+  ship.journeyTotalHours = 96;
+  delete ship.journeyArrivalTick;
+  legacy.productionOrders = [{ id: "ORD-LEGACY", designId: "light-courier", remainingHours: 36, totalHours: 72 }];
+  const restored = deserializeGameState(JSON.stringify(legacy));
+  const restoredShip = restored.ships.find((item) => item.id === "SW-001")!;
+  assert.equal(restoredShip.journeyArrivalTick, 37.5 * 4);
+  assert.equal(restored.productionOrders[0].completesAtTick, 36 * 4);
+});
+
 test("cargo and workforce contract deadlines migrate to authoritative ticks", () => {
   const initial = createInitialState();
   const legacy = JSON.parse(serializeGameState(initial)) as Record<string, any>;
