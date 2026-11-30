@@ -334,7 +334,7 @@ test("AI sell orders cross player buy orders from the shared stockpile", () => {
   assert.ok(aiAsk, "AI posts a sell order into the shared market");
   assert.equal(aiAsk.status, "filled");
   assert.equal(buyerShip.cargo.food, 1, "player vessel collects the AI-listed physical goods");
-  assert.ok(crossed.credits < playerCreditsBefore, "player funds settle against the AI sale");
+  assert.equal(crossed.credits, playerCreditsBefore, "the escrowed buy-order funds settle once, without a second debit");
   assert.ok(seller.credits > helios.credits, "the AI receives the sale proceeds");
   assert.equal(crossed.locations.find((item) => item.id === earth.id)!.inventory.food, 0.5);
 });
