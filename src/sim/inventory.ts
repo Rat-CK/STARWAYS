@@ -87,7 +87,7 @@ export function reserveDevelopmentStock(
     throw new Error("Insufficient surplus stock to make this development commitment.");
   }
   location.stockAllocations ??= {};
-  const current = location.stockAllocations[commodityId] ?? {};
+  const current = location.stockAllocations[commodityId] ?? { developmentCommittedT: 0 };
   location.stockAllocations[commodityId] = {
     ...current,
     developmentCommittedT: round3(nonNegative(current.developmentCommittedT) + quantity)
