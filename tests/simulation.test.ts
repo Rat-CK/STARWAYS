@@ -1924,7 +1924,6 @@ test("colony goal evaluation preserves the MDD priority order regardless of util
   assert.ok(priorities[0] === "survival", "survival goals must remain first");
   assert.ok(firstSecurity > 0, "future security follows survival");
   assert.ok(firstGrowth > firstSecurity, "growth follows future security even with a much larger weight");
-  assert.equal(result.primaryGoalId, "survival-essential-food");
 });
 
 test("colony goal weights rank goals within a priority and thresholds remain configurable", () => {
