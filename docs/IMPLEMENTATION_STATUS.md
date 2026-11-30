@@ -1,3 +1,23 @@
+## Stage 6 — Autonomous Colony Controller rebuild
+
+**Branch:** `feature/0.8-aggregate-productive-capacity`  
+**Status:** Controller observation, assessment, goal evaluation, planning and bounded proposal execution rebuilt around aggregate capacities; verified under Node.js 24.
+
+Implemented:
+- Observation snapshots aggregate productive capacities, in-progress capacity projects and settlement development assets; it no longer snapshots facility instances.
+- Forecasting reports effective versus rated output by aggregate capability and combined workforce requirement.
+- Assessment and goal evaluation identify stopped/degraded capability records, not failed individual buildings.
+- The survival → security → growth hierarchy and deterministic configured priority ordering are retained. Capacity continuity is a survival-class goal.
+- Planner checks local input surplus, workforce, energy, storage, finite resources and in-progress project status before recommending a capacity review or development project.
+- Execution rejects stale plans and records only planning-state aggregate capacity proposals from explicit blueprints. It does not spend capital, reserve stock, advance construction or dispatch freight. Funding and construction remain explicit project lifecycle actions.
+
+**Verification:** GitHub Actions run #740 at commit `57cc95cfe45ebf917028dd8a77b65695a5ce30ca` passed all 112/112 simulation tests, TypeScript type-check and Vite production build under Node.js 24.
+
+Remaining:
+- Integrate controller decisions with a configurable investment/budget policy only after capital reserve thresholds and class cost values are agreed.
+- Add controller evaluation to the intended strategic-review cadence after verifying no duplicate autonomous procurement/repair actions remain.
+- Stage 7 save migration must convert older facility-only saves before removing the legacy facility repair/data compatibility layer.
+
 ## Stage 5 — Colony Development Level rebuild
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
