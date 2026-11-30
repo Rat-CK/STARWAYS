@@ -20,6 +20,7 @@ import { findCrossCompanyMatches } from "../src/sim/marketOrderMatching";
 import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, reserveCompanyWarehouseStock } from "../src/sim/companyWarehouse";
 import type { GameState } from "../src/sim/types";
 import { addTicks, assertValidSimTick, durationHoursToTicks, SIM_TICKS_PER_DAY, SIM_TICKS_PER_WEEK, SIM_TICKS_PER_30_DAYS } from "../src/sim/time";
+import { refreshNextCargoContractDeadlineTick } from "../src/sim/contracts";
 
 test("map zoom preserves the world point beneath its screen anchor", () => {
   const viewport = { width: 1200, height: 800 };
@@ -527,6 +528,7 @@ test("cargo deadlines resolve on their first due tick, even between daily review
   // Cargo delivery windows may fall between calendar review boundaries.
   contract.pickupDeadlineTick = initial.simTick + 1;
   contract.pickupDeadlineHours = initial.simHours + 0.25;
+  refreshNextCargoContractDeadlineTick(initial);
   const ship = initial.ships.find((item) => item.id === "SW-001")!;
   const accepted = acceptCargoContract(initial, contract.id, ship.id);
   const expired = advanceMinutes(accepted, 15);
@@ -543,6 +545,7 @@ test("cargo deadlines resolve on their first due tick, even between daily review
 
 test("save/load round-trip preserves dynamic world, colony, industry, fleet, finance and contract state", () => {
   const state = createInitialState();
+  state.simTick = 386;
   state.simHours = 96.5;
   state.credits = 487_250;
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
@@ -1572,6 +1575,7 @@ test("simultaneous carriers share a scarce colony procurement order proportional
     ship.journeyPlan = plan;
     ship.journeyElapsedHours = plan.totalHours - 1;
     ship.journeyRemainingHours = 1;
+    ship.journeyArrivalTick = funded.simTick + 4;
     ship.journeyTotalHours = plan.totalHours;
     ship.cargo.food = 2;
     ship.routeOrder = undefined;
