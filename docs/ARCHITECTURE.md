@@ -14,7 +14,9 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 - `src/sim/worlds.ts` — authored physical body instances, explicit archetype/class assignments, environmental class validation and terraformability metadata. Environmental class remains independent from body family/class.
 - `src/sim/colonies.ts` — aggregate population updates, six colony-capability indicators and CDL evaluation.
 - `src/sim/economy.ts` — legacy facility definitions/recipes (migration source), deposit life profiles and resource-lifespan helpers.
-- `src/sim/productiveCapacity.ts` — one-time conversion of legacy installations into aggregate productive-capacity records; not yet the active production engine.
+- `src/sim/productiveCapacity.ts` — one-time conversion of legacy installations into aggregate productive-capacity records; the source adapter for seeded and saved capability catalogues.
+- `src/sim/capacityProduction.ts` — deterministic six-hour aggregate production: capability priority, maturation, labour/energy/input/storage limits, and per-deposit extraction allowances. The active path does not execute legacy facility records.
+- `src/sim/colonies.ts` — population-scaled consumption refresh from explicit per-person rates; unset commodity rates retain the authored daily baseline.
 - `src/sim/productiveCapacityProjects.ts` — aggregate capability investment projects: explicit capital funding, local physical-material reservation, worker-day construction, commissioning into a capacity record and cancellation/refunds. It does not dispatch freight or create buildings.
 - `src/sim/markets.ts` — marginal purchase quotes and proportional same-minute delivery allocation.
 - `src/sim/marketOrderMatching.ts` — pure deterministic cross-company price-time matching; settlement remains in the engine.
@@ -44,6 +46,16 @@ This is a domain/calculation foundation, not yet the scheduled project execution
 A proposed aggregate capability is stored as a `ProductiveCapacityProject`, not an individual building. Project creation only records the proposal. Capital is explicitly funded from either player credits or the colony's available-capital account. Materials are reserved from the destination location's already-present unreserved physical stock; this workflow never sends goods between locations. Construction advances only from explicitly allocated worker-days. Commissioning consumes the project's reserved tonnes and creates the aggregate `ProductiveCapacity` record with its installation tick, installed material mass and committed capital. Cancellation releases reserved stock and refunds committed capital.
 
 Seed creation currently produces a one-time aggregate mirror of the existing legacy installations. This is a compatibility bridge only: legacy facility instances remain present and the six-hour simulation still executes their existing production path. Do not execute both representations. Stage 3 will move production over to the aggregate capacities before legacy facility records are removed in Stage 7.
+
+## Aggregate production and population demand — Stage 3
+
+Locations with a `productiveCapacities` catalogue execute the aggregate production path on the existing six-hour economic cadence. The engine sorts capabilities deterministically by configured priority and stable capacity ID; it shares available contract/rotational workforce and energy across capacities, applies maturation, and constrains production by unreserved physical inputs, discovered deposit reserves and per-interval annual extraction limits, and output storage. Feedstock consumption is debited only after the capacity's operating constraints are resolved. A capacity that cannot run does not consume its allocated workforce, leaving those workers available to later priorities.
+
+Population demand is refreshed from explicit per-person rates when present. Earth rates preserve the authored aggregate baseline at the starting population. Luna's configured food, water and medicine rates scale with its population; commodities without agreed per-person rates retain their authored daily demand. Population consumption is fulfilled before production and can reallocate development-committed stock under the existing essential-reserve protection rule. Industrial production inputs, by contrast, can only consume unreserved surplus.
+
+Energy generation is location-level `EnergyProfile` data. Luna's existing 50 MWh/week solar supply is carried by its energy profile rather than executed from a solar-farm facility. The seeded legacy facility mirror remains data during migration only. Locations with an absent `productiveCapacities` property still use the pre-migration facility engine until Stage 7 save migration; do not remove that compatibility path before saved states are upgraded. Seeded `productionPerDay` remains an external/baseline supply only for commodities without an aggregate capacity output; it cannot override a stopped capacity for a commodity that has one.
+
+The handover's long-run behaviour is now a regression: advancing the initial scenario 696 days to 27 November 2081 leaves Luna below seven days of food and water demand and with a declining population. This is an intentional shortage, not a test failure.
 
 ## Time model
 
