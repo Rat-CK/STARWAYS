@@ -85,6 +85,7 @@ function mergeLocation(seed: Location, value: unknown): Location {
       }
     }
   }
+  delete (merged as unknown as Record<string, unknown>).companyInventory;
   normaliseStockAllocations(merged);
   if (!isFiniteNumber(old.population)) merged.population = seed.population;
   if (old.name === undefined) merged.name = seed.name;
