@@ -212,6 +212,8 @@ Remaining:
 - Current campaign saves use schema 19. Older facility-only saves are converted once, and unfinished legacy batch inputs are restored to physical stock without inventing partial output.
 - The active engine and colony interface no longer depend on facility instances. The empty compatibility property remains only for the migration window.
 
+> **Historical implementation log:** Sections below this marker record earlier branch snapshots and are retained for traceability. They are not the current implementation status. For the current aggregate-capacity architecture, persistence schema, verification and outstanding acceptance items, use Stages 0–8 above and `docs/ARCHITECTURE.md`.
+
 ## 0.7.6 — Authoritative SimTick migration (in progress)
 
 **Implementation branch:** `feature/0.7.6-authoritative-sim-ticks`
