@@ -244,6 +244,7 @@ test("each ship cargo hold is an independent physical inventory", () => {
 test("local stock reservations do not move goods and are released independently", () => {
   const state = createInitialState();
   const earth = state.locations.find((item) => item.id === "earth-surface")!;
+  earth.consumptionPerDay.food = 0;
   const before = earth.inventory.food;
   reserveLocalStock(earth, "food", 2, "marketReservedT");
   reserveLocalStock(earth, "food", 3, "freightReservedT");
@@ -322,14 +323,17 @@ test("AI buy orders wait for an assigned vessel and collect goods into that ship
   earth.marketNeeds.food = { emergencyDemandT: 0, expansionDemandT: 0, operationalDemandT: 0, reserveTargetT: 0, storageCapacityT: 10000 };
   const food = COMMODITIES.find((item) => item.id === "food")!;
   const listed = placeMarketOrder(initial, earth.id, "food", "sell", 1, Math.round(food.basePrice * 1.1));
-  const beforeStock = listed.locations.find((item) => item.id === earth.id)!.inventory.food;
+  const baselineState = structuredClone(listed);
+  baselineState.companies.forEach((company) => { company.active = false; });
+  const baseline = advanceHours(baselineState, 24);
   const crossed = advanceHours(listed, 24);
   const rivalBid = crossed.marketOrders.find((order) => order.ownerCompanyId === helios.id && order.side === "buy" && order.commodityId === "food");
   const rivalShip = crossed.ships.find((ship) => ship.id === "HF-001")!;
   assert.ok(rivalBid, "AI buyers use the same buy order book");
   assert.ok((rivalShip.cargo.food ?? 0) > 0, "the purchased goods enter the assigned ship directly");
   assert.equal(crossed.locations.find((item) => item.id === earth.id)!.inventory.food,
-    beforeStock - (rivalShip.cargo.food ?? 0), "physical stock leaves the planetary inventory exactly once");
+    baseline.locations.find((item) => item.id === earth.id)!.inventory.food - (rivalShip.cargo.food ?? 0),
+    "the buyer's ship pickup is the only difference from the same economic interval without active carriers");
 });
 
 test("AI buy orders remain funded without a separate warehouse or storage capacity", () => {
@@ -355,10 +359,10 @@ test("shared stock transfer is atomic, conserves mass and rejects overdrafts", (
   assert.equal(transferCommodity(market, destinationStock, "food", 4.5), 4.5);
   assert.equal(market.food, 7.5);
   assert.equal(destinationStock.food, 4.5);
-  assert.equal(market.food + warehouse.food, 12);
-  assert.throws(() => transferCommodity(market, warehouse, "food", 8), /Insufficient physical/);
+  assert.equal(market.food + destinationStock.food, 12);
+  assert.throws(() => transferCommodity(market, destinationStock, "food", 8), /Insufficient physical/);
   assert.equal(market.food, 7.5, "a rejected transfer must not debit its source");
-  assert.equal(warehouse.food, 4.5, "a rejected transfer must not credit its destination");
+  assert.equal(destinationStock.food, 4.5, "a rejected transfer must not credit its destination");
   assert.throws(() => transferCommodity(market, warehouse, "food", 0), /greater than zero/);
   assert.throws(() => transferCommodity(market, warehouse, "food", Number.NaN), /greater than zero/);
   assert.throws(() => transferCommodity(market, market, "food", 1), /same inventory account/);
@@ -675,7 +679,7 @@ test("legacy save migration keeps saved stocks and time without inventing new-ga
   const earth = restored.locations.find((location) => location.id === "earth-surface")!;
   const luna = restored.locations.find((location) => location.id === "luna-surface")!;
 
-  assert.equal(restored.schemaVersion, 17);
+  assert.equal(restored.schemaVersion, 18);
   assert.equal(restored.simHours, 48);
   assert.equal(restored.credits, 12_345);
   assert.equal(earth.inventory.food, 125);
@@ -1205,7 +1209,6 @@ test("sell orders reserve physical company stock and partially settle only eligi
   const initial = createInitialState();
   const earth = initial.locations.find((location) => location.id === "earth-surface")!;
   earth.inventory.food = 2;
-  earth.inventory.food = 0;
   earth.consumptionPerDay.food = 0;
   earth.productionPerDay.food = 0;
   earth.marketNeeds.food = {
@@ -1763,7 +1766,7 @@ test("player purchases and freight contracts cannot strip essential reserves or 
   const excessivePickup = Math.ceil((foodAvailable + 0.1) / slot) * slot;
   assert.throws(
     () => loadCargo(state, ship.id, "food", excessivePickup),
-    /available stock/
+    /unreserved stock/
   );
   const smallPurchase = loadCargo(state, ship.id, "food", slot);
   assert.equal(smallPurchase.locations.find((location) => location.id === luna.id)!.inventory.food, luna.inventory.food - slot);
