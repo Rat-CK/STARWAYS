@@ -296,6 +296,23 @@ export function deserializeGameState(raw: string | null): GameState {
         fresh.companies.push(item as unknown as typeof fresh.companies[number]);
       }
     }
+    // Also migrate legacy fields for non-seeded firms retained by older saves.
+    fresh.companies = fresh.companies.map((company) => {
+      const legacy = company as typeof company & { warehouseInventory?: Record<string, Partial<Record<CommodityId, number>>> };
+      for (const [locationId, stock] of Object.entries(legacy.warehouseInventory ?? {})) {
+        const location = fresh.locations.find((item) => item.id === locationId);
+        if (!location || !isRecord(stock)) continue;
+        for (const [id, amount] of Object.entries(stock)) {
+          if (COMMODITY_IDS.has(id) && isFiniteNumber(amount) && amount > 0) {
+            const commodityId = id as CommodityId;
+            location.inventory[commodityId] = (location.inventory[commodityId] ?? 0) + amount;
+          }
+        }
+      }
+      const { warehouseInventory: _warehouseInventory, warehouseCapacityT: _warehouseCapacityT,
+        warehouseAverageCostCreditsPerT: _warehouseAverageCostCreditsPerT, ...cleanCompany } = company as typeof company & Record<string, unknown>;
+      return cleanCompany as typeof company;
+    });
   }
 
   if (Array.isArray(saved.ships)) {
