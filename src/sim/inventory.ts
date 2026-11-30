@@ -2,6 +2,7 @@ import type { CommodityId, Location } from "./types";
 
 const ESSENTIAL_COMMODITIES = new Set<CommodityId>(["food", "water", "medicine"]);
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
+const round6 = (value: number) => Math.round((value + Number.EPSILON) * 1_000_000) / 1_000_000;
 
 export interface LocationStockBuckets {
   physicalT: number;
@@ -124,27 +125,31 @@ export function consumeLocalDemandStock(
   commodityId: CommodityId,
   requestedT: number
 ): { consumedT: number; reallocatedDevelopmentT: number } {
-  const requested = round3(nonNegative(requestedT));
-  const buckets = getStockBuckets(location, commodityId);
-  const uncommittedT = Math.max(0, buckets.physicalT - buckets.developmentCommittedT);
+  // The economy advances in 15-minute intervals. Keep internal physical
+  // stock to gram precision so sub-kilogram consumption is accumulated rather
+  // than rounded up/down independently on every tick.
+  const requested = round6(nonNegative(requestedT));
+  const physicalT = nonNegative(location.inventory[commodityId]);
+  const recordedDevelopmentT = nonNegative(location.stockAllocations?.[commodityId]?.developmentCommittedT);
+  const uncommittedT = Math.max(0, physicalT - recordedDevelopmentT);
   const canReallocateForContinuity = ESSENTIAL_COMMODITIES.has(commodityId);
-  const consumableT = canReallocateForContinuity ? buckets.physicalT : uncommittedT;
-  const consumedT = round3(Math.min(requested, consumableT));
+  const consumableT = canReallocateForContinuity ? physicalT : uncommittedT;
+  const consumedT = round6(Math.min(requested, consumableT));
   const crisisReleaseT = canReallocateForContinuity
-    ? round3(Math.min(buckets.developmentCommittedT, Math.max(0, consumedT - uncommittedT)))
+    ? round6(Math.min(recordedDevelopmentT, Math.max(0, consumedT - uncommittedT)))
     : 0;
-  const remainingPhysicalT = round3(Math.max(0, buckets.physicalT - consumedT));
+  const remainingPhysicalT = round6(Math.max(0, physicalT - consumedT));
   let reallocatedDevelopmentT = crisisReleaseT;
 
   if (canReallocateForContinuity && location.stockAllocations?.[commodityId]) {
     // Any project allocation that no longer fits above the essential reserve
     // becomes essential continuity stock rather than a phantom commitment.
-    const remainingRecorded = nonNegative(location.stockAllocations[commodityId]?.developmentCommittedT);
+    const remainingRecorded = recordedDevelopmentT;
     const allowedDevelopmentT = Math.max(0, remainingPhysicalT - getEssentialReserveTargetT(location, commodityId));
     const nextRecorded = Math.min(Math.max(0, remainingRecorded - crisisReleaseT), allowedDevelopmentT);
     const additionalRelease = Math.max(0, remainingRecorded - crisisReleaseT - nextRecorded);
-    location.stockAllocations[commodityId] = { developmentCommittedT: round3(nextRecorded) };
-    reallocatedDevelopmentT = round3(crisisReleaseT + additionalRelease);
+    location.stockAllocations[commodityId] = { developmentCommittedT: round6(nextRecorded) };
+    reallocatedDevelopmentT = round6(crisisReleaseT + additionalRelease);
   } else if (crisisReleaseT > 0) {
     releaseDevelopmentStock(location, commodityId, crisisReleaseT);
   }
