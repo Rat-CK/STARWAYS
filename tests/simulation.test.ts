@@ -2015,8 +2015,7 @@ test("colony planner does not assume missing suppliers, funds or transport", () 
 test("colony planner rejects an evaluation from a different location", () => {
   const state = createInitialState();
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
-  const mars = state.locations.find((location) => location.id === "mars-surface")!;
   const lunaObservation = observeColony(state, luna.id)!;
-  const marsEvaluation = evaluateColonyGoals(observeColony(state, mars.id)!);
-  assert.throws(() => planColonyGoals(lunaObservation, marsEvaluation), /does not match/);
+  const mismatchedEvaluation = { ...evaluateColonyGoals(lunaObservation), locationId: "different-colony" };
+  assert.throws(() => planColonyGoals(lunaObservation, mismatchedEvaluation), /does not match/);
 });
