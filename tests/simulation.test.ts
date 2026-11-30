@@ -598,6 +598,8 @@ test("save/load round-trip preserves dynamic world, colony, industry, fleet, fin
   const restoredContract = restored.contracts.find((item) => item.id === contract.id)!;
 
   assert.equal(restored.schemaVersion, state.schemaVersion);
+  assert.equal(restored.peopleContracts.find((item) => item.id === peopleContract.id)!.workEndsAtTick,
+    Math.ceil(peopleContract.workEndsAtHours! * 4 - 1e-9));
   assert.equal(restored.simHours, 96.5);
   assert.equal(restored.credits, 487_250);
   assert.equal(restoredLuna.inventory.food, 17.25);
@@ -2184,6 +2186,26 @@ test("market and colony procurement expiries migrate to integer due ticks", () =
   assert.equal(restored.marketOrders[0].expiresAtTick, 96);
   assert.equal(restored.nextMarketOrderExpiryTick, 96);
   assert.equal(restored.colonyProcurementOrders[0].expiresAtTick, 192);
+});
+
+test("cargo and workforce contract deadlines migrate to authoritative ticks", () => {
+  const initial = createInitialState();
+  const legacy = JSON.parse(serializeGameState(initial)) as Record<string, any>;
+  legacy.contracts = legacy.contracts.map((contract: any) => {
+    const { pickupDeadlineTick, deliveryDeadlineTick, ...old } = contract;
+    return old;
+  });
+  legacy.peopleContracts = legacy.peopleContracts.map((contract: any) => {
+    const { departureDeadlineTick, arrivalDeadlineTick, workEndsAtTick, ...old } = contract;
+    return old;
+  });
+  const restored = deserializeGameState(JSON.stringify(legacy));
+  const cargo = restored.contracts[0];
+  const people = restored.peopleContracts[0];
+  assert.equal(cargo.pickupDeadlineTick, Math.ceil(cargo.pickupDeadlineHours * 4 - 1e-9));
+  assert.equal(cargo.deliveryDeadlineTick, Math.ceil(cargo.deliveryDeadlineHours * 4 - 1e-9));
+  assert.equal(people.departureDeadlineTick, Math.ceil(people.departureDeadlineHours * 4 - 1e-9));
+  assert.equal(people.arrivalDeadlineTick, Math.ceil(people.arrivalDeadlineHours * 4 - 1e-9));
 });
 
 test("facility repair completion is resolved by its due SimTick", () => {
