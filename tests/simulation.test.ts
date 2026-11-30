@@ -2291,7 +2291,6 @@ test("economic processing retains its six-hour cadence while SimTick advances ev
   const initial = createInitialState();
   const luna = initial.locations.find((location) => location.id === "luna-surface")!;
   const startingFood = luna.inventory.food;
-  const dailyFoodUse = luna.consumptionPerDay.food;
 
   const beforeEconomicBoundary = advanceMinutes(initial, (SIM_TICKS_PER_SIX_HOURS - 1) * 15);
   const beforeLuna = beforeEconomicBoundary.locations.find((location) => location.id === luna.id)!;
