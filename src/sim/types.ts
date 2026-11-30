@@ -421,6 +421,8 @@ export interface MarketOrder {
   limitPriceCreditsPerT: number;
   createdAtHours: number;
   expiresAtHours: number;
+  /** Authoritative market-order expiry deadline. */
+  expiresAtTick?: number;
   status: "open" | "partial" | "filled" | "cancelled" | "expired";
   /** Buy orders reserve credits; sell orders reserve the matching physical tonnes in this record. */
   escrowedFundsCredits: number;
@@ -441,6 +443,8 @@ export interface ColonyProcurementOrder {
   limitPriceCreditsPerT: number;
   createdAtHours: number;
   expiresAtHours: number;
+  /** Authoritative colony procurement expiry deadline. */
+  expiresAtTick?: number;
   status: ColonyProcurementOrderStatus;
   escrowedFundsCredits: number;
 }
@@ -460,12 +464,12 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 15;
+  schemaVersion: 16;
   marketPriceHistory: import("./marketHistory").MarketPriceHistory;
   marketTrades: MarketTrade[];
   nextMarketTradeNumber: number;
-  /** Cached next market-order expiry; negative means no active expiry is scheduled. */
-  nextMarketOrderExpiryHours?: number;
+  /** Cached next market-order expiry tick; negative means no active expiry is scheduled. */
+  nextMarketOrderExpiryTick?: number;
   /** Authoritative integer simulation clock; one tick equals 15 game minutes. */
   simTick: number;
   /** Derived compatibility/presentation value in game hours. */
