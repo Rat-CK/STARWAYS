@@ -716,7 +716,7 @@ function App() {
               <div className="player-company-columns">
                 <section>
                   <div className="section-line"><span>SHIPYARD MATERIAL ASSETS</span></div>
-                  <div className="player-warehouse-row"><div><strong>Earth shipyard</strong><small>{tonnes(game.shipyardMaterials.metals)} refined metals · {tonnes(game.shipyardMaterials.machinery)} machine parts</small></div><b>{Object.values(game.shipyardStock).reduce((sum, stock) => sum + stock, 0)} completed ships</b></div>
+                  <div className="player-asset-row"><div><strong>Earth shipyard</strong><small>{tonnes(game.shipyardMaterials.metals)} refined metals · {tonnes(game.shipyardMaterials.machinery)} machine parts</small></div><b>{Object.values(game.shipyardStock).reduce((sum, stock) => sum + stock, 0)} completed ships</b></div>
                 </section>
                 <section>
                   <div className="section-line"><span>FLEET & CURRENT ASSIGNMENTS</span><strong>{playerShips.length} SHIPS</strong></div>
