@@ -334,15 +334,24 @@ export function deserializeGameState(raw: string | null): GameState {
   if (Array.isArray(saved.surveyMissions)) {
     const unique = new Map<string, ResourceSurveyMission>();
     for (const item of saved.surveyMissions) if (isResourceSurveyMission(item) && !unique.has(item.id)) unique.set(item.id, item);
-    fresh.surveyMissions = [...unique.values()].map((mission) => ({
-      ...mission,
-      completesAtTick: Number.isSafeInteger(mission.completesAtTick) && (mission.completesAtTick ?? -1) >= 0
-        ? mission.completesAtTick
-        : Math.max(fresh.simTick, Math.ceil(mission.completesAtHours * 4 - 1e-9)),
-      resolvedAtTick: Number.isSafeInteger(mission.resolvedAtTick) && (mission.resolvedAtTick ?? -1) >= 0
+    fresh.surveyMissions = [...unique.values()].map((mission) => {
+      const resolvedAtTick = Number.isSafeInteger(mission.resolvedAtTick) && (mission.resolvedAtTick ?? -1) >= 0
         ? mission.resolvedAtTick
-        : mission.resolvedAtHours !== undefined ? Math.max(0, Math.ceil(mission.resolvedAtHours * 4 - 1e-9)) : undefined
-    }));
+        : mission.resolvedAtHours !== undefined
+          ? Math.max(0, Math.ceil(mission.resolvedAtHours * 4 - 1e-9))
+          : undefined;
+      const restoredMission: ResourceSurveyMission = {
+        ...mission,
+        completesAtTick: Number.isSafeInteger(mission.completesAtTick) && (mission.completesAtTick ?? -1) >= 0
+          ? mission.completesAtTick
+          : Math.max(fresh.simTick, Math.ceil(mission.completesAtHours * 4 - 1e-9))
+      };
+      // Undefined optional fields should remain absent, matching the original
+      // active mission shape and avoiding save/load-only state differences.
+      if (resolvedAtTick !== undefined) restoredMission.resolvedAtTick = resolvedAtTick;
+      else delete restoredMission.resolvedAtTick;
+      return restoredMission;
+    });
   }
 function isMarketTrade(value: unknown): value is MarketTrade {
   if (!isRecord(value)) return false;
