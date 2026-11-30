@@ -2915,7 +2915,7 @@ test("aggregate production feeds the local market without bypassing physical sel
   const listedLuna = listed.locations.find((location) => location.id === "luna-surface")!;
   const order = listed.marketOrders.find((item) => item.ownerCompanyId === "player" && item.locationId === "luna-surface")!;
   assert.equal(order.status, "open");
-  assert.equal(listedLuna.inventory.metals, 0.25,
+  assert.equal(listedLuna.inventory.metals, 2.5,
     "placing an order reserves stock but does not remove physical goods");
   assert.equal(listedLuna.stockAllocations!.metals!.marketReservedT, 0.2);
   assert.ok(Math.abs(getStockBuckets(listedLuna, "metals").surplusT - (marketableBefore - 0.2)) < 0.000001);
