@@ -90,19 +90,25 @@ export function observeColonyLocation(state: GameState, location: Location): Col
       storageMwh: location.energy.storageMwh,
       storageCapacityMwh: location.energy.storageCapacityMwh
     } : undefined,
-    facilities: location.facilities.map((facility) => ({
-      id: facility.id,
-      name: facility.name,
-      definitionId: facility.definitionId,
-      condition: facility.condition,
-      productionEnabled: facility.productionEnabled,
-      operatingMode: facility.operatingMode,
-      staffedWorkers: facility.staffedWorkers,
-      failureStartedAtHours: facility.failureStartedAtHours,
-      replacementPartsRequiredT: facility.replacementPartsRequiredT,
-      repairCompletesAtHours: facility.repairCompletesAtHours,
-      lastBlockedReason: facility.lastBlockedReason
+    productiveCapacities: (location.productiveCapacities ?? []).map((capacity) => ({
+      ...capacity,
+      baseOutputPerDay: { ...capacity.baseOutputPerDay },
+      effectiveOutputPerDay: { ...capacity.effectiveOutputPerDay },
+      inputPerDay: { ...capacity.inputPerDay }
     })),
+    capacityProjects: (location.productiveCapacityProjects ?? []).map((project) => ({
+      id: project.id,
+      capacityId: project.capacity.id,
+      capability: project.capacity.capability,
+      status: project.status,
+      requiredCapitalCredits: project.requiredCapitalCredits,
+      fundedCapitalCredits: project.fundedCapitalCredits,
+      requiredMaterialT: { ...project.requiredMaterialT },
+      reservedMaterialT: { ...project.reservedMaterialT },
+      constructionWorkerDaysRequired: project.constructionWorkerDaysRequired,
+      constructionWorkerDaysCompleted: project.constructionWorkerDaysCompleted
+    })),
+    development: location.development ? { ...location.development } : undefined,
     commodities: COMMODITIES.map((commodity) => ({
       id: commodity.id,
       stockT: Math.max(0, location.inventory[commodity.id] ?? 0),
