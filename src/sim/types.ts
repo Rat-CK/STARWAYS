@@ -159,6 +159,8 @@ export interface ColonyProfile {
   originLocationId: string;
   lastStrategicReviewHours: number;
   expansionCooldownUntilHours: number;
+  lastStrategicReviewTick?: number;
+  expansionCooldownUntilTick?: number;
   populationGroups?: PopulationGroups;
   capacities?: ColonyCapacities;
   indicators?: ColonyIndicators;
@@ -387,6 +389,7 @@ export interface PeopleTransportContract {
   passengerCount: number;
   rewardCredits: number;
   createdAtHours: number;
+  createdAtTick?: number;
   departureDeadlineHours: number;
   arrivalDeadlineHours: number;
   departureDeadlineTick?: number;
@@ -395,6 +398,7 @@ export interface PeopleTransportContract {
   workEndsAtHours?: number;
   workEndsAtTick?: number;
   lastReturnAttemptHours?: number;
+  lastReturnAttemptTick?: number;
   breachedAtHours?: number;
   sourcePopulation?: Partial<Record<PeoplePopulationSource, number>>;
   status: PeopleTransportContractStatus;
