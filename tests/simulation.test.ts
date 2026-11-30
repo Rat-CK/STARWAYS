@@ -2190,6 +2190,26 @@ test("market and colony procurement expiries migrate to integer due ticks", () =
   assert.equal(restored.colonyProcurementOrders[0].expiresAtTick, 192);
 });
 
+test("identical SimTick counts produce identical state regardless of advance batching", () => {
+  const initial = createInitialState();
+  const advanceInBatches = (batchMinutes: number) => {
+    let state = structuredClone(initial);
+    const totalMinutes = 96 * 15;
+    for (let elapsed = 0; elapsed < totalMinutes; elapsed += batchMinutes) {
+      state = advanceMinutes(state, batchMinutes);
+    }
+    return state;
+  };
+  const singleTicks = advanceInBatches(15);
+  const fourTickBatches = advanceInBatches(60);
+  const sixteenTickBatches = advanceInBatches(240);
+  assert.equal(singleTicks.simTick, 96);
+  assert.equal(fourTickBatches.simTick, 96);
+  assert.equal(sixteenTickBatches.simTick, 96);
+  assert.equal(serializeGameState(singleTicks), serializeGameState(fourTickBatches));
+  assert.equal(serializeGameState(singleTicks), serializeGameState(sixteenTickBatches));
+});
+
 test("legacy in-flight ships and shipyard orders migrate to due ticks", () => {
   const initial = createInitialState();
   const legacy = JSON.parse(serializeGameState(initial)) as Record<string, any>;
