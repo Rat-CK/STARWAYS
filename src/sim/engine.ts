@@ -495,7 +495,7 @@ export function acceptCargoContract(state: GameState, contractId: string, shipId
   const next = structuredClone(state);
   const contract = next.contracts.find((item) => item.id === contractId);
   if (!contract || contract.status !== "available") throw new Error("This freight offer is no longer available.");
-  if (next.simHours > contract.pickupDeadlineHours) throw new Error("The pickup deadline for this offer has passed.");
+  if (next.simTick > (contract.pickupDeadlineTick ?? Math.ceil(contract.pickupDeadlineHours * 4 - 1e-9))) throw new Error("The pickup deadline for this offer has passed.");
   const ship = next.ships.find((item) => item.id === shipId);
   if (!ship) throw new Error("Select a company vessel first.");
   if (ship.ownerCompanyId && ship.ownerCompanyId !== "player") throw new Error("Only a player-owned vessel can accept this offer.");
@@ -537,7 +537,7 @@ export function pickupCargoContract(state: GameState, contractId: string): GameS
   const next = structuredClone(state);
   const contract = next.contracts.find((item) => item.id === contractId);
   if (!contract || contract.status !== "accepted") throw new Error("This contract is not awaiting cargo pickup.");
-  if (next.simHours > contract.pickupDeadlineHours) throw new Error("The pickup deadline for this contract has passed.");
+  if (next.simTick > (contract.pickupDeadlineTick ?? Math.ceil(contract.pickupDeadlineHours * 4 - 1e-9))) throw new Error("The pickup deadline for this contract has passed.");
   const ship = next.ships.find((item) => item.id === contract.assignedShipId);
   if (!ship || ship.activeContractId !== contract.id) throw new Error("The assigned vessel is no longer available for this contract.");
   if (ship.status !== "docked" || ship.locationId !== contract.originId) throw new Error("The assigned vessel must be docked at the pickup location.");
@@ -557,7 +557,7 @@ export function pickupCargoContract(state: GameState, contractId: string): GameS
 function settleCargoContractInPlace(state: GameState, ship: Ship, contract: CargoTransportContract): boolean {
   if (contract.status !== "picked_up" || contract.assignedShipId !== ship.id) return false;
   if (ship.status !== "docked" || ship.locationId !== contract.destinationId) return false;
-  if (state.simHours > contract.deliveryDeadlineHours) return false;
+  if (state.simTick > (contract.deliveryDeadlineTick ?? Math.ceil(contract.deliveryDeadlineHours * 4 - 1e-9))) return false;
   const destination = getLocation(state, contract.destinationId);
   const carried = ship.cargo[contract.commodityId] ?? 0;
   if (carried + 0.0001 < contract.quantityT) return false;
@@ -592,9 +592,9 @@ export function completeCargoContract(state: GameState, contractId: string): Gam
 function processCargoContractDeadlines(state: GameState): void {
   for (const contract of state.contracts) {
     const pickupExpired = (contract.status === "available" || contract.status === "accepted")
-      && state.simHours + 1e-8 >= contract.pickupDeadlineHours;
+      && state.simTick >= (contract.pickupDeadlineTick ?? Math.ceil(contract.pickupDeadlineHours * 4 - 1e-9));
     const deliveryExpired = contract.status === "picked_up"
-      && state.simHours + 1e-8 >= contract.deliveryDeadlineHours;
+      && state.simTick >= (contract.deliveryDeadlineTick ?? Math.ceil(contract.deliveryDeadlineHours * 4 - 1e-9));
     if (!pickupExpired && !deliveryExpired) continue;
 
     if (contract.status === "accepted") {
@@ -709,7 +709,7 @@ export function acceptPeopleContract(state: GameState, contractId: string, shipI
   const next = structuredClone(state);
   const contract = next.peopleContracts.find((item) => item.id === contractId);
   if (!contract || contract.status !== "available") throw new Error("This passenger/workforce offer is no longer available.");
-  if (next.simHours > contract.departureDeadlineHours) throw new Error("The departure deadline for this offer has passed.");
+  if (next.simTick > (contract.departureDeadlineTick ?? Math.ceil(contract.departureDeadlineHours * 4 - 1e-9))) throw new Error("The departure deadline for this offer has passed.");
   const ship = next.ships.find((item) => item.id === shipId);
   if (!ship || (ship.ownerCompanyId && ship.ownerCompanyId !== "player")) throw new Error("A player-owned vessel is required.");
   if (ship.status !== "docked" || ship.locationId !== contract.originId) throw new Error("The selected vessel must be docked at the passenger origin.");
@@ -749,7 +749,7 @@ export function boardPeopleContract(state: GameState, contractId: string): GameS
   const next = structuredClone(state);
   const contract = next.peopleContracts.find((item) => item.id === contractId);
   if (!contract || contract.status !== "accepted") throw new Error("This people transport contract is not awaiting embarkation.");
-  if (next.simHours > contract.departureDeadlineHours) throw new Error("The departure deadline for this contract has passed.");
+  if (next.simTick > (contract.departureDeadlineTick ?? Math.ceil(contract.departureDeadlineHours * 4 - 1e-9))) throw new Error("The departure deadline for this contract has passed.");
   const ship = next.ships.find((item) => item.id === contract.assignedShipId);
   if (!ship || ship.activePeopleContractId !== contract.id) throw new Error("The assigned vessel is no longer available.");
   if (ship.status !== "docked" || ship.locationId !== contract.originId) throw new Error("The assigned vessel must be docked at the origin to embark passengers.");
@@ -784,7 +784,7 @@ function settlePeopleContractArrival(
     if (contract.purpose === "passenger") {
       addPeopleToColony(destination, contract.passengerCount, "passenger");
       ship.passengersOnboard = Math.max(0, ship.passengersOnboard - contract.passengerCount);
-      const breached = contract.breachedAtHours !== undefined || state.simHours > contract.arrivalDeadlineHours;
+      const breached = contract.breachedAtHours !== undefined || state.simTick > (contract.arrivalDeadlineTick ?? Math.ceil(contract.arrivalDeadlineHours * 4 - 1e-9));
       if (breached) {
         releasePeopleContractEscrow(state, contract, true);
         contract.status = "breached";
@@ -806,7 +806,8 @@ function settlePeopleContractArrival(
     contract.status = "working";
     contract.arrivedAtHours = state.simHours;
     contract.workEndsAtHours = state.simHours + (contract.employmentTermHours ?? 60 * 24);
-    if (state.simHours > contract.arrivalDeadlineHours && contract.breachedAtHours === undefined) {
+    contract.workEndsAtTick = addTicks(state.simTick, durationHoursToTicks(contract.employmentTermHours ?? 60 * 24));
+    if (state.simTick > (contract.arrivalDeadlineTick ?? Math.ceil(contract.arrivalDeadlineHours * 4 - 1e-9)) && contract.breachedAtHours === undefined) {
       contract.breachedAtHours = state.simHours;
       releasePeopleContractEscrow(state, contract, true);
     }
@@ -835,7 +836,7 @@ function settlePeopleContractArrival(
 function processPeopleContractEvents(state: GameState): void {
   for (const contract of state.peopleContracts) {
     if ((contract.status === "available" || contract.status === "accepted")
-      && state.simHours + 1e-8 >= contract.departureDeadlineHours) {
+      && state.simTick >= (contract.departureDeadlineTick ?? Math.ceil(contract.departureDeadlineHours * 4 - 1e-9))) {
       const assigned = contract.assignedShipId ? state.ships.find((item) => item.id === contract.assignedShipId) : undefined;
       if (assigned?.activePeopleContractId === contract.id) assigned.activePeopleContractId = undefined;
       releasePeopleContractEscrow(state, contract, true);
@@ -845,13 +846,13 @@ function processPeopleContractEvents(state: GameState): void {
     }
 
     if (contract.status === "aboard" && contract.breachedAtHours === undefined
-      && state.simHours > contract.arrivalDeadlineHours) {
+      && state.simTick > (contract.arrivalDeadlineTick ?? Math.ceil(contract.arrivalDeadlineHours * 4 - 1e-9))) {
       contract.breachedAtHours = state.simHours;
       releasePeopleContractEscrow(state, contract, true);
       addActivity(state, contract.id + " missed its passenger arrival deadline; passengers remain aboard until safely delivered.", "economy");
     }
 
-    if (contract.status === "working" && state.simHours + 1e-8 >= (contract.workEndsAtHours ?? Infinity)) {
+    if (contract.status === "working" && contract.workEndsAtTick !== undefined && state.simTick >= contract.workEndsAtTick) {
       contract.status = "return_due";
       addActivity(state, contract.passengerCount + " contract workers at " + contract.destinationId + " have completed their term and are awaiting return transport.", "economy");
     }
