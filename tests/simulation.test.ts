@@ -2375,3 +2375,25 @@ test("facility repair completion is resolved by its due SimTick", () => {
   assert.equal(dueFacility.condition, 0.85);
   assert.equal(dueFacility.repairCompletesAtTick, undefined);
 });
+
+
+test("legacy facilities migrate into aggregate productive capacities without retaining building identities", async () => {
+  const { migrateFacilitiesToProductiveCapacities } = await import("../src/sim/productiveCapacity");
+  const { FACILITY_DEFINITIONS, INDUSTRY_RECIPES } = await import("../src/sim/economy");
+  const state = createInitialState();
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  const capacities = migrateFacilitiesToProductiveCapacities(
+    luna.facilities, FACILITY_DEFINITIONS, INDUSTRY_RECIPES
+  );
+
+  assert.ok(capacities.some((capacity) => capacity.capability === "extraction"));
+  assert.ok(capacities.some((capacity) => capacity.capability === "agriculture"));
+  assert.ok(capacities.some((capacity) => capacity.capability === "water"));
+  assert.ok(capacities.some((capacity) => capacity.capability === "refining"));
+  assert.ok(capacities.every((capacity) => !("facilityIds" in capacity)));
+  for (const capacity of capacities) {
+    assert.ok(Number.isSafeInteger(capacity.installedAtTick));
+    assert.ok(Object.values(capacity.baseOutputPerDay).every((rate) => Number.isFinite(rate) && rate >= 0));
+    assert.ok(Object.values(capacity.effectiveOutputPerDay).every((rate) => Number.isFinite(rate) && rate >= 0));
+  }
+});
