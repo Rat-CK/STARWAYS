@@ -6,7 +6,7 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 
 ## Main modules
 
-- `src/sim/types.ts` — shared simulation, commodity, market, deposit, facility, colony, ship, celestial-body and freight-contract types.
+- `src/sim/types.ts` — shared simulation, commodity, market, deposit, migration-only legacy facility, colony, ship, celestial-body and freight-contract types.
 - `src/sim/celestialBodies.ts` — canonical system-object identities, parent relationships, physical-profile links and economic-location resolution; validates family/body-kind/orbit compatibility.
 - `src/sim/bodyArchetypes.ts` — data-driven body-family and I–X class-band definitions, environmental eligibility, productive-capability eligibility, legacy-family inference and deterministic seeded family/class selection. Physical parameter ranges and weights remain explicitly provisional/open.
 - `src/sim/development.ts` — relative development-potential/readiness calculations, funded-work progression, labour-limited installation of physically committed machinery, and distinct delivered-robotics installation.
@@ -32,7 +32,13 @@ The simulation engine is authoritative. UI actions submit explicit simulation co
 - `src/App.tsx` — command interface, screen navigation, player actions, contract board and browser save integration.
 - `src/styles.css` — restrained, flat command-interface design system.
 
-## Planetary data model — Stage 0 foundation\n\nReusable body-family definitions live in `src/sim/bodyArchetypes.ts`; named physical instances live in `src/sim/worlds.ts` and are linked to stable identities in `src/sim/celestialBodies.ts`. The six configured families are Asteroid, Moon, Planetoid, Planet, Gas Giant and Asteroid Ring. Their class bands and allowed environmental classes are configuration data rather than planet-name branches. Body class (I–X), environmental class (0–V), settlement development and CDL are separate concepts.\n\nThe deterministic selector currently chooses a family and class band/class from a seed and returns the generator configuration version. It does not yet generate physical measurements, resources, orbital relationships or settlement state: the workbook marks the corresponding parameter ranges and weights OPEN. Authored Earth is Planetoid X and Mars is Planetoid VIII; Luna is a Moon with its exact body class intentionally unassigned; asteroid prospects are Asteroid instances with numeric classes unassigned.\n\n## Planetary development model — Stage 1 foundation
+## Planetary data model — Stage 0 foundation
+
+Reusable body-family definitions live in `src/sim/bodyArchetypes.ts`; named physical instances live in `src/sim/worlds.ts` and are linked to stable identities in `src/sim/celestialBodies.ts`. The six configured families are Asteroid, Moon, Planetoid, Planet, Gas Giant and Asteroid Ring. Their class bands and allowed environmental classes are configuration data rather than planet-name branches. Body class (I–X), environmental class (0–V), settlement development and CDL are separate concepts.
+
+The deterministic selector currently chooses a family and class band/class from a seed and returns the generator configuration version. It does not yet generate physical measurements, resources, orbital relationships or settlement state: the workbook marks the corresponding parameter ranges and weights OPEN. Authored Earth is Planetoid X and Mars is Planetoid VIII; Luna is a Moon with its exact body class intentionally unassigned; asteroid prospects are Asteroid instances with numeric classes unassigned.
+
+## Planetary development model — Stage 1 foundation
 
 Development state belongs to an economic `Location`, not to an individual building. `SettlementDevelopment.levelPercent` measures the fraction of that location's own configured potential realised; `DevelopmentParameters.potentialScaleUnits` carries the separate absolute scale. Identical percentages therefore do not imply identical absolute output potential.
 
@@ -48,7 +54,7 @@ A proposed aggregate capability is stored as a `ProductiveCapacityProject`, not 
 
 Seed creation converts authored installation data into aggregate capability records and discards facility instances before runtime. The save loader performs the same one-time conversion for older facility-only campaigns; the live engine has no facility-production fallback.
 
-## Aggregate production and population demand — Stage 3## Aggregate production and population demand — Stage 3
+## Aggregate production and population demand — Stage 3
 
 Locations with a `productiveCapacities` catalogue execute the aggregate production path on the existing six-hour economic cadence. The engine sorts capabilities deterministically by configured priority and stable capacity ID; it shares available contract/rotational workforce and energy across capacities, applies maturation, and constrains production by unreserved physical inputs, discovered deposit reserves and per-interval annual extraction limits, and output storage. Feedstock consumption is debited only after the capacity's operating constraints are resolved. A capacity that cannot run does not consume its allocated workforce, leaving those workers available to later priorities.
 

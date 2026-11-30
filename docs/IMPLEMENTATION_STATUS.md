@@ -1,7 +1,7 @@
 ## Stage 8 — Integrated verification
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Status:** Regression coverage updated; integrated Node 24 CI and browser checks pending.
+**Status:** Automated integrated verification passed on commit `54277d4` (GitHub Actions run #788); manual browser checks and real historical-save fixture validation remain outstanding.
 
 Implemented coverage:
 - Legacy facility-only save conversion, one-time recovery of reserved batch input stock, and aggregate capacity round-trip.
@@ -10,16 +10,17 @@ Implemented coverage:
 - Aggregate capability runtime state, capacity project and settlement development save/load.
 - Existing tests continue to cover physical market settlement, freight, passengers, deposits, workforce, six-hour production and the long-run Luna shortage scenario.
 
+Verified by GitHub Actions run #788 (30 November 2026): Node.js 24, all 106/106 simulation tests, strict TypeScript check and Vite production build passed on commit `54277d4afd0d7bafb59a2ce05b40ad3b0919a93d`.
+
 Still required:
-- Run the complete Node.js 24 simulation suite, strict TypeScript check and Vite production build on this exact commit.
-- Run seeded multi-year conservation tests and the workbook's Earth, Mars, Luna, specialist-asteroid, constrained-workforce and input-starved scenarios.
-- Exercise world selection, colony inspection, capability/project display, freight and passenger movement, and save/reload in the browser.
+- Validate real schema-17/18 campaign fixtures, including mid-project and in-transit campaigns; current migration tests use synthetic fixtures plus a full in-transit save/load round-trip.
+- Exercise world selection, colony inspection, capability/project display, freight and passenger movement, and save/reload in the browser. Automated CI does not replace manual playtesting.
 - Review balancing against the workbook's OPEN decisions; do not change numerical values solely to make tests pass.
 
 ## Stage 7 — Persistence and legacy cleanup
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Status:** Schema-19 migration and runtime facility retirement implemented; integrated CI verification pending.
+**Status:** Schema-19 migration and runtime facility retirement implemented; Node.js 24 simulation/type-check/build gates passed on commit `54277d4` (run #788). Real historical save fixtures and manual browser reload checks remain outstanding.
 
 Implemented:
 - Bumped the save schema to version 19 and persist aggregate productive capacities, capacity projects, settlement development assets, the last colony-controller review and the body-archetype generator configuration version. Historical saves without that field are explicitly marked unknown (`null`).
@@ -52,7 +53,7 @@ Remaining:
 - A complete autonomous investment/import execution policy still needs agreed capital-reserve, cost, lead-time, reliability and payback thresholds. The workbook marks relevant values OPEN, so this implementation does not invent them.
 - Browser inspection of the persisted controller report and integrated colony behaviour remains part of Stage 8 verification.
 
-**Verification:** Pending on the post-integration commit; previous CI results predate this weekly controller integration.
+**Verification:** Weekly controller integration, persisted report, migration, simulation tests, strict TypeScript and production build passed in GitHub Actions run #788 on commit `54277d`. Browser inspection remains outstanding.
 
 ## Stage 5 — Colony Development Level rebuild
 
@@ -71,7 +72,7 @@ Remaining:
 - Numeric CDL thresholds and class-specific development potential remain OPEN in Workbook v1.0; no new balance constants are claimed as final.
 - Robotics scope, lifecycle, modifiers and funded settlement-development progression remain subject to the workbook's OPEN decisions and integrated verification.
 
-**Verification:** Pending on the post-integration commit; previous Stage 5 CI predates this correction.
+**Verification:** Non-circular CDL indicator regression, 106-test simulation suite, strict TypeScript and production build passed in GitHub Actions run #788 on commit `54277d`. Threshold balancing remains open.
 
 ## Stage 4 — Market and logistics integration
 
@@ -98,7 +99,7 @@ Remaining:
 **Status:** Aggregate production engine connected to the six-hour simulation cadence and verified under Node.js 24.
 
 Implemented:
-- New aggregate production execution for any location carrying a productive-capacity catalogue. Pre-migration saves without that property retain the old facility engine pending Stage 7 migration.
+- New aggregate production execution for any location carrying a productive-capacity catalogue. Stage 7 converts older facility-only saves before runtime; there is no active facility-production fallback.
 - Deterministic priority order across water, agriculture, medicine, extraction, refining, manufacturing and research capability records, with stable capacity-ID tie-breaks.
 - Shared contract/rotational workforce and energy budget; workers are committed only when a capacity actually produces output.
 - Six-hour production constrained by capacity maturation, unreserved inputs, energy, output storage and discovered finite deposits. Extraction is bounded by each deposit's remaining reserve and annual extraction rate.
@@ -113,13 +114,13 @@ Implemented:
 Remaining:
 - Add explicit technology and infrastructure requirement parameters when their configuration is agreed and the relevant location research/infrastructure model is rebuilt.
 - Extend the aggregate engine to non-commodity research output when the workbook defines its units and conversion.
-- Convert all pre-migration saves to the aggregate catalogue in Stage 7 before retiring the legacy execution path.
-- Continue with market/logistics integration and full inventory/production accounting in Stage 4.
+- Pre-migration save conversion and facility-runtime retirement are implemented in Stage 7; real historic campaign fixtures remain part of integrated verification.
+- Market/logistics integration is implemented in Stage 4; long-duration trade balance remains subject to further scenario review.
 
 ## Stage 2 — Productive capacities
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Status:** Aggregate capacity investment and seed compatibility foundation implemented and verified under Node.js 24; active production remains on the legacy path until Stage 3.
+**Status:** Aggregate capacity investment and seed compatibility foundation implemented and verified under Node.js 24; seed and runtime now use aggregate capacities, with legacy data retained only at the save-migration boundary.
 
 Implemented:
 - Added aggregate investment-project state and lifecycle without per-building identities: planning, partial/full funding, local materials-ready, construction, ready-to-commission, commissioned and cancelled.
@@ -128,16 +129,16 @@ Implemented:
 - Project materials are preflighted and reserved atomically from the destination's local unreserved stock. No freight, remote inventory access or automatic shipment is performed.
 - Construction advances only through supplied worker-days. Commissioning consumes reserved materials and installs an aggregate capacity with its actual commissioning tick, installed material mass and committed capital value.
 - Cancellation releases material allocations and refunds committed funding.
-- Seed creation performs a one-time conversion of the seven Luna legacy installations into aggregate capacity records. The seven facility records remain unchanged as a temporary compatibility source; the six-hour engine continues executing only the legacy route until Stage 3.
+- Seed creation converts the seven authored Luna installations into aggregate capacity records. Stage 7 subsequently discards facility instances before runtime; the six-hour engine now executes aggregate capabilities only.
 - Fixed development reservation updates so they preserve any simultaneous market and freight reservations in the same stock account.
 
 **Verification:** GitHub Actions run #657 at commit `85fc273b8f4bb7956055e3c721328d1486bd2e15` passed all 104/104 simulation tests, TypeScript type-check and Vite production build under Node.js 24.
 
 Remaining:
-- Move production, extraction and energy/workforce/input/storage constraints to the aggregate engine in Stage 3; do not execute the seed mirror before then.
+- Production, extraction and energy/workforce/input/storage constraints were moved to the aggregate engine in Stage 3.
 - Populate class-specific capacity potential and investment cost/rates only when workbook OPEN parameters are agreed.
-- Connect development progress and installed machinery/robotics to capacity installation through explicit funded projects; no implicit progress.
-- Persistence of project/capacity/development state is Stage 7; market/logistics UI and autonomous controller integration remain later stages.
+- Development progression and machinery/robotics installation remain separate funded-work foundations; no implicit progress is added.
+- Stage 7 persists capacity/project/development/controller state and converts legacy facilities once.
 
 ## Stage 1 — Development model
 
@@ -173,26 +174,24 @@ Implemented:
 - Added deterministic seeded family/class-band/class selection and generator configuration version 1. The selector deliberately does not invent physical ranges, resources, or orbit values whose parameters remain OPEN in Workbook v1.0.
 - Assigned Earth to Planetoid X and Mars to Planetoid VIII. Luna is a Moon and the four authored asteroid prospects are Asteroids; their numeric body classes remain unassigned where the scenario data does not settle them.
 - Added world-profile and celestial-catalogue validation for family/type, body class, environmental class, celestial kind and parent-kind compatibility.
-- Preserved legacy saves by inferring missing archetype IDs from their existing physical type. No save-schema change or generator-version persistence is claimed in this stage.
+- Preserved legacy saves by inferring missing archetype IDs from their existing physical type. Campaign generator-version persistence was subsequently added in Stage 7; historic saves without a known version remain explicitly unknown.
 
 Remaining:
 - Configure physical/development/machinery/population/resource parameter ranges and meaningful generation weights after the workbook's OPEN decisions are resolved.
 - Generate complete physical body instances and scenario overrides from those definitions.
-- Persist generator/config version with saves during Stage 7.
+- Complete physical body-profile generation and scenario overrides after the workbook's OPEN physical parameter ranges and generation weights are agreed.
 - **Verification:** GitHub Actions run #611 at commit `319b02c505d64c42253eaacc96a971674e7a1cc0` passed all 94/94 simulation tests, TypeScript type-check and Vite production build under Node.js 24.
 
-## 0.8 — Aggregate productive-capacity migration
+## 0.8 — Aggregate productive-capacity migration (historical foundation; superseded by Stages 1–8)
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Status:** Foundation slice committed; runtime production migration not yet complete.
+**Status:** The original aggregate-capacity domain and conversion adapter have since been integrated into seed generation, six-hour production, save migration, colony review and the interface.
 
-- Added an aggregate `ProductiveCapacity` domain record with rated and effective output rates, input rates, energy demand, workforce requirement, commissioning tick and capability family.
-- Added a one-time compatibility adapter that groups legacy facility installations into capability-level rates. It excludes power-generation and construction assets from production capacity and maps water extraction separately from mineral extraction.
-- Added regression coverage for converting the seeded Luna installations into aggregate agriculture, water, extraction and refining capacity.
-- This adapter is not yet wired into save migration or the production engine. Legacy facilities remain active in simulation and UI until the subsequent engine, persistence, controller and interface stages are completed.
-- The production calculation, population-driven demand, development model and autonomous controller still require migration against the Planetary Economy & World System Workbook v1.0.
-
-**Next implementation slice:** persist the aggregate capacity model, convert authored seed data and legacy saves once, then move six-hour production off per-facility iteration while preserving physical inputs, finite deposits, energy, workforce and storage constraints.
+- Added an aggregate `ProductiveCapacity` domain record with rated/effective outputs, input rates, energy demand, workforce requirement, commissioning tick and capability family.
+- Added the one-time adapter from authored/legacy installations to capability-level output. It excludes power generation and construction assets from production capacity and keeps water extraction distinct from mineral extraction.
+- Subsequent stages replaced facility production, repair and per-facility power/maintenance execution with aggregate capability processing.
+- Current campaign saves use schema 19. Older facility-only saves are converted once, and unfinished legacy batch inputs are restored to physical stock without inventing partial output.
+- The active engine and colony interface no longer depend on facility instances. The empty compatibility property remains only for the migration window.
 
 ## 0.7.6 — Authoritative SimTick migration (in progress)
 
@@ -518,4 +517,4 @@ Implemented slice:
 - **Verification pending:** rerun the full Node.js 24 simulation suite, type-check and production build after these corrections. PR #11 remains draft and unmerged.
 
 
-**Stage 5 verification note (30 November 2026):** A follow-up branch check found an incomplete Stage 7 cleanup had removed legacy simulation types and engine code while the UI still depended on them. Those premature changes were reverted to the Stage 5 baseline. The latest restored head requires fresh CI verification before Stage 5 is marked complete.
+**Integrated verification note (30 November 2026):** GitHub Actions run #788 passed all 106 simulation tests, strict TypeScript checking and the Vite production build on commit `54277d4afd0d7bafb59a2ce05b40ad3b0919a93d`. The branch remains unmerged; browser playtesting and real historical-save fixture checks are still required before promotion.
