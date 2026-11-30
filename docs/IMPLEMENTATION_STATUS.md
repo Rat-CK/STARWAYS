@@ -1,7 +1,7 @@
 ## Stage 0 — Data foundations and celestial-body archetypes
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Status:** Archetype configuration and deterministic family/class selection implemented; full physical world generation remains incomplete.
+**Status:** Archetype configuration, deterministic family/class selection and compatibility validation implemented and verified under Node.js 24. Full physical world generation remains incomplete.
 
 Implemented:
 - Added reusable data definitions for Asteroid, Moon, Planetoid, Planet, Gas Giant and Asteroid Ring, retaining the workbook's proposed class bands without collapsing the distinct Planet and Planetoid labels.
@@ -15,7 +15,7 @@ Remaining:
 - Configure physical/development/machinery/population/resource parameter ranges and meaningful generation weights after the workbook's OPEN decisions are resolved.
 - Generate complete physical body instances and scenario overrides from those definitions.
 - Persist generator/config version with saves during Stage 7.
-- Run the full Node 24 CI suite and review any failures before treating Stage 0 as verified.
+- **Verification:** GitHub Actions run #611 at commit `319b02c505d64c42253eaacc96a971674e7a1cc0` passed all 94/94 simulation tests, TypeScript type-check and Vite production build under Node.js 24.
 
 ## 0.8 — Aggregate productive-capacity migration
 
