@@ -223,3 +223,19 @@ The initial route preview now skips journey calculation when a restored vessel's
 - Added focused regression tests for read-only observation, inbound cargo and procurement visibility, forecasts, and critical risk reporting.
 - This slice is deliberately observational: it does not issue orders, spend funds, alter colony state, start projects or change the simulation scheduler.
 - **Verification pending:** Node.js 24 simulation tests, TypeScript check and production build via CI. No browser behaviour or strategic decision-making is claimed as implemented.
+
+
+## 0.7.2 — Autonomous Colony Controller, Part 2: Goal Evaluation
+
+**Implementation branch:** `feature/0.7.2-colony-goal-evaluation` (stacked on the 0.7.1 observer branch).
+
+Implemented slice:
+- Added an editable colony goal policy with thresholds and relative utility weights; these values affect strategic preference only and do not alter physical simulation rules.
+- Added deterministic goal evaluation using the MDD's strict order: survival and continuity, future security, then growth. Utility scores rank goals within a priority; no lower-priority goal can outrank a higher-priority one.
+- Survival goals cover low essential-stock coverage, short operating-cash runway, failed/disabled/blocked facilities, insufficient energy generation and pressure on housing, life-support or services capacity.
+- Future-security goals identify discovered finite deposits whose forecast reserve runway falls below the configured target.
+- Growth is surfaced only as a review signal when production reliability, financial health and resilience indicators meet the configured readiness threshold. It does not assume a viable project, available funds or spare capacity.
+- Each goal includes a stable identifier, priority, category, subject, utility score and human-readable evidence.
+- Added regression tests for deterministic read-only evaluation, strict priority ordering despite deliberately extreme weights, within-priority scoring, configurable thresholds and growth readiness.
+- No autonomous action, procurement, spending, construction, project creation, scheduler integration or save-schema change is included.
+- **Verification pending:** Node.js 24 simulation tests, TypeScript check and production build via CI.
