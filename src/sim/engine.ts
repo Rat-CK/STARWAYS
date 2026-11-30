@@ -4,13 +4,12 @@ import { FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy";
 import { calculateColonyIndicators, evaluateColonyCdl, updateColonyPopulation } from "./colonies";
 import type { AICompany, CargoTransportContract, CommodityId, FacilityDefinition, FacilityInstance, GameState, Location, MarketBidQuote, MarketOrder, PeoplePopulationSource, PeopleTransportContract, ColonyProcurementOrder, Ship, ShipDesign } from "./types";
 import { getContractReservedInboundT, refreshCargoContractBoard, refreshNextCargoContractDeadlineTick, refreshPeopleContractBoard, releaseCargoContractEscrow, releasePeopleContractEscrow } from "./contracts";
-import { consumeLocalDemandStock, getMarketAvailableStock, getMarketSurplusTargetT } from "./inventory";
+import { consumeLocalDemandStock, getMarketAvailableStock, getMarketSurplusTargetT, releaseLocalStock, reserveLocalStock } from "./inventory";
 import { transferCommodity } from "./transactions";
 import { refreshMarketNeedProfiles } from "./procurement";
 import { marketHistoryKey, recordMarketPricePoint } from "./marketHistory";
 import { findCrossCompanyMatches } from "./marketOrderMatching";
 import { calculateShipTravel, calculateTravel, getJourneyPhase, getJourneyPosition, getJourneyVelocity, journeyFuelBurnBetween } from "./travel";
-import { addCompanyWarehouseStock, getCompanyWarehouseAverageCost, getCompanyWarehouseTotalT, reserveCompanyWarehouseStock } from "./companyWarehouse";
 import { tickToHours, durationHoursToTicks, addTicks, assertValidSimTick, SIM_TICK_MINUTES, SIM_TICKS_PER_DAY, SIM_TICKS_PER_SIX_HOURS, SIM_TICKS_PER_WEEK } from "./time";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
@@ -219,7 +218,8 @@ function matchSellMarketOrder(state: GameState, order: MarketOrder, location: Lo
   }
   if (filledT <= 0) return;
 
-  location.inventory[order.commodityId] = round3((location.inventory[order.commodityId] ?? 0) + filledT);
+  location.inventory[order.commodityId] = round3(Math.max(0, (location.inventory[order.commodityId] ?? 0) - filledT));
+  releaseLocalStock(location, order.commodityId, filledT, "marketReservedT");
   order.remainingT = round3(Math.max(0, order.remainingT - filledT));
   changeCompanyCredits(state, order.ownerCompanyId, revenue);
   order.status = order.remainingT <= 0.0001 ? "filled" : "partial";
@@ -257,7 +257,8 @@ function matchIntercompanyOrders(state: GameState, location: Location, commodity
     const refund = round3(buy.escrowedFundsCredits - spent - newEscrow);
     if (filledT <= 0 || refund < -0.001) throw new Error("Cross-company market settlement invariant failed.");
 
-    pickup.ship.cargo[commodityId] = round3((pickup.ship.cargo[commodityId] ?? 0) + filledT);
+    transferCommodity(location.inventory, pickup.ship.cargo, commodityId, filledT);
+    releaseLocalStock(location, commodityId, filledT, "marketReservedT");
 
     changeCompanyCredits(state, buy.ownerCompanyId, Math.max(0, refund));
     changeCompanyCredits(state, sell.ownerCompanyId, spent);
@@ -313,18 +314,8 @@ function processMarketOrderExpiries(state: GameState): void {
     if (order.side === "buy") {
       changeCompanyCredits(state, order.ownerCompanyId, order.escrowedFundsCredits);
       order.escrowedFundsCredits = 0;
-    } else if (location && order.ownerCompanyId === "player") {
-      location.companyInventory[order.commodityId] = round3(
-        (location.companyInventory[order.commodityId] ?? 0) + order.remainingT
-      );
     } else if (location) {
-      const company = state.companies.find((item) => item.id === order.ownerCompanyId);
-      if (company) {
-        addCompanyWarehouseStock(
-          company, location.id, order.commodityId, order.remainingT,
-          order.reservedCostBasisCreditsPerT ?? commodityDefinition(order.commodityId).basePrice
-        );
-      }
+      releaseLocalStock(location, order.commodityId, order.remainingT, "marketReservedT");
     }
     order.status = "expired";
     addActivity(state, "Market order " + order.id + " expired at " + (location?.name ?? order.locationId) + "; its unfilled reservation was released.", "trade");
@@ -363,15 +354,10 @@ export function placeMarketOrder(
     }
     next.credits = round3(next.credits - escrowedFundsCredits);
   } else {
-    const contractReservations = next.contracts
-      .filter((contract) => contract.status === "accepted"
-        && contract.originId === locationId && contract.commodityId === commodityId)
-      .reduce((sum, contract) => sum + contract.quantityT, 0);
-    const availableCompanyStock = Math.max(0, (location.companyInventory[commodityId] ?? 0) - contractReservations);
-    if (availableCompanyStock + 0.0001 < quantity) {
-      throw new Error("Sell orders require uncommitted physical company stock at this location.");
+    if (getMarketAvailableStock(location, commodityId) + 0.0001 < quantity) {
+      throw new Error("Sell orders require unreserved physical stock in the local stockpile.");
     }
-    location.companyInventory[commodityId] = round3(Math.max(0, (location.companyInventory[commodityId] ?? 0) - quantity));
+    reserveLocalStock(location, commodityId, quantity, "marketReservedT");
   }
 
   const number = marketOrderLimitNumber(next);
@@ -410,9 +396,7 @@ export function cancelMarketOrder(state: GameState, orderId: string): GameState 
     changeCompanyCredits(next, order.ownerCompanyId, order.escrowedFundsCredits);
     order.escrowedFundsCredits = 0;
   } else {
-    location.companyInventory[order.commodityId] = round3(
-      (location.companyInventory[order.commodityId] ?? 0) + order.remainingT
-    );
+    releaseLocalStock(location, order.commodityId, order.remainingT, "marketReservedT");
   }
   order.status = "cancelled";
   addActivity(next, "Market order " + order.id + " cancelled; its unfilled reservation was released.", "trade");
@@ -527,9 +511,8 @@ export function acceptCargoContract(state: GameState, contractId: string, shipId
     throw new Error("The destination no longer has enough reserved receiving capacity for this cargo.");
   }
 
-  // Acceptance reserves existing physical stock in the company's warehouse.
-  origin.inventory[contract.commodityId] = round3(origin.inventory[contract.commodityId] - contract.quantityT);
-  origin.companyInventory[contract.commodityId] = round3(origin.companyInventory[contract.commodityId] + contract.quantityT);
+  // Acceptance reserves stock in place; physical transfer occurs only at pickup.
+  reserveLocalStock(origin, contract.commodityId, contract.quantityT, "freightReservedT");
   contract.status = "accepted";
   contract.assignedShipId = ship.id;
   ship.activeContractId = contract.id;
@@ -547,11 +530,13 @@ export function pickupCargoContract(state: GameState, contractId: string): GameS
   if (ship.status !== "docked" || ship.locationId !== contract.originId) throw new Error("The assigned vessel must be docked at the pickup location.");
   if (Object.values(ship.cargo).some((value) => (value ?? 0) > 0)) throw new Error("The vessel must have an empty cargo hold before contract pickup.");
   const origin = getLocation(next, contract.originId);
-  if ((origin.companyInventory[contract.commodityId] ?? 0) + 0.0001 < contract.quantityT) {
-    throw new Error("The reserved company cargo is no longer available at the pickup location.");
+  const reservedT = origin.stockAllocations?.[contract.commodityId]?.freightReservedT ?? 0;
+  if (reservedT + 0.0001 < contract.quantityT || (origin.inventory[contract.commodityId] ?? 0) + 0.0001 < contract.quantityT) {
+    throw new Error("The reserved freight cargo is no longer available in the local stockpile.");
   }
 
-  transferCommodity(origin.companyInventory, ship.cargo, contract.commodityId, contract.quantityT);
+  releaseLocalStock(origin, contract.commodityId, contract.quantityT, "freightReservedT");
+  transferCommodity(origin.inventory, ship.cargo, contract.commodityId, contract.quantityT);
   contract.status = "picked_up";
   contract.pickedUpAtHours = next.simHours;
   addActivity(next, `${ship.name} collected ${contract.quantityT.toFixed(1)} t of ${commodityDefinition(contract.commodityId).shortName} under ${contract.id}.`, "trade");
@@ -605,8 +590,7 @@ function processCargoContractDeadlines(state: GameState): void {
 
     if (contract.status === "accepted") {
       const origin = getLocation(state, contract.originId);
-      const reserved = Math.min(contract.quantityT, origin.companyInventory[contract.commodityId] ?? 0);
-      if (reserved > 0) transferCommodity(origin.companyInventory, origin.inventory, contract.commodityId, reserved);
+      releaseLocalStock(origin, contract.commodityId, contract.quantityT, "freightReservedT");
     }
     const ship = contract.assignedShipId
       ? state.ships.find((item) => item.id === contract.assignedShipId)
@@ -938,22 +922,15 @@ export function loadCargo(state: GameState, shipId: string, commodityId: Commodi
   if (Math.abs(quantity / design.slotSizeT - Math.round(quantity / design.slotSizeT)) > 0.0001) throw new Error(`Cargo must be loaded in increments of ${design.slotSizeT} t.`);
   const total = Object.values(ship.cargo).reduce((sum, value) => sum + (value ?? 0), 0);
   if (total + quantity > getCargoLoadLimit(location, design) + 0.0001) throw new Error(`${location.name}'s facilities can handle up to ${getCargoLoadLimit(location, design)} t per departure.`);
-  const warehouseStockT = Math.max(0, location.companyInventory[commodityId] ?? 0);
-  const fromWarehouseT = Math.min(warehouseStockT, quantity);
-  const marketPurchaseT = round3(quantity - fromWarehouseT);
-  if (marketPurchaseT > 0) {
-    const availableStockT = getMarketAvailableStock(location, commodityId);
-    if (availableStockT + 0.0001 < marketPurchaseT) throw new Error("The local market does not have enough available stock for this pickup.");
-    const quote = quoteMarketPurchase(commodityDefinition(commodityId).basePrice, availableStockT, getMarketSurplusTargetT(location, commodityId), marketPurchaseT);
-    if (quote.purchasedT + 0.0001 < marketPurchaseT) throw new Error("The market cannot fulfil this vessel pickup.");
-    if (next.credits + 0.0001 < quote.totalCost) throw new Error("Your company does not have enough credits to purchase this cargo.");
-    location.inventory[commodityId] = round3(Math.max(0, (location.inventory[commodityId] ?? 0) - marketPurchaseT));
-    ship.cargo[commodityId] = round3((ship.cargo[commodityId] ?? 0) + marketPurchaseT);
-    next.credits = round3(next.credits - quote.totalCost);
-    recordMarketTrade(next, location.id, commodityId, "player", "local-market", marketPurchaseT, quote.totalCost);
-    addActivity(next, `Purchased ${marketPurchaseT.toFixed(1)} t of ${commodityDefinition(commodityId).shortName} from ${location.name} and loaded it directly aboard ${ship.name} for ${Math.round(quote.totalCost).toLocaleString("en-GB")} cr.`, "trade");
-  }
-  if (fromWarehouseT > 0) transferCommodity(location.companyInventory, ship.cargo, commodityId, fromWarehouseT);
+  const availableStockT = getMarketAvailableStock(location, commodityId);
+  if (availableStockT + 0.0001 < quantity) throw new Error("The local market does not have enough unreserved stock for this pickup.");
+  const quote = quoteMarketPurchase(commodityDefinition(commodityId).basePrice, availableStockT, getMarketSurplusTargetT(location, commodityId), quantity);
+  if (quote.purchasedT + 0.0001 < quantity) throw new Error("The market cannot fulfil this vessel pickup.");
+  if (next.credits + 0.0001 < quote.totalCost) throw new Error("Your company does not have enough credits to purchase this cargo.");
+  transferCommodity(location.inventory, ship.cargo, commodityId, quantity);
+  next.credits = round3(next.credits - quote.totalCost);
+  recordMarketTrade(next, location.id, commodityId, "player", "local-market", quantity, quote.totalCost);
+  addActivity(next, `Purchased ${quantity.toFixed(1)} t of ${commodityDefinition(commodityId).shortName} from ${location.name} and loaded it directly aboard ${ship.name} for ${Math.round(quote.totalCost).toLocaleString("en-GB")} cr.`, "trade");
   addActivity(next, `${quantity.toFixed(1)} t of ${commodityDefinition(commodityId).shortName} loaded aboard ${ship.name} at ${location.name}.`, "trade");
   return next;
 }
@@ -2056,29 +2033,21 @@ function refreshAICompanyMarketOrders(state: GameState): void {
     if (!company.active) continue;
     const location = state.locations.find((item) => item.id === company.homeLocationId);
     if (!location) continue;
-    company.warehouseInventory ??= {};
-    const warehouse = company.warehouseInventory[location.id] ?? (company.warehouseInventory[location.id] = {});
 
     const hasActiveSell = state.marketOrders.some((order) =>
       order.ownerCompanyId === company.id && order.side === "sell" && isActiveMarketOrder(order)
     );
     if (!hasActiveSell) {
-      const sellCommodity = company.preferredCommodities.find((id) => (warehouse[id] ?? 0) >= 0.5);
+      const sellCommodity = company.preferredCommodities.find((id) => getMarketAvailableStock(location, id) >= 0.5);
       if (sellCommodity) {
-        const quantityT = round3(Math.min(1, warehouse[sellCommodity] ?? 0));
+        const quantityT = round3(Math.min(1, getMarketAvailableStock(location, sellCommodity)));
         const basePrice = commodityDefinition(sellCommodity).basePrice;
-        const reservedCostBasisCreditsPerT = getCompanyWarehouseAverageCost(
-          company, location.id, sellCommodity, basePrice
-        );
-        const minimumMarginPerT = company.minimumMarginCredits / Math.max(0.001, quantityT);
         const limitPriceCreditsPerT = Math.max(
           Math.round(basePrice * 1.1),
-          Math.ceil(reservedCostBasisCreditsPerT + minimumMarginPerT)
+          Math.ceil(basePrice + company.minimumMarginCredits / Math.max(0.001, quantityT))
         );
         if (quantityT > 0) {
-          const reservedCost = reserveCompanyWarehouseStock(
-            company, location.id, sellCommodity, quantityT, basePrice
-          );
+          reserveLocalStock(location, sellCommodity, quantityT, "marketReservedT");
           const number = marketOrderLimitNumber(state);
           const order: MarketOrder = {
             id: "MKT-" + String(number).padStart(4, "0"),
@@ -2093,19 +2062,14 @@ function refreshAICompanyMarketOrders(state: GameState): void {
             expiresAtHours: state.simHours + DEFAULT_MARKET_ORDER_DURATION_HOURS,
             expiresAtTick: addTicks(state.simTick, durationHoursToTicks(DEFAULT_MARKET_ORDER_DURATION_HOURS)),
             status: "open",
-            escrowedFundsCredits: 0,
-            reservedCostBasisCreditsPerT: reservedCost
+            escrowedFundsCredits: 0
           };
           state.marketOrders.push(order);
           state.nextMarketOrderNumber = number + 1;
           state.nextMarketOrderExpiryTick = state.nextMarketOrderExpiryTick !== undefined && state.nextMarketOrderExpiryTick >= 0
             ? Math.min(state.nextMarketOrderExpiryTick, order.expiresAtTick!)
             : order.expiresAtTick!;
-          addActivity(state,
-            company.name + " listed " + quantityT.toFixed(1) + " t of "
-              + commodityDefinition(sellCommodity).shortName + " for sale at " + location.name
-              + " at " + limitPriceCreditsPerT.toLocaleString("en-GB") + " cr/t.",
-            "trade");
+          addActivity(state, `${company.name} listed ${quantityT.toFixed(1)} t of ${commodityDefinition(sellCommodity).shortName} from the ${location.name} stockpile at ${limitPriceCreditsPerT.toLocaleString("en-GB")} cr/t.`, "trade");
           matchMarketOrdersAtLocation(state, location.id, sellCommodity);
         }
       }
@@ -2115,22 +2079,12 @@ function refreshAICompanyMarketOrders(state: GameState): void {
       order.ownerCompanyId === company.id && order.side === "buy" && isActiveMarketOrder(order)
     );
     if (hasActiveBuy || company.credits <= company.operatingReserveCredits) continue;
-    const freeWarehouseT = Math.max(0,
-      (company.warehouseCapacityT ?? 20) - getCompanyWarehouseTotalT(company)
-      - state.marketOrders.filter((order) => order.ownerCompanyId === company.id
-        && order.side === "buy" && isActiveMarketOrder(order))
-        .reduce((sum, order) => sum + order.remainingT, 0));
-    if (freeWarehouseT < 0.5) continue;
-    const commodityId = company.preferredCommodities.find((id) => {
-      const alreadyCommittedToFleet = state.ships.some((ship) =>
-        ship.ownerCompanyId === company.id
-        && ((ship.cargo[id] ?? 0) > 0 || (ship.routeOrder?.manifest[id] ?? 0) > 0)
-      );
-      return !alreadyCommittedToFleet && getMarketAvailableStock(location, id) >= 0.5;
-    });
+    const commodityId = company.preferredCommodities.find((id) =>
+      getMarketAvailableStock(location, id) >= 0.5
+    );
     if (!commodityId) continue;
 
-    const quantityT = round3(Math.min(1, freeWarehouseT));
+    const quantityT = 1;
     const limitPriceCreditsPerT = Math.max(1, Math.round(commodityDefinition(commodityId).basePrice * 1.25));
     const escrowedFundsCredits = round3(quantityT * limitPriceCreditsPerT);
     if (company.credits - company.operatingReserveCredits + 0.0001 < escrowedFundsCredits) continue;
@@ -2157,23 +2111,16 @@ function refreshAICompanyMarketOrders(state: GameState): void {
     state.nextMarketOrderExpiryTick = state.nextMarketOrderExpiryTick !== undefined && state.nextMarketOrderExpiryTick >= 0
       ? Math.min(state.nextMarketOrderExpiryTick, order.expiresAtTick!)
       : order.expiresAtTick!;
-    addActivity(state,
-      company.name + " posted a funded local buy order for " + quantityT.toFixed(1) + " t of "
-        + commodityDefinition(commodityId).shortName + " at " + location.name + ".",
-      "trade");
+    addActivity(state, `${company.name} posted a funded local buy order for ${quantityT.toFixed(1)} t of ${commodityDefinition(commodityId).shortName} at ${location.name}.`, "trade");
     matchMarketOrdersAtLocation(state, location.id, commodityId);
   }
 
   if (state.marketOrders.length > 300) {
     const active = state.marketOrders.filter(isActiveMarketOrder);
     const terminal = state.marketOrders.filter((order) => !isActiveMarketOrder(order));
-    const terminalCapacity = Math.max(0, 300 - active.length);
-    const retainedTerminal = terminalCapacity > 0 ? terminal.slice(-terminalCapacity) : [];
-    state.marketOrders = [...retainedTerminal, ...active]
-      .sort((a, b) => a.createdAtHours - b.createdAtHours);
+    state.marketOrders = [...active, ...terminal.slice(-Math.max(0, 300 - active.length))];
   }
 }
-
 function processAICompanyReview(state: GameState): void {
   for (const company of state.companies) {
     if (!company.active) continue;
