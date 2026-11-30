@@ -2621,6 +2621,10 @@ function makeCapacityProjectInput(overrides: Partial<{
 test("capacity projects require eligible capabilities, real funding, local materials and worker-days", () => {
   const state = createInitialState();
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  // The authored people-contract board may escrow most of Luna's initial capital.
+  // Give this isolated project test a known available balance rather than relying
+  // on unrelated contract-board offers.
+  luna.colony!.finances.availableCapital = 12000;
   const originalMachinery = luna.inventory.machinery;
   const originalMetals = luna.inventory.metals;
   const initialAvailableCapital = luna.colony!.finances.availableCapital;
@@ -2708,6 +2712,9 @@ test("capacity projects reject archetype-ineligible capability and invalid zero-
   const state = createInitialState();
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
   const earth = state.worlds.find((world) => world.id === "earth")!;
+  // createInitialState exposes the static authored catalogue by reference; isolate
+  // this synthetic profile so it cannot contaminate later test seeds.
+  state.worlds = [...state.worlds];
   state.worlds.push({
     ...earth,
     id: "test-gas-giant",
