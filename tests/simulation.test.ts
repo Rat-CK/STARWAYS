@@ -745,29 +745,12 @@ test("seeded AI competitors complete repeated physical trades and cover variable
   const state = createInitialState();
   const horizonDays = 365;
   const openingCredits = new Map(state.companies.map((company) => [company.id, company.credits]));
-  let elapsed = state;
-  const routeTimeline: string[] = [];
-  const previousShipSnapshots = new Map<string, string>();
-  for (let day = 1; day <= horizonDays; day += 1) {
-    elapsed = advanceHours(elapsed, 24);
-    for (const company of elapsed.companies) {
-      for (const ship of elapsed.ships.filter((item) => company.shipIds.includes(item.id))) {
-        const signature = [
-          ship.status, ship.locationId, ship.destinationId ?? "-", JSON.stringify(ship.cargo),
-          ship.routeOrder?.phase ?? "-", ship.routeOrder?.blockedReason ?? "-"
-        ].join("|");
-        if (previousShipSnapshots.get(ship.id) !== signature) {
-          routeTimeline.push(`day ${day} ${company.id}/${ship.id}: ${signature}; fuel=${ship.fuelT ?? 0}; sales=${elapsed.marketTrades.filter((trade) => trade.sellerCompanyId === company.id && trade.buyerCompanyId === "local-market").length}`);
-          previousShipSnapshots.set(ship.id, signature);
-        }
-      }
-    }
-  }
+  const elapsed = advanceHours(state, horizonDays * 24);
 
   for (const openingCompany of state.companies) {
     const company = elapsed.companies.find((item) => item.id === openingCompany.id)!;
     const sales = elapsed.marketTrades.filter((trade) =>
-      trade.sellerCompanyId === company.id && trade.buyerCompanyId === "local-market"
+      trade.sellerCompanyId === company.id && trade.buyerCompanyId === "local-market" && trade.locationId !== company.homeLocationId
     );
     const shipStates = elapsed.ships.filter((ship) => company.shipIds.includes(ship.id));
     const saleHours = [...new Set(sales.map((sale) => sale.simHours))];
@@ -781,7 +764,7 @@ test("seeded AI competitors complete repeated physical trades and cover variable
 
     assert.ok(company.active, `${company.name} should remain solvent and active after one simulated year. Ship activity: ${activityEvidence}. Route timeline: ${routeTimeline.slice(0, 35).join(" || ")}`);
     assert.ok(sales.length >= 2,
-      `${company.name} should complete repeated naturally selected market deliveries; observed ${sales.length} sales across ${saleHours.length} arrival times. Sales: ${saleEvidence}. Ships: ${shipStates.map((ship) => `${ship.id} ${ship.status} at ${ship.locationId}, fuel=${ship.fuelT ?? 0}, cargo=${JSON.stringify(ship.cargo)}, route=${JSON.stringify(ship.routeOrder)}`).join("; ")}. Credits=${company.credits}; active=${company.active}. Ship activity: ${activityEvidence}. Route timeline: ${routeTimeline.slice(0, 35).join(" || ")}`);
+      `${company.name} should complete repeated remote deliveries; observed ${sales.length} sales across ${saleHours.length} arrival times. Sales: ${saleEvidence}. Ships: ${shipStates.map((ship) => `${ship.id} ${ship.status} at ${ship.locationId}, fuel=${ship.fuelT ?? 0}, cargo=${JSON.stringify(ship.cargo)}, route=${JSON.stringify(ship.routeOrder)}`).join("; ")}. Credits=${company.credits}; active=${company.active}. Ship activity: ${activityEvidence}`);
     assert.ok(saleHours.length >= 2, `${company.name} sales must represent distinct journeys, not duplicate settlement rows.`);
     assert.ok(company.credits >= company.operatingReserveCredits,
       `${company.name} must retain its operating reserve after the simulated year.`);
@@ -795,6 +778,10 @@ test("seeded AI competitors complete repeated physical trades and cover variable
     assert.ok(completedSaleTonnes > 0);
     assert.ok(shipStates.every((ship) => Object.values(ship.cargo).every((quantity) => (quantity ?? 0) >= 0)),
       `${company.name} ships must not carry negative physical cargo.`);
+    assert.ok(shipStates.every((ship) => ship.status !== "docked"
+      || Object.values(ship.cargo).every((quantity) => (quantity ?? 0) <= 0.0001)
+      || !!ship.routeOrder),
+      `${company.name} must not leave a loaded, docked vessel without a delivery route.`);
   }
 });
 

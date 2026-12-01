@@ -166,9 +166,11 @@ function getDockedPurchaseShip(
 
 function matchBuyMarketOrder(state: GameState, order: MarketOrder, location: Location): void {
   if (!isActiveMarketOrder(order) || order.side !== "buy" || order.remainingT <= 0) return;
-  const buyer = order.ownerCompanyId === "player"
-    ? undefined
-    : state.companies.find((company) => company.id === order.ownerCompanyId);
+  // AI bids are offers to buy from another company, not permission to buy
+  // unowned location stock. AI freight purchases use the route planner so
+  // every physical pickup has a destination and a dispatched vessel.
+  if (order.ownerCompanyId !== "player") return;
+  const buyer = undefined;
   if (order.ownerCompanyId !== "player" && !buyer) return;
   const pickup = getDockedPurchaseShip(state, order.ownerCompanyId, location, order.commodityId);
   if (!pickup) return;
@@ -1028,18 +1030,34 @@ function dispatchAutomatedOutbound(state: GameState, ship: Ship, manifest?: Part
   const targetId = destinationId ?? order.destinationId;
   const requested = COMMODITIES.map((commodity) => ({ id: commodity.id, quantity: round3(cargoManifest[commodity.id] ?? 0) })).filter((item) => item.quantity > 0);
   if (!requested.length && !allowEmpty) throw new Error("Add at least one commodity to the route manifest.");
-  if (Object.values(ship.cargo).some((value) => (value ?? 0) > 0)) throw new Error("The cargo bay must be empty before an automated loading cycle.");
+
+  const loaded = COMMODITIES
+    .map((commodity) => ({ id: commodity.id, quantity: round3(ship.cargo[commodity.id] ?? 0) }))
+    .filter((item) => item.quantity > 0);
+  const dispatchingLoadedCargo = loaded.length > 0;
+  if (dispatchingLoadedCargo && (
+    requested.length !== loaded.length
+    || requested.some((item) => Math.abs(item.quantity - (ship.cargo[item.id] ?? 0)) > 0.0001)
+  )) {
+    throw new Error("The automated route manifest must match the physical cargo already aboard.");
+  }
+
   let total = 0;
   let purchaseCost = 0;
   for (const item of requested) {
     if (!design.compatible.includes(item.id)) throw new Error(`${design.name} cannot carry ${commodityDefinition(item.id).shortName}.`);
-    if (Math.abs(item.quantity / design.slotSizeT - Math.round(item.quantity / design.slotSizeT)) > 0.0001) throw new Error(`Route quantities must use ${design.slotSizeT} t increments.`);
+    if (!dispatchingLoadedCargo
+      && Math.abs(item.quantity / design.slotSizeT - Math.round(item.quantity / design.slotSizeT)) > 0.0001) {
+      throw new Error(`Route quantities must use ${design.slotSizeT} t increments.`);
+    }
+    total += item.quantity;
+    if (dispatchingLoadedCargo) continue;
+
     const available = getMarketAvailableStock(origin, item.id);
     if (available + 0.0001 < item.quantity) throw new Error(`The ${origin.name} market lacks enough surplus ${commodityDefinition(item.id).shortName} after protected reserves.`);
-    total += item.quantity;
     const purchaseQuote = quoteMarketPurchase(
       commodityDefinition(item.id).basePrice,
-      getMarketAvailableStock(origin, item.id),
+      available,
       getMarketSurplusTargetT(origin, item.id),
       item.quantity
     );
@@ -1050,20 +1068,23 @@ function dispatchAutomatedOutbound(state: GameState, ship: Ship, manifest?: Part
   }
   if (total > getCargoLoadLimit(origin, design) + 0.0001) throw new Error("The route exceeds local cargo handling capacity.");
   const forecastCargo = { ...ship.cargo };
-  for (const item of requested) forecastCargo[item.id] = round3((forecastCargo[item.id] ?? 0) + item.quantity);
+  if (!dispatchingLoadedCargo) {
+    for (const item of requested) forecastCargo[item.id] = round3((forecastCargo[item.id] ?? 0) + item.quantity);
+  }
   const preview = calculateShipTravel(origin, getLocation(state, targetId), design, { ...ship, cargo: forecastCargo }, state.simHours);
   if (!preview.feasible) throw new Error(preview.failureReason ?? "The route is not feasible.");
   if ((ship.fuelT ?? 0) + 0.0001 < preview.plan.plannedPropellantT) {
     throw new Error("Insufficient propellant for route departure: " + preview.plan.plannedPropellantT.toFixed(2) + " t required, " + (ship.fuelT ?? 0).toFixed(2) + " t aboard.");
   }
   if (getCompanyCredits(state, ship.ownerCompanyId) + 0.0001 < purchaseCost) throw new Error("Insufficient credits for route cargo.");
-  for (const item of requested) {
-    transferCommodity(origin.inventory, ship.cargo, item.id, item.quantity);
+  if (!dispatchingLoadedCargo) {
+    for (const item of requested) {
+      transferCommodity(origin.inventory, ship.cargo, item.id, item.quantity);
+    }
+    // Route purchases transfer real local stock to the carrier before launch.
+    settleCompanyLoss(getCompanyAccount(state, ship.ownerCompanyId), purchaseCost);
+    if (total > 0) addActivity(state, `${ship.name} bought ${total.toFixed(1)} t of route cargo at ${origin.name} for ${Math.round(purchaseCost).toLocaleString()} cr.`, "trade");
   }
-  // Cargo is bought from real local stock before launch. Propellant is a
-  // separate physical inventory aboard the ship and is consumed by launch.
-  settleCompanyLoss(getCompanyAccount(state, ship.ownerCompanyId), purchaseCost);
-  if (total > 0) addActivity(state, `${ship.name} bought ${total.toFixed(1)} t of route cargo at ${origin.name} for ${Math.round(purchaseCost).toLocaleString()} cr.`, "trade");
   launchShipInPlace(state, ship, targetId);
 }
 export function startAutomatedRoute(
@@ -1440,15 +1461,57 @@ interface AITradePlan {
   destination: Location;
   commodityId: CommodityId;
   quantityT: number;
+  manifest: Partial<Record<CommodityId, number>>;
   expectedProfit: number;
 }
 
 function findBestAITrade(state: GameState, company: AICompany, ship: Ship): AITradePlan | undefined {
-  if (ship.status !== "docked" || ship.routeOrder || Object.values(ship.cargo).some((amount) => (amount ?? 0) > 0)) return undefined;
+  if (ship.status !== "docked" || ship.routeOrder) return undefined;
   const origin = getLocation(state, ship.locationId);
   const design = getDesign(ship.designId);
   const capacity = getCargoLoadLimit(origin, design);
+  const loaded = COMMODITIES
+    .map((commodity) => ({ id: commodity.id, quantity: round3(ship.cargo[commodity.id] ?? 0) }))
+    .filter((item) => item.quantity > 0);
   let best: AITradePlan | undefined;
+
+  // Cargo acquired from a competing company's local sell offer is already
+  // paid for and aboard the vessel. Find it a real delivery route rather than
+  // treating the non-empty cargo bay as a reason to abandon the shipment.
+  if (loaded.length > 0) {
+    const quantityT = round3(loaded.reduce((sum, item) => sum + item.quantity, 0));
+    if (quantityT > capacity + 0.0001
+      || loaded.some((item) => !design.compatible.includes(item.id) || !company.preferredCommodities.includes(item.id))) {
+      return undefined;
+    }
+    const manifest = Object.fromEntries(loaded.map((item) => [item.id, item.quantity])) as Partial<Record<CommodityId, number>>;
+    for (const destination of state.locations) {
+      if (destination.id === origin.id) continue;
+      const deliveries = loaded.map((item) => ({
+        item,
+        quote: quoteMarketDelivery(destination, item.id, item.quantity)
+      }));
+      if (deliveries.some(({ item, quote }) => quote.acceptedT + 0.0001 < item.quantity)) continue;
+      const revenue = deliveries.reduce((sum, delivery) => sum + delivery.quote.revenue, 0);
+      const outbound = calculateTravel({ origin, destination, design, departureHours: state.simHours, cargoMassT: quantityT });
+      if (!outbound.feasible || (ship.fuelT ?? 0) + 0.0001 < outbound.plan.plannedPropellantT) continue;
+      const returnPlan = calculateTravel({ origin: destination, destination: origin, design,
+        departureHours: state.simHours + outbound.plan.totalHours, cargoMassT: 0 });
+      if (!returnPlan.feasible) continue;
+      const fuelPrice = commodityDefinition("refined-fuels").basePrice;
+      const outboundFuel = round3(outbound.plan.plannedPropellantT * fuelPrice);
+      const returnFuel = round3(returnPlan.plan.plannedPropellantT * fuelPrice);
+      const tripOverhead = round3(company.dailyOperatingCostCredits
+        * (outbound.plan.totalHours + returnPlan.plan.totalHours) / 24);
+      const expectedProfit = round3(revenue - outboundFuel - returnFuel - tripOverhead);
+      if (expectedProfit < company.minimumMarginCredits) continue;
+      if (getCompanyCredits(state, company.id) - outboundFuel - returnFuel - tripOverhead < company.operatingReserveCredits) continue;
+      if (!best || expectedProfit > best.expectedProfit) {
+        best = { destination, commodityId: loaded[0].id, quantityT, manifest, expectedProfit };
+      }
+    }
+    return best;
+  }
 
   for (const commodityId of company.preferredCommodities) {
     if (!design.compatible.includes(commodityId)) continue;
@@ -1473,11 +1536,13 @@ function findBestAITrade(state: GameState, company: AICompany, ship: Ship): AITr
       const fuelPrice = commodityDefinition("refined-fuels").basePrice;
       const outboundFuel = round3(outbound.plan.plannedPropellantT * fuelPrice);
       const returnFuel = round3(returnPlan.plan.plannedPropellantT * fuelPrice);
-      const expectedProfit = round3(delivery.revenue - purchase.totalCost - outboundFuel - returnFuel);
+      const tripOverhead = round3(company.dailyOperatingCostCredits
+        * (outbound.plan.totalHours + returnPlan.plan.totalHours) / 24);
+      const expectedProfit = round3(delivery.revenue - purchase.totalCost - outboundFuel - returnFuel - tripOverhead);
       if (expectedProfit < company.minimumMarginCredits) continue;
-      if (getCompanyCredits(state, company.id) - purchase.totalCost - outboundFuel - returnFuel < company.operatingReserveCredits) continue;
+      if (getCompanyCredits(state, company.id) - purchase.totalCost - outboundFuel - returnFuel - tripOverhead < company.operatingReserveCredits) continue;
       if (!best || expectedProfit > best.expectedProfit) {
-        best = { destination, commodityId, quantityT: quantity, expectedProfit };
+        best = { destination, commodityId, quantityT: quantity, manifest: { [commodityId]: quantity }, expectedProfit };
       }
     }
   }
@@ -1653,14 +1718,14 @@ function processAICompanyReview(state: GameState): void {
       ship.routeOrder = {
         originId: ship.locationId,
         destinationId: plan.destination.id,
-        manifest: { [plan.commodityId]: plan.quantityT },
+        manifest: plan.manifest,
         repeat: false,
         phase: "outbound"
       };
       try {
         dispatchAutomatedOutbound(state, ship);
         addActivity(state,
-          `${company.name} dispatched ${ship.name} with ${plan.quantityT.toFixed(1)} t of ${commodityDefinition(plan.commodityId).shortName} for ${plan.destination.name}; forecast round-trip margin ${Math.round(plan.expectedProfit).toLocaleString()} cr.`,
+          `${company.name} dispatched ${ship.name} with ${plan.quantityT.toFixed(1)} t of cargo for ${plan.destination.name}; forecast round-trip margin ${Math.round(plan.expectedProfit).toLocaleString()} cr.`,
           "trade");
       } catch (error) {
         ship.routeOrder = undefined;
