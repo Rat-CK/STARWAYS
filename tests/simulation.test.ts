@@ -19,6 +19,7 @@ import { transferCommodity } from "../src/sim/transactions";
 import { refreshMarketNeedProfiles } from "../src/sim/procurement";
 import { marketHistoryKey, recordMarketPricePoint } from "../src/sim/marketHistory";
 import { findCrossCompanyMatches } from "../src/sim/marketOrderMatching";
+import { calculateTravel } from "../src/sim/travel";
 import type { ColonyIndicators, GameState } from "../src/sim/types";
 import { durationHoursToTicks, getRenderInterpolationHours, SIM_TICKS_PER_DAY, SIM_TICKS_PER_SIX_HOURS, SIM_TICKS_PER_WEEK, SIM_TICKS_PER_30_DAYS } from "../src/sim/time";
 import { settleCompanyLoss, settleCompanySale, settleCompanyTrade } from "../src/sim/companySettlement";
@@ -763,6 +764,20 @@ test("seeded AI competitors complete repeated physical trades and cover variable
     ).join("; ");
     const home = elapsed.locations.find((location) => location.id === company.homeLocationId)!;
     const fuelBuckets = getStockBuckets(home, "refined-fuels");
+    const rawDefinition = COMMODITIES.find((item) => item.id === "raw-metals")!;
+    const fuelPrice = COMMODITIES.find((item) => item.id === "refined-fuels")!.basePrice;
+    const earth = elapsed.locations.find((location) => location.id === "earth-surface")!;
+    const design = getDesign("heavy-chemical");
+    const routeEconomics = [4, 18].map((quantityT) => {
+      const purchase = quoteMarketPurchase(rawDefinition.basePrice,
+        getMarketAvailableStock(home, "raw-metals"), home.targetStock["raw-metals"] ?? 0, quantityT);
+      const delivery = quoteMarketDelivery(earth, "raw-metals", quantityT);
+      const outbound = calculateTravel({ origin: home, destination: earth, design, departureHours: elapsed.simHours, cargoMassT: quantityT });
+      const returning = calculateTravel({ origin: earth, destination: home, design,
+        departureHours: elapsed.simHours + outbound.plan.totalHours, cargoMassT: 0 });
+      const fuelCost = (outbound.plan.plannedPropellantT + returning.plan.plannedPropellantT) * fuelPrice;
+      return `${quantityT}t: buy=${purchase.totalCost.toFixed(0)}, accepted=${delivery.acceptedT.toFixed(2)}, sale=${delivery.revenue.toFixed(0)}, fuel=${outbound.plan.plannedPropellantT.toFixed(2)}+${returning.plan.plannedPropellantT.toFixed(2)}t (${fuelCost.toFixed(0)} cr), profit=${(delivery.revenue - purchase.totalCost - fuelCost).toFixed(0)} cr, feasible=${outbound.feasible && returning.feasible}`;
+    }).join(" | ");
     const commercialEvidence = company.preferredCommodities.map((id) => {
       const buckets = getStockBuckets(home, id);
       return `${id}: physical=${buckets.physicalT}, available=${buckets.surplusT}, reserved=${buckets.marketReservedT}, freight=${buckets.freightReservedT}, target=${buckets.essentialReserveTargetT}`;
@@ -772,7 +787,7 @@ test("seeded AI competitors complete repeated physical trades and cover variable
 
     assert.ok(company.active, `${company.name} should remain solvent and active after one simulated year. Ship activity: ${activityEvidence}`);
     assert.ok(sales.length >= 2,
-      `${company.name} should complete repeated remote deliveries; observed ${sales.length} sales across ${saleHours.length} arrival times. Sales: ${saleEvidence}. Ships: ${shipStates.map((ship) => `${ship.id} ${ship.status} at ${ship.locationId}, fuel=${ship.fuelT ?? 0}, cargo=${JSON.stringify(ship.cargo)}, route=${JSON.stringify(ship.routeOrder)}`).join("; ")}. Credits=${company.credits}; active=${company.active}. Home stock: ${commercialEvidence}. Fuel stock: physical=${fuelBuckets.physicalT}, available=${fuelBuckets.surplusT}, reserved=${fuelBuckets.marketReservedT}. Orders: ${orderEvidence}. Ship activity: ${activityEvidence}`);
+      `${company.name} should complete repeated remote deliveries; observed ${sales.length} sales across ${saleHours.length} arrival times. Sales: ${saleEvidence}. Ships: ${shipStates.map((ship) => `${ship.id} ${ship.status} at ${ship.locationId}, fuel=${ship.fuelT ?? 0}, cargo=${JSON.stringify(ship.cargo)}, route=${JSON.stringify(ship.routeOrder)}`).join("; ")}. Credits=${company.credits}; active=${company.active}. Home stock: ${commercialEvidence}. Fuel stock: physical=${fuelBuckets.physicalT}, available=${fuelBuckets.surplusT}, reserved=${fuelBuckets.marketReservedT}. Earth route quotes: ${routeEconomics}. Orders: ${orderEvidence}. Ship activity: ${activityEvidence}`);
     assert.ok(saleHours.length >= 2, `${company.name} sales must represent distinct journeys, not duplicate settlement rows.`);
     assert.ok(company.credits >= company.operatingReserveCredits,
       `${company.name} must retain its operating reserve after the simulated year.`);
