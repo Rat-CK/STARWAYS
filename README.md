@@ -24,7 +24,8 @@ The binding economic rule, agreed on 1 December 2026, is that **only commercial 
 - Physical capacity projects using existing materials, workforce and commissioning time.
 - Company-only settlement connected to physical market purchases, destination sales, ship/fuel acquisition and operating losses.
 - Verified player Earth–Luna cargo trade with save/reload during flight and one-time destination sale settlement.
-- Verified seeded Helios Freight Earth–Luna trade using its own credits, vessel, purchased cargo and fuel under the shared AI/player settlement path.
+- Verified repeated seeded Helios Freight deliveries over a one-year simulation, with company-funded cargo/fuel and variable-cost recovery.
+- Verified Beltline's mined stock is sold only when the player places a buy order and physically collects it; uneconomic automatic exports are not dispatched.
 - Local reserve-replenishment bids respond to scarcity and the commodity Base Price Unit.
 - Player and AI company accounts, local order books, company-credit reservations and sell-stock reservations.
 - Physical vessel cargo, travel, fuel burn, loading/unloading and destination-market delivery.
@@ -33,9 +34,9 @@ The binding economic rule, agreed on 1 December 2026, is that **only commercial 
 
 ## Verification
 
-GitHub Actions [run #892](https://github.com/Rat-CK/STARWAYS/actions/runs/46648908894) passed under Node.js 24: 82/82 simulation tests, strict TypeScript checking and Vite production build.
+GitHub Actions [run #928](https://github.com/Rat-CK/STARWAYS/actions/runs/46683219424) passed under Node.js 24: 84/84 simulation tests, strict TypeScript checking and Vite production build. The corresponding [PR run #929](https://github.com/Rat-CK/STARWAYS/actions/runs/46683236092) also passed.
 
-This is automated regression evidence, not Alpha readiness. One seeded AI route and one player route are now covered; repeated AI competition, multi-year Earth/Luna/Mars balancing, real historical-save validation, browser acceptance and other open discrepancies remain.
+This is automated regression evidence, not Alpha readiness. Repeated profitable Helios routes and Beltline's physical player-collection sale are covered; Beltline's current seed does not support a profitable autonomous export route after fuel and overhead. Multi-year Earth/Luna/Mars balancing, a sustainable asteroid fuel loop, real historical-save validation, browser acceptance and other open discrepancies remain.
 
 ## Local development
 

@@ -53,6 +53,8 @@ Player and AI firms share account selection and settlement paths:
 - Ship acquisition, fuel acquisition and recurring company overhead destroy company credits.
 - An active buy order reserves company credits but does not destroy them. A fill destroys the paid amount; cancellation/expiry only releases the reservation.
 - Sell orders reserve real physical stock. Rejected orders and failed transfers have no stock or monetary side effects.
+- AI buy orders can fill against another company's sell order and load that buyer's own vessel. They do not buy unowned local stock without a seller; AI purchases from local stock are selected by its route planner and dispatched only with a viable destination.
+- AI route planning values destination acceptance, local purchase price, propellant and journey-time operating overhead, and the company's required margin/reserve. A route that cannot meet those conditions is left undispatched; previously acquired cargo can be assigned a route only when the manifest matches the physical hold.
 
 ## 6. Production, development and projects
 
@@ -78,6 +80,6 @@ The Contracts UI represents legacy physical transport history, not a live colony
 
 Schema 20 strips legacy colony balances/commitments, financial CDL/controller data, project capital fields, contract rewards/escrow and colony procurement orders. It never converts colony money into company credits. It preserves company accounts, physical inventory, population, ships, cargo, passengers, productive capacity, infrastructure, deposits, surveys and valid physical project reservations. The one-time legacy facility-to-aggregate-capacity migration remains separate.
 
-GitHub Actions run [#892](https://github.com/Rat-CK/STARWAYS/actions/runs/46648908894) passed 82/82 simulation tests, strict TypeScript checking and the Vite production build under Node.js 24. Coverage includes a player Earth–Luna trade through save/reload and one seeded Helios AI route, plus local reserve-price response. Real historical-save validation, browser acceptance, multi-year Earth/Luna/Mars balance scenarios, repeated AI competition and multi-seed analysis remain outstanding.
+GitHub Actions run [#928](https://github.com/Rat-CK/STARWAYS/actions/runs/46683219424) passed 84/84 simulation tests, strict TypeScript checking and the Vite production build under Node.js 24; the corresponding PR run [#929](https://github.com/Rat-CK/STARWAYS/actions/runs/46683236092) also passed. Coverage includes the player Earth–Luna trade through save/reload, repeated one-year Helios deliveries, Beltline's no-loss route decision and a physical player collection of Beltline's mined stock. Beltline's autonomous export economics and fuel replenishment, real historical-save validation, browser acceptance and multi-year planetary balance scenarios remain outstanding.
 
 Do not merge PR #12 until the remaining acceptance criteria and discrepancy register are addressed.

@@ -1,5 +1,39 @@
 # STARWAYS — Implementation Status
 
+## Stage 11 — Repeated commercial routes and seeded competitor behaviour
+
+**Branch:** `feature/0.8-aggregate-productive-capacity`  
+**Verified code revision:** `5fed4fa39ef62388e2975090a7e6e7069e9ed24b`  
+**Verification:** [Node.js 24 Actions run #928](https://github.com/Rat-CK/STARWAYS/actions/runs/46683219424) — 84/84 simulation tests, strict TypeScript and Vite production build passed. [PR run #929](https://github.com/Rat-CK/STARWAYS/actions/runs/46683236092) also passed.  
+**Integration:** [PR #12](https://github.com/Rat-CK/STARWAYS/pull/12), open against `main` and not merged.
+
+### Implemented and demonstrated
+
+- AI buy orders no longer consume unowned local stock as though it had a seller. They can still match another company's sell offer through the shared inter-company order book. A local-stock freight purchase is made by the AI route planner only when it can be dispatched to a viable destination.
+- The AI route planner can assign a destination to cargo already acquired through a genuine inter-company order. Dispatch validates that the manifest exactly matches the physical cargo aboard, preventing duplicate purchases or stranded cargo.
+- A one-year default-seed regression proves Helios Freight completes at least two distinct remote deliveries, remains solvent, preserves its operating reserve and recovers cargo/fuel variable spend after daily overhead.
+- Beltline Materials is not forced to dispatch at a loss. Under current seed prices, its 4 t asteroid handling limit, fuel costs and daily overhead, no tested feasible export route reaches its configured minimum margin. It remains active, preserves its mined raw-metal stock and leaves its vessel empty and docked rather than buying local stock into an unassigned hold.
+- A separate physical market test demonstrates the intended Beltline sale: the player must have a vessel at the depot and place a buy order; one tonne of mined raw metal transfers into that vessel, the player pays once and Beltline receives the sale proceeds.
+- The seeded asteroid handling limit remains 4 t. No free fuel stock, artificial destination, forced route or phantom shipment was added.
+- The Luna 27 November 2081 shortage regression now explicitly models the no-carrier-supply condition by disabling carriers for that scenario. It does not claim Luna must collapse while a viable carrier is actively delivering essentials.
+
+### What this proves — and what it does not
+
+The AI no longer self-loads undirected local stock. One seeded carrier completes repeated profitable remote journeys; the second seeded company conserves its physical output and offers it for player collection because its current automatic export candidates do not meet the configured margin. This is explainable commercial behaviour, not proof that both firms can sustain long-haul routes in every seeded market.
+
+### Remaining acceptance work
+
+1. Revisit Beltline's intended role and commercial balance if it is meant to operate as an autonomous long-haul exporter. Its current default market opportunities do not cover fuel and operating overhead; do not lower costs or create fuel supply without a documented design decision.
+2. Test player-supplied fuel and other physical inputs at asteroid depots, including whether a carrier can repeat journeys without free or remote refuelling.
+3. Run multi-year seeded Earth, Luna and Mars scenarios and inspect population, essential stocks, production, finite deposits, CDL, infrastructure and company accounts.
+4. Expand price-response acceptance across commodities and locations; confirm Base Price Units and local market curves remain editable.
+5. Complete browser acceptance for repeated player routes, paid fuel management, save/reload and continued simulation.
+6. Validate a real pre-schema-20 campaign save and design a company-side passenger/workforce transport model.
+
+**Release gate:** PR #12 remains unmerged. Sustained commercial balance, browser play and historical-save acceptance are still open.
+
+---
+
 ## Stage 10 — End-to-end commercial trade verification
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
