@@ -739,6 +739,47 @@ test("seeded AI company completes a profitable physical trade through the shared
     "the completed AI sale remains a single auditable transaction");
 });
 
+
+
+test("seeded AI competitors complete repeated physical trades and cover variable operating costs", () => {
+  const state = createInitialState();
+  const horizonDays = 365;
+  const openingCredits = new Map(state.companies.map((company) => [company.id, company.credits]));
+  const elapsed = advanceHours(state, horizonDays * 24);
+
+  for (const openingCompany of state.companies) {
+    const company = elapsed.companies.find((item) => item.id === openingCompany.id)!;
+    const sales = elapsed.marketTrades.filter((trade) =>
+      trade.sellerCompanyId === company.id && trade.buyerCompanyId === "local-market"
+    );
+    const shipStates = elapsed.ships.filter((ship) => company.shipIds.includes(ship.id));
+    const saleHours = [...new Set(sales.map((sale) => sale.simHours))];
+    const activityEvidence = elapsed.activities
+      .filter((activity) => activity.message.includes(company.name)
+        || shipStates.some((ship) => activity.message.includes(ship.name)))
+      .slice(-12)
+      .map((activity) => activity.message)
+      .join(" | ");
+
+    assert.ok(company.active, `${company.name} should remain solvent and active after one simulated year. ${activityEvidence}`);
+    assert.ok(sales.length >= 2,
+      `${company.name} should complete repeated naturally selected market deliveries; observed ${sales.length} sales across ${saleHours.length} arrival times. ${activityEvidence}`);
+    assert.ok(saleHours.length >= 2, `${company.name} sales must represent distinct journeys, not duplicate settlement rows.`);
+    assert.ok(company.credits >= company.operatingReserveCredits,
+      `${company.name} must retain its operating reserve after the simulated year.`);
+
+    const variableCostsRecovered = company.credits
+      - (openingCredits.get(company.id)! - company.dailyOperatingCostCredits * horizonDays);
+    assert.ok(variableCostsRecovered > 0,
+      `${company.name} must recover cargo and fuel purchases from completed sales, after accounting for its fixed daily overhead baseline; delta=${variableCostsRecovered.toFixed(2)} cr.`);
+
+    const completedSaleTonnes = sales.reduce((total, sale) => total + sale.quantityT, 0);
+    assert.ok(completedSaleTonnes > 0);
+    assert.ok(shipStates.every((ship) => Object.values(ship.cargo).every((quantity) => (quantity ?? 0) >= 0)),
+      `${company.name} ships must not carry negative physical cargo.`);
+  }
+});
+
 test("colony indicators are six separate minimum-gate measures", () => {
   const state = createInitialState();
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
