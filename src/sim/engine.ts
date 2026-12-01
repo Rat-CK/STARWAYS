@@ -1,12 +1,12 @@
 import { COMMODITIES, SHIP_DESIGNS } from "./seed";
-import { allocateConcurrentDeliveries, allocateProportionally, quoteMarketPurchase } from "./markets";
+import { allocateConcurrentDeliveries, quoteMarketPurchase } from "./markets";
 import { calculateColonyIndicators, evaluateColonyCdl, refreshPopulationDemand, updateColonyPopulation } from "./colonies";
 import { assessColony } from "./colony-ai/assessment";
 import { evaluateColonyGoals } from "./colony-ai/goalEvaluation";
 import { observeColonyLocation } from "./colony-ai/observer";
 import { planColonyGoals } from "./colony-ai/planning";
 import { executeColonyProjectCycle } from "./colony-ai/projectExecution";
-import type { AICompany, CargoTransportContract, CommodityId, GameState, Location, MarketBidQuote, MarketOrder, PeoplePopulationSource, PeopleTransportContract, ColonyProcurementOrder, Ship, ShipDesign } from "./types";
+import type { AICompany, CargoTransportContract, CommodityId, GameState, Location, MarketBidQuote, MarketOrder, PeoplePopulationSource, PeopleTransportContract, Ship, ShipDesign } from "./types";
 import { getContractReservedInboundT, refreshCargoContractBoard, refreshNextCargoContractDeadlineTick, refreshPeopleContractBoard, releaseCargoContractEscrow, releasePeopleContractEscrow } from "./contracts";
 import { consumeLocalDemandStock, getMarketAvailableStock, getMarketSurplusTargetT, releaseLocalStock, reserveLocalStock } from "./inventory";
 import { transferCommodity } from "./transactions";
@@ -17,7 +17,6 @@ import { calculateShipTravel, calculateTravel, getJourneyPhase, getJourneyPositi
 import { tickToHours, durationHoursToTicks, addTicks, assertValidSimTick, SIM_TICK_MINUTES, SIM_TICKS_PER_DAY, SIM_TICKS_PER_SIX_HOURS, SIM_TICKS_PER_WEEK } from "./time";
 import { processProductiveCapacityTick } from "./capacityProduction";
 import { settleCompanyLoss, settleCompanySale, settleCompanyTrade } from "./companySettlement";
-import { DEFAULT_COLONY_PROCUREMENT_POLICY } from "./colony-ai/configuration/procurement-policy";
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -95,16 +94,6 @@ function getReservedBuyOrderCredits(state: GameState, companyId: string): number
   return state.marketOrders.reduce((total, order) =>
     total + (order.ownerCompanyId === companyId && order.side === "buy" && isActiveMarketOrder(order)
       ? Math.max(0, order.escrowedFundsCredits) : 0), 0);
-}
-
-function changeCompanyCredits(state: GameState, companyId: string | undefined, delta: number): void {
-  if (!companyId || companyId === "player") {
-    state.credits = round3(state.credits + delta);
-    return;
-  }
-  const company = state.companies.find((item) => item.id === companyId);
-  if (!company) throw new Error(`Unknown vessel owner: ${companyId}`);
-  company.credits = round3(company.credits + delta);
 }
 
 export function getMarketPrice(location: Location, commodityId: CommodityId): number {
@@ -566,12 +555,11 @@ function settleCargoContractInPlace(state: GameState, ship: Ship, contract: Carg
 
   transferCommodity(ship.cargo, destination.inventory, contract.commodityId, contract.quantityT);
 
-  const payment = releaseCargoContractEscrow(state, contract, false);
-  // Legacy colony-sponsored contract has no company-settled reward.
+  releaseCargoContractEscrow(state, contract, false);
   contract.status = "completed";
   contract.completedAtHours = state.simHours;
   ship.activeContractId = undefined;
-  addActivity(state, `${ship.name} fulfilled ${contract.id} at ${destination.name}. Delivered ${contract.quantityT.toFixed(1)} t of ${commodityDefinition(contract.commodityId).shortName}; ${Math.round(payment).toLocaleString()} cr. released from escrow.`, "arrival");
+  addActivity(state, `${ship.name} physically delivered ${contract.quantityT.toFixed(1)} t of ${commodityDefinition(contract.commodityId).shortName} to ${destination.name} under legacy transport record ${contract.id}. No colony-funded payment was made.`, "arrival");
   return true;
 }
 
@@ -610,8 +598,8 @@ function processCargoContractDeadlines(state: GameState): void {
     contract.status = deliveryExpired ? "breached" : "expired";
     addActivity(state,
       deliveryExpired
-        ? `${contract.id} was breached after its delivery deadline. The cargo remains aboard ${ship?.name ?? "the assigned vessel"}; the escrow was returned to ${contract.issuerName}.`
-        : `${contract.id} expired before pickup. Reserved cargo was returned to the origin market and the escrow was released.`,
+        ? `${contract.id} missed its delivery deadline. Its physical cargo remains aboard ${ship?.name ?? "the assigned vessel"}.`
+        : `${contract.id} expired before pickup. Reserved cargo was returned to the origin market.`,
       "economy");
   }
   refreshNextCargoContractDeadlineTick(state);
@@ -789,10 +777,9 @@ function settlePeopleContractArrival(
         contract.status = "breached";
         addActivity(state, ship.name + " delivered " + contract.passengerCount + " passengers to " + destination.name + " after the contract deadline; no fare was paid.", "arrival");
       } else {
-        const payment = releasePeopleContractEscrow(state, contract, false);
-        changeCompanyCredits(state, ship.ownerCompanyId, payment);
+        releasePeopleContractEscrow(state, contract, false);
         contract.status = "completed";
-        addActivity(state, ship.name + " delivered " + contract.passengerCount + " passengers to " + destination.name + "; " + Math.round(payment).toLocaleString("en-GB") + " cr. released from escrow.", "arrival");
+        addActivity(state, ship.name + " physically delivered " + contract.passengerCount + " passengers to " + destination.name + " under legacy transport record " + contract.id + ". No colony-funded payment was made.", "arrival");
       }
       contract.arrivedAtHours = state.simHours;
       contract.completedAtHours = state.simHours;
@@ -822,10 +809,9 @@ function settlePeopleContractArrival(
       releasePeopleContractEscrow(state, contract, true);
       addActivity(state, contract.passengerCount + " workers returned to " + destination.name + " after a breached assignment; no payment was released.", "arrival");
     } else {
-      const payment = releasePeopleContractEscrow(state, contract, false);
-      changeCompanyCredits(state, ship.ownerCompanyId, payment);
+      releasePeopleContractEscrow(state, contract, false);
       contract.status = "completed";
-      addActivity(state, contract.passengerCount + " workers completed their term and returned to " + destination.name + "; " + Math.round(payment).toLocaleString("en-GB") + " cr. released from escrow.", "arrival");
+      addActivity(state, contract.passengerCount + " workers physically completed their term and returned to " + destination.name + " under legacy transport record " + contract.id + ". No colony-funded payment was made.", "arrival");
     }
     contract.completedAtHours = state.simHours;
     ship.activePeopleContractId = undefined;
@@ -1199,72 +1185,10 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
       offerId: offer.offerId,
       remainingT: round3(offer.quantityT)
     }));
-    const procurementOrders = state.colonyProcurementOrders
-      .filter((order) => isActiveColonyProcurementOrder(order)
-        && order.locationId === destination.id
-        && order.commodityId === commodityId
-        && order.escrowedFundsCredits > 0)
-      .sort((a, b) => b.limitPriceCreditsPerT - a.limitPriceCreditsPerT
-        || a.createdAtHours - b.createdAtHours
-        || a.id.localeCompare(b.id));
-
-    for (const order of procurementOrders) {
-      const orderLocation = state.locations.find((item) => item.id === order.locationId);
-      const colony = orderLocation?.colony;
-      if (!colony || order.remainingT <= 0) continue;
-      const contractReserved = getContractReservedInboundT(state, destination.id, commodityId);
-      const otherOrderReserved = getColonyProcurementReservedInboundT(state, destination.id, commodityId, order.id);
-      const room = Math.max(0, capacity - (destination.inventory[commodityId] ?? 0) - contractReserved - otherOrderReserved);
-      const totalOffered = offersRemaining.reduce((sum, offer) => sum + offer.remainingT, 0);
-      const targetFill = Math.min(order.remainingT, room, totalOffered);
-      if (targetFill <= 0.0001) continue;
-
-      const shares = allocateProportionally(targetFill, offersRemaining);
-      let orderFilledT = 0;
-      for (const offer of offersRemaining) {
-        const filled = shares.get(offer.offerId) ?? 0;
-        if (filled <= 0) continue;
-        orderFilledT = round3(orderFilledT + filled);
-        offer.remainingT = round3(Math.max(0, offer.remainingT - filled));
-        revenueByShip.set(offer.offerId, round3((revenueByShip.get(offer.offerId) ?? 0) + filled * order.limitPriceCreditsPerT));
-        const delivered = deliveredByShip.get(offer.offerId) ?? [];
-        delivered.push(filled.toFixed(1) + " t " + commodityDefinition(commodityId).shortName + " (colony " + order.priority + " buy order)");
-        deliveredByShip.set(offer.offerId, delivered);
-
-        const remainingManifest = remainingByShip.get(offer.offerId) ?? {};
-        transferCommodity(remainingManifest, destination.inventory, commodityId, filled);
-        if ((remainingManifest[commodityId] ?? 0) <= 0.0001) delete remainingManifest[commodityId];
-        remainingByShip.set(offer.offerId, remainingManifest);
-      }
-
-      if (orderFilledT <= 0) continue;
-      reduceProcurementDemandTiers(destination, order, orderFilledT);
-      order.remainingT = round3(Math.max(0, order.remainingT - orderFilledT));
-      const spent = round3(Math.min(order.escrowedFundsCredits, orderFilledT * order.limitPriceCreditsPerT));
-      order.escrowedFundsCredits = round3(Math.max(0, order.escrowedFundsCredits - spent));
-      colony.finances.committedFunds = round3(Math.max(0, colony.finances.committedFunds - spent));
-      if (order.remainingT <= 0.0001) {
-        if (order.escrowedFundsCredits > 0) {
-          colony.finances.committedFunds = round3(Math.max(0, colony.finances.committedFunds - order.escrowedFundsCredits));
-          colony.finances.operatingFunds = round3(colony.finances.operatingFunds + order.escrowedFundsCredits);
-          order.escrowedFundsCredits = 0;
-        }
-        order.remainingT = 0;
-        order.status = "filled";
-      } else {
-        order.status = "partial";
-      }
-      addActivity(state,
-        destination.name + " received " + orderFilledT.toFixed(1) + " t " + commodityDefinition(commodityId).shortName
-          + " against colony buy order " + order.id + "; " + Math.round(spent).toLocaleString("en-GB") + " cr. paid from escrow.",
-        "economy");
-    }
-
     const remainingOffers = offersRemaining
       .filter((offer) => offer.remainingT > 0.0001)
       .map((offer) => ({ offerId: offer.offerId, quantityT: offer.remainingT }));
-    const reservedInbound = getContractReservedInboundT(state, destination.id, commodityId)
-      + getColonyProcurementReservedInboundT(state, destination.id, commodityId);
+    const reservedInbound = getContractReservedInboundT(state, destination.id, commodityId);
     const marketCapacityAfterReservations = Math.max(destination.inventory[commodityId] ?? 0, capacity - reservedInbound);
     const allocations = allocateConcurrentDeliveries({
       basePrice: commodityDefinition(commodityId).basePrice,
@@ -1529,7 +1453,7 @@ function findBestAITrade(state: GameState, company: AICompany, ship: Ship): AITr
 
     for (const destination of state.locations) {
       if (destination.id === origin.id) continue;
-      const delivery = quoteDeliveryWithColonyOrders(state, destination, commodityId, quantity);
+      const delivery = quoteMarketDelivery(destination, commodityId, quantity);
       if (delivery.acceptedT + 0.0001 < quantity) continue;
       const outbound = calculateTravel({ origin, destination, design, departureHours: state.simHours, cargoMassT: quantity });
       if (!outbound.feasible || (ship.fuelT ?? 0) + 0.0001 < outbound.plan.plannedPropellantT) continue;
@@ -1548,68 +1472,6 @@ function findBestAITrade(state: GameState, company: AICompany, ship: Ship): AITr
     }
   }
   return best;
-}
-
-/**
- * Rival firms use the same physical stock, market quotes, cargo constraints,
- * fuel charges and arrival settlement as the player. Their route planner is
- * deliberately rule-based and financially limited rather than omniscient.
- */
-
-/** AI carriers fulfil the same funded colony freight offers through the same
- * physical stock, port, vessel, receiving-capacity and fuel constraints. */
-function dispatchAICompanyCargoContract(state: GameState, company: AICompany, ship: Ship): boolean {
-  if (ship.ownerCompanyId !== company.id || ship.status !== "docked" || ship.activeContractId || ship.routeOrder) return false;
-  if (Object.values(ship.cargo).some((value) => (value ?? 0) > 0)) return false;
-  const design = getDesign(ship.designId);
-  const candidates = state.contracts
-    .filter((contract) =>
-      contract.status === "available"
-      && contract.originId === ship.locationId
-      && state.simTick <= (contract.pickupDeadlineTick ?? Math.ceil(contract.pickupDeadlineHours * 4 - 1e-9))
-      && company.preferredCommodities.includes(contract.commodityId)
-      && design.compatible.includes(contract.commodityId)
-    )
-    .map((contract) => {
-      const origin = getLocation(state, contract.originId);
-      const destination = getLocation(state, contract.destinationId);
-      const travel = calculateTravel({ origin, destination, design, departureHours: state.simHours, cargoMassT: contract.quantityT });
-      const fuelRequiredT = travel.plan.plannedPropellantT;
-      const fuelCost = round3(fuelRequiredT * commodityDefinition("refined-fuels").basePrice);
-      const operatingCost = company.dailyOperatingCostCredits * travel.plan.totalHours / 24;
-      return { contract, origin, destination, fuelCost, fuelRequiredT, plannedDurationHours: travel.plan.totalHours, feasible: travel.feasible, margin: contract.rewardCredits - fuelCost - operatingCost };
-    })
-    .filter(({ contract, origin, destination, fuelCost, fuelRequiredT, plannedDurationHours, feasible, margin }) => {
-      const capacity = destination.marketNeeds[contract.commodityId]?.storageCapacityT
-        ?? destination.marketCapacity[contract.commodityId] ?? Infinity;
-      const inbound = getContractReservedInboundT(state, destination.id, contract.commodityId);
-      return contract.quantityT <= design.capacityT + 0.0001
-        && contract.quantityT <= getCargoLoadLimit(origin, design) + 0.0001
-        && Math.abs(contract.quantityT / design.slotSizeT - Math.round(contract.quantityT / design.slotSizeT)) <= 0.0001
-        && getMarketAvailableStock(origin, contract.commodityId) + 0.0001 >= contract.quantityT
-        && (destination.inventory[contract.commodityId] ?? 0) + inbound + contract.quantityT <= capacity + 0.0001
-        && feasible && addTicks(state.simTick, durationHoursToTicks(plannedDurationHours)) <= (contract.deliveryDeadlineTick ?? Math.ceil(contract.deliveryDeadlineHours * 4 - 1e-9))
-        && company.credits + 0.0001 >= fuelCost
-        && (ship.fuelT ?? 0) + 0.0001 >= fuelRequiredT
-        && margin >= company.minimumMarginCredits;
-    })
-    .sort((a, b) => b.margin - a.margin || a.contract.createdAtHours - b.contract.createdAtHours || a.contract.id.localeCompare(b.contract.id));
-
-  const selected = candidates[0];
-  if (!selected) return false;
-  const { contract, origin, destination } = selected;
-
-  // AI and player carriers use the same atomic physical stock transfer.
-  transferCommodity(origin.inventory, ship.cargo, contract.commodityId, contract.quantityT);
-  contract.status = "picked_up";
-  contract.assignedShipId = ship.id;
-  contract.pickedUpAtHours = state.simHours;
-  ship.activeContractId = contract.id;
-  launchShipInPlace(state, ship, destination.id);
-  addActivity(state,
-    company.name + " accepted and dispatched " + contract.id + ": " + contract.quantityT.toFixed(1) + " t " + commodityDefinition(contract.commodityId).shortName + " to " + destination.name + " under colony escrow.",
-    "trade");
-  return true;
 }
 
 function refuelAICompanyShip(state: GameState, company: AICompany, ship: Ship): boolean {
@@ -1799,240 +1661,6 @@ function processAICompanyReview(state: GameState): void {
   refreshAICompanyMarketOrders(state);
 }
 
-const isActiveColonyProcurementOrder = (order: ColonyProcurementOrder) =>
-  order.status === "open" || order.status === "partial";
-
-function getColonyProcurementReservedInboundT(
-  state: GameState,
-  locationId: string,
-  commodityId: CommodityId,
-  excludingOrderId?: string
-): number {
-  return state.colonyProcurementOrders.reduce((sum, order) => {
-    if (order.id === excludingOrderId || !isActiveColonyProcurementOrder(order)) return sum;
-    if (order.locationId !== locationId || order.commodityId !== commodityId) return sum;
-    return sum + order.remainingT;
-  }, 0);
-}
-
-function getUncontractedInboundT(state: GameState, locationId: string, commodityId: CommodityId): number {
-  return state.ships.reduce((sum, ship) => {
-    if (ship.status !== "in_transit" || ship.destinationId !== locationId) return sum;
-    if (ship.activeContractId || ship.activePeopleContractId) return sum;
-    return sum + (ship.cargo[commodityId] ?? 0);
-  }, 0);
-}
-
-function processColonyProcurementOrderExpiries(state: GameState): void {
-  for (const order of state.colonyProcurementOrders) {
-    if (!isActiveColonyProcurementOrder(order) || order.expiresAtTick === undefined || state.simTick < order.expiresAtTick) continue;
-    const location = state.locations.find((item) => item.id === order.locationId);
-    const colony = location?.colony;
-    if (colony && order.escrowedFundsCredits > 0) {
-      colony.finances.committedFunds = round3(Math.max(0, colony.finances.committedFunds - order.escrowedFundsCredits));
-      colony.finances.operatingFunds = round3(colony.finances.operatingFunds + order.escrowedFundsCredits);
-    }
-    order.escrowedFundsCredits = 0;
-    order.status = "expired";
-    addActivity(state, "Colony buy order " + order.id + " expired at " + (location?.name ?? order.locationId) + "; unspent funds were returned to operating funds.", "economy");
-  }
-}
-
-function refreshColonyProcurementOrders(state: GameState): void {
-  for (const location of state.locations) {
-    const colony = location.colony;
-    if (!colony) continue;
-
-    const candidates: Array<{
-      commodityId: CommodityId;
-      quantityT: number;
-      priority: ColonyProcurementOrder["priority"];
-      coverageDays: number;
-      limitPrice: number;
-      escrow: number;
-    }> = [];
-
-    for (const commodity of COMMODITIES) {
-      const commodityId = commodity.id;
-      if (state.colonyProcurementOrders.some((order) =>
-        isActiveColonyProcurementOrder(order)
-        && order.locationId === location.id
-        && order.commodityId === commodityId
-      )) continue;
-
-      const stock = Math.max(0, location.inventory[commodityId] ?? 0);
-      const target = Math.max(0, location.targetStock[commodityId] ?? 0);
-      const dailyUse = Math.max(0, location.consumptionPerDay[commodityId] ?? 0);
-      if (target <= stock) continue;
-
-      const capacity = location.marketNeeds[commodityId]?.storageCapacityT
-        ?? location.marketCapacity[commodityId]
-        ?? Math.max(target * 1.75, target + 1);
-      const reservedInbound = getContractReservedInboundT(state, location.id, commodityId)
-        + getColonyProcurementReservedInboundT(state, location.id, commodityId)
-        + getUncontractedInboundT(state, location.id, commodityId);
-      const freeCapacity = Math.max(0, capacity - stock - reservedInbound);
-      const shortage = Math.max(0, target - stock - reservedInbound);
-      const desiredTopUp = Math.max(
-        DEFAULT_COLONY_PROCUREMENT_POLICY.minimumOrderQuantityT,
-        dailyUse * DEFAULT_COLONY_PROCUREMENT_POLICY.topUpConsumptionDays,
-        target * DEFAULT_COLONY_PROCUREMENT_POLICY.topUpTargetFraction
-      );
-      const quantityT = Math.floor(Math.min(shortage, freeCapacity, desiredTopUp) + 0.000001);
-      if (quantityT < DEFAULT_COLONY_PROCUREMENT_POLICY.minimumOrderQuantityT) continue;
-
-      const coverageDays = dailyUse > 0 ? stock / dailyUse : Infinity;
-      const priority: ColonyProcurementOrder["priority"] = coverageDays <= DEFAULT_COLONY_PROCUREMENT_POLICY.emergencyCoverageDays
-        ? "emergency"
-        : coverageDays <= DEFAULT_COLONY_PROCUREMENT_POLICY.operationalCoverageDays ? "operational" : "reserve";
-      const multiplier = DEFAULT_COLONY_PROCUREMENT_POLICY.limitPriceMultipliers[priority];
-      const limitPrice = Math.max(DEFAULT_COLONY_PROCUREMENT_POLICY.minimumLimitPriceCreditsPerT,
-        Math.round(commodity.basePrice * multiplier));
-      const escrow = round3(quantityT * limitPrice);
-      const operatingReserve = colony.finances.annualOperatingCosts
-        / DEFAULT_COLONY_PROCUREMENT_POLICY.daysPerYear
-        * DEFAULT_COLONY_PROCUREMENT_POLICY.operatingReserveDays;
-      if (colony.finances.operatingFunds - operatingReserve + 0.0001 < escrow) continue;
-
-      candidates.push({ commodityId, quantityT, priority, coverageDays, limitPrice, escrow });
-    }
-
-    const rank: Record<ColonyProcurementOrder["priority"], number> = {
-      emergency: 0,
-      operational: 1,
-      reserve: 2
-    };
-    candidates.sort((a, b) =>
-      rank[a.priority] - rank[b.priority]
-      || a.coverageDays - b.coverageDays
-      || a.commodityId.localeCompare(b.commodityId)
-    );
-
-    // A colony can issue at most two new standing procurement orders per
-    // daily review. This keeps its demand funded and prioritised rather than
-    // bidding for every missing tonne at once.
-    for (const candidate of candidates.slice(0, DEFAULT_COLONY_PROCUREMENT_POLICY.maximumNewOrdersPerDailyReview)) {
-      const liveOperatingReserve = colony.finances.annualOperatingCosts
-        / DEFAULT_COLONY_PROCUREMENT_POLICY.daysPerYear
-        * DEFAULT_COLONY_PROCUREMENT_POLICY.operatingReserveDays;
-      if (colony.finances.operatingFunds - liveOperatingReserve + 0.0001 < candidate.escrow) continue;
-      const number = state.nextColonyProcurementOrderNumber ?? 1;
-      const order: ColonyProcurementOrder = {
-        id: "BUY-" + String(number).padStart(4, "0"),
-        locationId: location.id,
-        commodityId: candidate.commodityId,
-        quantityT: candidate.quantityT,
-        remainingT: candidate.quantityT,
-        priority: candidate.priority,
-        limitPriceCreditsPerT: candidate.limitPrice,
-        createdAtHours: state.simHours,
-        expiresAtHours: state.simHours + DEFAULT_COLONY_PROCUREMENT_POLICY.orderDurationDays * 24,
-        expiresAtTick: addTicks(state.simTick, durationHoursToTicks(DEFAULT_COLONY_PROCUREMENT_POLICY.orderDurationDays * 24)),
-        status: "open",
-        escrowedFundsCredits: candidate.escrow
-      };
-      colony.finances.operatingFunds = round3(colony.finances.operatingFunds - candidate.escrow);
-      colony.finances.committedFunds = round3(colony.finances.committedFunds + candidate.escrow);
-      state.colonyProcurementOrders.push(order);
-      state.nextColonyProcurementOrderNumber = number + 1;
-      addActivity(state,
-        location.name + " placed " + candidate.priority + " buy order " + order.id + " for " + candidate.quantityT.toFixed(1)
-          + " t " + commodityDefinition(candidate.commodityId).shortName + " at " + candidate.limitPrice.toLocaleString("en-GB")
-          + " cr/t; " + Math.round(candidate.escrow).toLocaleString("en-GB") + " cr. placed in escrow.",
-        "economy");
-    }
-  }
-
-  // Keep a useful recent board without unbounded history in a multi-year save.
-  if (state.colonyProcurementOrders.length > 300) {
-    const active = state.colonyProcurementOrders.filter(isActiveColonyProcurementOrder);
-    const terminalOrders = state.colonyProcurementOrders.filter((order) => !isActiveColonyProcurementOrder(order));
-    const terminalCapacity = Math.max(0, 300 - active.length);
-    const terminal = terminalCapacity > 0 ? terminalOrders.slice(-terminalCapacity) : [];
-    state.colonyProcurementOrders = [...terminal, ...active]
-      .sort((a, b) => a.createdAtHours - b.createdAtHours);
-  }
-}
-
-function reduceProcurementDemandTiers(
-  location: Location,
-  order: ColonyProcurementOrder,
-  acceptedT: number
-): void {
-  const needs = location.marketNeeds[order.commodityId];
-  if (!needs || acceptedT <= 0) return;
-  let remaining = acceptedT;
-  const reduce = (key: "emergencyDemandT" | "operationalDemandT" | "expansionDemandT") => {
-    const used = Math.min(Math.max(0, needs[key]), remaining);
-    needs[key] = round3(Math.max(0, needs[key] - used));
-    remaining = round3(Math.max(0, remaining - used));
-  };
-  if (order.priority === "emergency") {
-    reduce("emergencyDemandT");
-  } else if (order.priority === "operational") {
-    reduce("emergencyDemandT");
-    reduce("operationalDemandT");
-  } else {
-    reduce("emergencyDemandT");
-    reduce("operationalDemandT");
-    reduce("expansionDemandT");
-  }
-}
-
-function quoteDeliveryWithColonyOrders(
-  state: GameState,
-  destination: Location,
-  commodityId: CommodityId,
-  quantityT: number
-): MarketBidQuote {
-  const projected: Location = {
-    ...destination,
-    inventory: { ...destination.inventory },
-    marketNeeds: Object.fromEntries(
-      Object.entries(destination.marketNeeds).map(([id, profile]) => [id, profile ? { ...profile } : profile])
-    )
-  };
-  let remaining = round3(Math.max(0, quantityT));
-  let acceptedT = 0;
-  let revenue = 0;
-  const tiers: MarketBidQuote["tiers"] = [];
-  const orders = state.colonyProcurementOrders
-    .filter((order) => isActiveColonyProcurementOrder(order)
-      && order.locationId === destination.id
-      && order.commodityId === commodityId
-      && order.escrowedFundsCredits > 0)
-    .sort((a, b) => b.limitPriceCreditsPerT - a.limitPriceCreditsPerT
-      || a.createdAtHours - b.createdAtHours
-      || a.id.localeCompare(b.id));
-
-  for (const order of orders) {
-    if (remaining <= 0) break;
-    const fill = round3(Math.min(remaining, order.remainingT));
-    if (fill <= 0) continue;
-    acceptedT = round3(acceptedT + fill);
-    revenue = round3(revenue + fill * order.limitPriceCreditsPerT);
-    tiers.push({ label: "Colony " + order.priority + " buy order", quantityT: fill, unitPrice: order.limitPriceCreditsPerT });
-    projected.inventory[commodityId] = round3((projected.inventory[commodityId] ?? 0) + fill);
-    reduceProcurementDemandTiers(projected, order, fill);
-    remaining = round3(Math.max(0, remaining - fill));
-  }
-
-  if (remaining > 0) {
-    const normal = quoteMarketDelivery(projected, commodityId, remaining);
-    acceptedT = round3(acceptedT + normal.acceptedT);
-    revenue = round3(revenue + normal.revenue);
-    tiers.push(...normal.tiers);
-  }
-  return {
-    requestedT: round3(Math.max(0, quantityT)),
-    acceptedT,
-    rejectedT: round3(Math.max(0, quantityT - acceptedT)),
-    revenue,
-    averagePrice: acceptedT > 0 ? round3(revenue / acceptedT) : 0,
-    tiers
-  };
-}
-
 function recordDailyMarketHistory(state: GameState): void {
   for (const location of state.locations) {
     for (const commodity of COMMODITIES) {
@@ -2058,7 +1686,6 @@ function processDailyReview(state: GameState): void {
   // boundaries (including 30-day employment terms), so this daily scheduler
   // resolves them on their exact due tick without scanning history every tick.
   processPeopleContractEvents(state);
-  processColonyProcurementOrderExpiries(state);
   for (const location of state.locations) {
     if (location.colony) {
       for (const id of ["food", "water", "medicine"] as CommodityId[]) {
@@ -2074,17 +1701,8 @@ function processDailyReview(state: GameState): void {
     refreshMarketNeedProfiles(location, state.simTick);
 
     if (!location.colony) continue;
-    const colony = location.colony;
-    colony.finances.operatingFunds = round3(Math.max(0, colony.finances.operatingFunds - colony.finances.annualOperatingCosts / 365));
-    if (colony.finances.operatingFunds <= 0 && colony.cdl > 0 && state.simTick - (colony.lastStrategicReviewTick ?? Math.ceil(colony.lastStrategicReviewHours * 4 - 1e-9)) >= SIM_TICKS_PER_WEEK) {
-      colony.cdl = Math.max(0, colony.cdl - 1) as 0 | 1 | 2 | 3 | 4 | 5;
-      colony.lastStrategicReviewHours = state.simHours;
-      colony.lastStrategicReviewTick = state.simTick;
-      addActivity(state, `${location.name} has entered financial retrenchment; its development level has fallen to CDL ${colony.cdl}.`, "economy");
-    }
   }
   recordDailyMarketHistory(state);
-  refreshColonyProcurementOrders(state);
   for (const location of state.locations) {
     if (!location.colony) continue;
     const projectAction = executeColonyProjectCycle(state, location, 1);

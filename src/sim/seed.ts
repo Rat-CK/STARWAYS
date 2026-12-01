@@ -4,7 +4,6 @@ import { migrateFacilitiesToProductiveCapacities } from "./productiveCapacity";
 import { assertWorldCatalogueValid, WORLD_PROFILES } from "./worlds";
 import { assertCelestialCatalogueValid } from "./celestialBodies";
 import { BODY_GENERATOR_CONFIG_VERSION } from "./bodyArchetypes";
-import { refreshCargoContractBoard, refreshPeopleContractBoard } from "./contracts";
 
 export const COMMODITIES: CommodityDefinition[] = [
   { id: "food", name: "Food provisions", shortName: "Food", category: "life-support", basePrice: 920, unit: "t", essential: true, description: "Packaged food and nutritional supplies." },
@@ -208,7 +207,7 @@ export function createInitialState(): GameState {
   });
 
   const initialState: GameState = {
-    schemaVersion: 19,
+    schemaVersion: 20,
     bodyGeneratorConfigVersion: BODY_GENERATOR_CONFIG_VERSION,
     simTick: 0,
     simHours: 0,
@@ -274,8 +273,6 @@ export function createInitialState(): GameState {
           environmentalClass: 2,
           cdl: 1,
           reservePolicyMonths: 4,
-          foundingGrantReceived: true,
-          finances: { operatingFunds: 160000, committedFunds: 45000, availableCapital: 65000, annualOperatingCosts: 54000, expectedAnnualRevenue: 68000 },
           contractWorkers: 34,
           contractTermMonths: 18,
           originLocationId: "earth-surface",
@@ -287,8 +284,8 @@ export function createInitialState(): GameState {
           },
           capacities: { housingPersons: 150, lifeSupportPersons: 160, servicesPersons: 140, employmentSlots: 42 },
           indicators: {
-            populationAndCivic: 24, productionReliability: 38, economicSurplus: 34,
-            financialHealth: 56, resilienceAndLogistics: 32, administrationAndResearch: 28,
+            populationAndCivic: 24, productionReliability: 38, essentialSupplySecurity: 34,
+            infrastructureReadiness: 56, resilienceAndLogistics: 32, administrationAndResearch: 28,
             updatedAtHours: 0
           },
           naturalBirthsPerThousandAnnual: 8,
@@ -344,7 +341,6 @@ export function createInitialState(): GameState {
     nextCargoContractDeadlineTick: -1,
     contracts: [],
     peopleContracts: [],
-    colonyProcurementOrders: [],
     activities: [
       { id: "welcome", simHours: 0, message: "2080. Your company has received its initial operating capital. The commercial frontier is open.", kind: "system" },
       { id: "luna", simHours: 0, message: "Luna operates as a small enclosed research and extraction settlement. Local industrial deposits are expected to support decades of development.", kind: "economy" },
@@ -356,7 +352,6 @@ export function createInitialState(): GameState {
     nextSurveyNumber: 1,
     nextMarketOrderNumber: 1,
     nextPeopleContractNumber: 1,
-    nextColonyProcurementOrderNumber: 1,
     randomSeed: 2080
   };
   // Convert authored installation data into aggregate capability records,
@@ -368,7 +363,5 @@ export function createInitialState(): GameState {
     location.facilities = [];
   }
 
-  refreshCargoContractBoard(initialState, SHIP_DESIGNS);
-  refreshPeopleContractBoard(initialState);
   return initialState;
 }

@@ -227,9 +227,6 @@ function App() {
     .sort((a, b) => a.createdAtHours - b.createdAtHours || a.id.localeCompare(b.id));
   const marketOrderHistory = game.marketOrders.filter((order) => order.locationId === marketLocation.id && !["open", "partial"].includes(order.status)).slice(-8).reverse();
   const marketTradeHistory = game.marketTrades.filter((trade) => trade.locationId === marketLocation.id).slice(-10).reverse();
-  const colonyProcurementOpen = game.colonyProcurementOrders.filter((order) => order.locationId === marketLocation.id && ["open", "partial"].includes(order.status))
-    .sort((a, b) => ["emergency", "operational", "reserve"].indexOf(a.priority) - ["emergency", "operational", "reserve"].indexOf(b.priority) || a.createdAtHours - b.createdAtHours);
-  const colonyProcurementHistory = game.colonyProcurementOrders.filter((order) => order.locationId === marketLocation.id && !["open", "partial"].includes(order.status)).slice(-6).reverse();
   const playerShips = game.ships.filter((ship) => !ship.ownerCompanyId || ship.ownerCompanyId === "player");
   const selectedShip = playerShips.find((ship) => ship.id === selectedShipId) ?? playerShips[0];
   const contractShip = playerShips.find((ship) => ship.id === contractShipId) ?? selectedShip;
@@ -251,14 +248,6 @@ function App() {
   const playerReservedSellStock = game.marketOrders.filter((order) => order.ownerCompanyId === "player"
     && order.side === "sell" && ["open", "partial"].includes(order.status))
     .reduce((sum, order) => sum + order.remainingT, 0);
-  const playerContractEscrowReceivable =
-    playerActiveCargoContracts.reduce((sum, contract) => sum + contract.escrowedCredits, 0)
-    + playerActivePeopleContracts.reduce((sum, contract) => sum + contract.escrowedCredits, 0);
-  const playerCompletedContractReceipts =
-    game.contracts.filter((contract) => contract.status === "completed" && !!contract.assignedShipId && playerShipIds.has(contract.assignedShipId))
-      .reduce((sum, contract) => sum + contract.rewardCredits, 0)
-    + game.peopleContracts.filter((contract) => contract.status === "completed" && !!contract.assignedShipId && playerShipIds.has(contract.assignedShipId))
-      .reduce((sum, contract) => sum + contract.rewardCredits, 0);
   const playerSellOrderReceipts = game.marketOrders.filter((order) => order.ownerCompanyId === "player" && order.side === "sell")
     .reduce((sum, order) => sum + (order.quantityT - order.remainingT) * order.limitPriceCreditsPerT, 0);
   const playerPassengersOnboard = playerShips.reduce((sum, ship) => sum + (ship.passengersOnboard ?? 0), 0);
@@ -496,7 +485,6 @@ function App() {
                       {!(selectedLocation.productiveCapacities?.length) && <p className="empty-note">No productive capacity is installed at this location.</p>}
                       <div className="section-line"><span>ESSENTIAL SUPPLIES</span><strong>LOCAL COVERAGE</strong></div>
                       {(["food", "water", "medicine"] as const).map((id) => { const item = COMMODITIES.find((commodity) => commodity.id === id)!; const stock = selectedLocation.inventory[id] ?? 0; const use = selectedLocation.consumptionPerDay[id] ?? 0; const days = use > 0 ? stock / use : Infinity; const target = selectedLocation.targetStock[id] ?? 0; const coverage = target > 0 ? Math.min(100, stock / target * 100) : stock > 0 ? 100 : 0; return <div className="colony-supply-row" key={id}><div><strong>{item.name}</strong><small>{tonnes(stock)} · {Number.isFinite(days) ? `${days.toFixed(1)} days cover` : "No recorded daily use"}</small></div><div className="progress-track"><i style={{width:`${coverage}%`}}/></div></div>; })}
-                      <div className="finance-grid"><div><span>OPERATING FUNDS</span><strong>{currency(selectedLocation.colony.finances.operatingFunds)}</strong></div><div><span>COMMITTED FUNDS</span><strong>{currency(selectedLocation.colony.finances.committedFunds)}</strong></div><div><span>AVAILABLE CAPITAL</span><strong>{currency(selectedLocation.colony.finances.availableCapital)}</strong></div></div>
                     </div> : <p className="empty-note">No colony is established at this economic location.</p>
                   )}
                   {informationTab === "fleet" && (
@@ -676,16 +664,6 @@ function App() {
                   <button className="text-action" disabled={order.ownerCompanyId !== "player"} onClick={() => withdrawMarketOrder(order.id)}>{order.ownerCompanyId === "player" ? "Withdraw" : "Rival order"}</button>
                 </div>;
               })}
-              <div className="colony-procurement-panel">
-                <div className="section-line"><span>COLONY PROCUREMENT · PHYSICAL DELIVERY</span><strong>{colonyProcurementOpen.length} OPEN BIDS</strong></div>
-                <p className="empty-note">These are funded local buy orders. Deliver matching cargo here by ship to receive the quoted price; the colony reserves operating funds and receiving capacity until filled or expired.</p>
-                {colonyProcurementOpen.length === 0 && <p className="empty-note">No outstanding colony buy orders at this location.</p>}
-                {colonyProcurementOpen.map((order) => <div className="colony-procurement-row" key={order.id}>
-                  <div><strong>{order.id} · {COMMODITIES.find((item) => item.id === order.commodityId)?.shortName ?? order.commodityId}</strong><small>{order.priority.toUpperCase()} · {(order.quantityT - order.remainingT).toFixed(1)} t filled · {order.remainingT.toFixed(1)} t remaining</small></div>
-                  <div><strong>{currency(order.limitPriceCreditsPerT)} / t</strong><small>{currency(order.escrowedFundsCredits)} reserved · expires in {formatDuration(Math.max(0, order.expiresAtHours - game.simHours))}</small></div>
-                </div>)}
-                {colonyProcurementHistory.length > 0 && <><div className="section-line"><span>RECENT BUY ORDER SETTLEMENTS</span></div>{colonyProcurementHistory.map((order) => <div className="market-order-history" key={order.id}><span>{order.id} · {COMMODITIES.find((item) => item.id === order.commodityId)?.shortName ?? order.commodityId}</span><strong>{order.status.toUpperCase()}</strong><small>{(order.quantityT - order.remainingT).toFixed(1)} t filled · {order.remainingT.toFixed(1)} t unfilled</small></div>)}</>}
-              </div>
               <div className="section-line"><span>RECENT SETTLEMENTS</span></div>
               {marketOrderHistory.length === 0 && <p className="empty-note">Completed and withdrawn orders will appear here.</p>}
               {marketOrderHistory.map((order) => <div className="market-order-history" key={order.id}><span>{order.id} · {order.side.toUpperCase()} {COMMODITIES.find((item) => item.id === order.commodityId)?.shortName ?? order.commodityId}</span><strong>{order.status.toUpperCase()}</strong><small>{(order.quantityT - order.remainingT).toFixed(2)} t filled · {order.remainingT.toFixed(2)} t unfilled</small></div>)}
@@ -711,15 +689,13 @@ function App() {
           <div className="companies-layout">
             <section className="panel player-company-panel">
               <div className="panel-top">
-                <div><span className="eyebrow">OWNER-OPERATED COMMERCIAL CARRIER</span><h1>STARWAYS Logistics</h1><p>Your independent transport business: cash, fleet, contracted work and outstanding commitments.</p></div>
+                <div><span className="eyebrow">OWNER-OPERATED COMMERCIAL CARRIER</span><h1>STARWAYS Logistics</h1><p>Your commercial company: credits, fleet, market orders and completed trade settlements.</p></div>
                 <span className="company-status active">YOUR COMPANY</span>
               </div>
               <div className="player-account-grid">
                 <div><span>AVAILABLE CASH</span><strong>{currency(game.credits)}</strong></div>
                 <div><span>BUY-ORDER ESCROW</span><strong>{currency(playerBuyOrderEscrow)}</strong></div>
                 <div><span>SELL STOCK RESERVED</span><strong>{tonnes(playerReservedSellStock)}</strong></div>
-                <div><span>CONTRACT ESCROW RECEIVABLE</span><strong>{currency(playerContractEscrowReceivable)}</strong></div>
-                <div><span>COMPLETED CONTRACT PAYMENTS</span><strong>{currency(playerCompletedContractReceipts)}</strong></div>
                 <div><span>SELL-ORDER RECEIPTS</span><strong>{currency(playerSellOrderReceipts)}</strong></div>
               </div>
               <div className="player-company-pulse">
@@ -757,8 +733,8 @@ function App() {
               <div className="player-company-columns player-company-lower">
                 <section>
                   <div className="section-line"><span>ACTIVE COMMERCIAL OBLIGATIONS</span><strong>{playerActiveCargoContracts.length + playerActivePeopleContracts.length}</strong></div>
-                  {playerActiveCargoContracts.map((contract) => <div className="player-commitment-row" key={contract.id}><span>{contract.id} · {COMMODITIES.find((item) => item.id === contract.commodityId)?.shortName ?? contract.commodityId}</span><strong>{contract.status.replaceAll("_", " ").toUpperCase()}</strong><small>{contract.quantityT} t · {currency(contract.rewardCredits)} gross reward</small></div>)}
-                  {playerActivePeopleContracts.map((contract) => <div className="player-commitment-row" key={contract.id}><span>{contract.id} · {contract.purpose === "workforce" ? "WORKFORCE" : "PASSENGERS"}</span><strong>{contract.status.replaceAll("_", " ").toUpperCase()}</strong><small>{contract.passengerCount} people · {currency(contract.rewardCredits)} gross reward</small></div>)}
+                  {playerActiveCargoContracts.map((contract) => <div className="player-commitment-row" key={contract.id}><span>{contract.id} · {COMMODITIES.find((item) => item.id === contract.commodityId)?.shortName ?? contract.commodityId}</span><strong>{contract.status.replaceAll("_", " ").toUpperCase()}</strong><small>{contract.quantityT} t · physical cargo transfer</small></div>)}
+                  {playerActivePeopleContracts.map((contract) => <div className="player-commitment-row" key={contract.id}><span>{contract.id} · {contract.purpose === "workforce" ? "WORKFORCE" : "PASSENGERS"}</span><strong>{contract.status.replaceAll("_", " ").toUpperCase()}</strong><small>{contract.passengerCount} people · physical passenger transfer</small></div>)}
                   {playerActiveCargoContracts.length + playerActivePeopleContracts.length === 0 && <p className="empty-note">No active transport contracts.</p>}
                 </section>
                 <section>
@@ -864,7 +840,6 @@ function App() {
                           <p>{origin?.name ?? contract.originId} <span>→</span> {destination?.name ?? contract.destinationId}</p>
                           <small>{contract.status === "available" ? "Pickup" : "Assigned vessel"}: {contract.status === "available" ? origin?.name : assignedShip?.name ?? "Not assigned"} · {contract.status === "picked_up" ? "Delivery deadline" : "Pickup deadline"}: {formatDuration(Math.max(0, remainingHours))} remaining</small>
                         </div>
-                        <div className="contract-reward"><span>ESCROWED REWARD</span><strong>{currency(contract.rewardCredits)}</strong></div>
                       </div>
                       {contract.status === "available" && <button className="action-button primary" disabled={!canAccept} onClick={() => acceptFreightContract(contract.id)}>Accept with {contractShip?.name ?? "selected vessel"}</button>}
                       {contract.status === "available" && !canAccept && <p className="contract-hint">Choose a compatible, empty vessel docked at the origin. This offer expires in {formatDuration(Math.max(0, remainingHours))}.</p>}
@@ -912,9 +887,8 @@ function App() {
                     <div className="contract-card-main">
                       <div><h2>{contract.passengerCount} {contract.purpose === "workforce" ? "contract workers" : "passengers"}</h2>
                         <p>{origin?.name ?? contract.originId} <span>→</span> {destination?.name ?? contract.destinationId}{contract.purpose === "workforce" ? " → return" : ""}</p>
-                        <small>{contract.status === "working" ? `Employment term: ${formatDuration(Math.max(0, remaining))} remaining` : contract.status === "return_due" ? "Employment term complete · awaiting funded return departure" : contract.status === "returning" ? `Returning aboard ${assignedShip?.name ?? "assigned vessel"}` : `Assigned vessel: ${assignedShip?.name ?? (contract.status === "available" ? "not assigned" : "pending")} · departure deadline: ${formatDuration(Math.max(0, remaining))}`}</small>
+                        <small>{contract.status === "working" ? `Employment term: ${formatDuration(Math.max(0, remaining))} remaining` : contract.status === "return_due" ? "Employment term complete · awaiting return departure" : contract.status === "returning" ? `Returning aboard ${assignedShip?.name ?? "assigned vessel"}` : `Assigned vessel: ${assignedShip?.name ?? (contract.status === "available" ? "not assigned" : "pending")} · departure deadline: ${formatDuration(Math.max(0, remaining))}`}</small>
                       </div>
-                      <div className="contract-reward"><span>ESCROWED PAYMENT</span><strong>{currency(contract.rewardCredits)}</strong></div>
                     </div>
                     {contract.status === "available" && <button className="action-button primary" disabled={!canAcceptPeople} onClick={() => acceptPeopleTransport(contract.id)}>Accept with {contractShip?.name ?? "selected vessel"}</button>}
                     {contract.status === "available" && !canAcceptPeople && <p className="contract-hint">Choose an empty company vessel docked at origin with at least {contract.passengerCount} passenger berths.</p>}
@@ -923,14 +897,14 @@ function App() {
                     {contract.status === "working" && <p className="contract-hint">{contract.passengerCount} workers are physically employed at {destination?.name ?? contract.destinationId}. The assigned ship remains allocated until the term expires.</p>}
                     {contract.status === "return_due" && <p className="contract-hint">The workers have completed their term. Return departure will occur when the assigned vessel and fuel are available.</p>}
                     {contract.status === "returning" && <p className="contract-hint">The workers have been removed from the colony workforce and are physically aboard the return vessel.</p>}
-                    {(contract.status === "completed" || contract.status === "expired" || contract.status === "breached") && <p className="contract-hint">{contract.status === "completed" ? `Transport completed on ${formatGameDate(contract.completedAtHours ?? game.simHours)}. Escrow paid.` : contract.status === "expired" ? "Departure did not occur before the offer deadline; escrow returned." : "The transport arrived late or its obligations were breached; escrow was refunded."}</p>}
+                    {(contract.status === "completed" || contract.status === "expired" || contract.status === "breached") && <p className="contract-hint">{contract.status === "completed" ? `Physical transport completed on ${formatGameDate(contract.completedAtHours ?? game.simHours)}.` : contract.status === "expired" ? "The legacy transport offer expired before departure." : "The legacy transport operation was marked as breached."}</p>}
                     {!live && null}
                   </article>;
                 })}
               </div>
             </section>
             <aside className="panel contract-side-panel">
-              <span className="eyebrow">CARRIER OPERATIONS</span><h2>How freight work settles</h2>
+              <span className="eyebrow">LEGACY TRANSPORT STATE</span><h2>Physical transport records</h2>
               <div className="contract-summary-grid">
                 <div><strong>{game.contracts.filter((item) => item.status === "available").length + game.peopleContracts.filter((item) => item.status === "available").length}</strong><span>AVAILABLE</span></div>
                 <div><strong>{game.contracts.filter((item) => item.status === "accepted" || item.status === "picked_up").length + game.peopleContracts.filter((item) => !["available", "completed", "expired", "breached"].includes(item.status)).length}</strong><span>ACTIVE</span></div>
@@ -940,10 +914,9 @@ function App() {
                 <div><b>01</b><p><strong>Accept</strong> the offer with a compatible ship docked at the origin. The goods are reserved in the origin stockpile and destination receiving capacity is reserved.</p></div>
                 <div><b>02</b><p><strong>Collect</strong> the reserved goods. They transfer from the local stockpile into that vessel's independent cargo hold.</p></div>
                 <div><b>03</b><p><strong>Dispatch</strong> the vessel to the named destination before the delivery deadline.</p></div>
-                <div><b>04</b><p><strong>Settle</strong> on arrival. Only accepted cargo is transferred and the colony's escrowed reward is paid.</p></div>
+                <div><b>04</b><p><strong>Deliver</strong> the physical cargo. Legacy records carry no colony-funded monetary reward; normal commercial income comes from destination-market sales.</p></div>
               </div>
-              <div className="section-line"><span>REWARDS UNDER ESCROW</span><strong>{currency(game.contracts.filter((item) => item.status === "available" || item.status === "accepted" || item.status === "picked_up").reduce((sum, item) => sum + item.escrowedCredits, 0))}</strong></div>
-              <p className="empty-note">A market trade and a transport contract are different operations. A contract pays for meeting a delivery obligation; it does not grant cargo for free or bypass ship capacity and travel time.</p>
+                            <p className="empty-note">Legacy accepted transport operations preserve their physical cargo or passenger movement when loading an older save. New commercial freight is handled through company purchases, vessel loading, travel and destination-market sales. Colonies do not sponsor paid contracts.</p>
             </aside>
           </div>
         )}
@@ -1137,8 +1110,8 @@ function App() {
                 const indicatorsList = [
                   ["Population & civic capability", indicators.populationAndCivic],
                   ["Production & infrastructure", indicators.productionReliability],
-                  ["Economic surplus", indicators.economicSurplus],
-                  ["Financial health", indicators.financialHealth],
+                  ["Essential supply security", indicators.essentialSupplySecurity],
+                  ["Infrastructure readiness", indicators.infrastructureReadiness],
                   ["Resilience & logistics", indicators.resilienceAndLogistics],
                   ["Administration & research", indicators.administrationAndResearch]
                 ] as const;
@@ -1194,11 +1167,6 @@ function App() {
                       })}
                     </section>
                   </div>
-                  <div className="finance-grid">
-                    <div><span>OPERATING FUNDS</span><strong>{currency(colony.finances.operatingFunds)}</strong></div>
-                    <div><span>COMMITTED FUNDS</span><strong>{currency(colony.finances.committedFunds)}</strong></div>
-                    <div><span>AVAILABLE CAPITAL</span><strong>{currency(colony.finances.availableCapital)}</strong></div>
-                  </div>
                 </div>;
               })}
               {colonyLocations.length === 0 && <p className="empty-note">No active colony administrations are recorded in the current system.</p>}
@@ -1233,14 +1201,11 @@ function App() {
         {page === "industry" && (
           <div className="industry-layout">
             <section className="panel">
-              <div className="panel-top"><div><span className="eyebrow">SETTLEMENTS & RESOURCE BASE</span><h1>Industry and colonies</h1><p>Local development is constrained by environmental potential, deposits, power, workforce, finances and physical supply chains.</p></div></div>
+              <div className="panel-top"><div><span className="eyebrow">SETTLEMENTS & RESOURCE BASE</span><h1>Industry and colonies</h1><p>Local development is constrained by environmental potential, deposits, power, workforce, machinery and physical supply chains.</p></div></div>
               <div className="location-switcher">{game.locations.map((location) => <button key={location.id} onClick={() => selectLocationContext(location.id)} className={selectedLocation.id === location.id ? "selected" : ""}>{location.name}</button>)}</div>
               <div className="industry-dossier">
                 <div className="panel-top compact"><div><span className="eyebrow">{selectedLocation.kind.toUpperCase()} · DEVELOPMENT DOSSIER</span><h2>{selectedLocation.name}</h2><p>{selectedLocation.subtitle}</p></div>{selectedLocation.colony && <span className="cdl-pill">CDL {selectedLocation.colony.cdl}</span>}</div>
                 <LocationFacts location={selectedLocation}/>
-                {selectedLocation.colony && <div className="finance-grid">
-                  <div><span>OPERATING FUNDS</span><strong>{currency(selectedLocation.colony.finances.operatingFunds)}</strong></div><div><span>COMMITTED FUNDS</span><strong>{currency(selectedLocation.colony.finances.committedFunds)}</strong></div><div><span>AVAILABLE CAPITAL</span><strong>{currency(selectedLocation.colony.finances.availableCapital)}</strong></div>
-                </div>}
                 <div className="section-line"><span>KNOWN RESOURCE DEPOSITS</span><strong>REMAINING RESERVE</strong></div>
                 {knownDeposits.map((deposit) => <div className="deposit-row" key={deposit.id}>
                   <div><strong>{deposit.name}</strong><small>{COMMODITIES.find((item) => item.id === deposit.commodityId)?.shortName} · {deposit.extractionDifficulty} extraction</small></div>

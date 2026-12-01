@@ -5,7 +5,6 @@ import { DEFAULT_COLONY_GOAL_POLICY, type ColonyGoalPolicy } from "./configurati
 export type ColonyGoalPriority = "survival" | "future-security" | "growth";
 export type ColonyGoalKind =
   | "essential-supply"
-  | "operating-cash"
   | "capacity-continuity"
   | "energy-continuity"
   | "capacity-pressure"
@@ -82,20 +81,6 @@ export function evaluateColonyGoals(
     }, policy.weights.essentialSupply, urgency);
   }
 
-  const cashRunway = forecast.operatingCashRunwayDays;
-  if (cashRunway !== null && cashRunway < policy.thresholds.operatingCashTargetDays) {
-    const urgency = policy.thresholds.operatingCashTargetDays > 0
-      ? (policy.thresholds.operatingCashTargetDays - cashRunway) / policy.thresholds.operatingCashTargetDays * 100
-      : 100;
-    addGoal(goals, {
-      id: "survival-operating-cash",
-      priority: "survival",
-      kind: "operating-cash",
-      subject: "Operating cash continuity",
-      reasons: ["Current operating funds cover approximately " + cashRunway.toFixed(1) + " days at the observed annual operating cost."]
-    }, policy.weights.operatingCash, urgency);
-  }
-
   for (const capacity of forecast.capacityConstraints) {
     if (capacity.outputCoveragePercent >= 100) continue;
     const urgency = 100 - capacity.outputCoveragePercent;
@@ -166,7 +151,8 @@ export function evaluateColonyGoals(
   const indicators = observation.indicators;
   if (indicators
     && indicators.productionReliability >= policy.thresholds.growthReadinessPercent
-    && indicators.financialHealth >= policy.thresholds.growthReadinessPercent
+    && indicators.essentialSupplySecurity >= policy.thresholds.growthReadinessPercent
+    && indicators.infrastructureReadiness >= policy.thresholds.growthReadinessPercent
     && indicators.resilienceAndLogistics >= policy.thresholds.growthReadinessPercent) {
     addGoal(goals, {
       id: "growth-capability-review",
@@ -174,8 +160,8 @@ export function evaluateColonyGoals(
       kind: "growth-readiness",
       subject: "Review viable colony development",
       reasons: [
-        "Production reliability, financial health and resilience indicators meet the configured readiness threshold.",
-        "This is a review signal only; no project viability, funding or capacity is assumed."
+        "Production, essential supply, infrastructure and resilience indicators meet the configured readiness threshold.",
+        "This is a review signal only; no project materials, workforce or capacity are assumed."
       ]
     }, policy.weights.growthReadiness, 70);
   }

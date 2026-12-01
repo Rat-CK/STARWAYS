@@ -1,5 +1,5 @@
 import type {
-  CargoTransportContract, ColonyProfile, CommodityId, FacilityInstance, GameState, Location, ProductiveCapacity, ProductiveCapacityProject, SettlementDevelopment, ResourceSurveyMission, MarketOrder, MarketTrade, PeopleTransportContract, ColonyProcurementOrder
+  CargoTransportContract, ColonyProfile, CommodityId, FacilityInstance, GameState, Location, ProductiveCapacity, ProductiveCapacityProject, SettlementDevelopment, ResourceSurveyMission, MarketOrder, MarketTrade, PeopleTransportContract
 } from "./types";
 import { COMMODITIES, createInitialState, SHIP_DESIGNS } from "./seed";
 import { normaliseStockAllocations } from "./inventory";
@@ -8,7 +8,7 @@ import { migrateFacilitiesToProductiveCapacities } from "./productiveCapacity";
 import { assertValidSimTick, hoursToTicks, tickToHours } from "./time";
 
 export const SAVE_KEY = "starways-save-v1";
-const CURRENT_SCHEMA_VERSION = 19;
+const CURRENT_SCHEMA_VERSION = 20;
 const COMMODITY_IDS = new Set<string>(COMMODITIES.map((commodity) => commodity.id));
 const CONTRACT_STATUSES = new Set([
   "available", "accepted", "picked_up", "completed", "expired", "breached"
@@ -41,7 +41,7 @@ const PRODUCTIVE_CAPABILITIES = new Set([
   "agriculture", "water", "extraction", "refining", "manufacturing", "medicine", "research"
 ]);
 const PROJECT_STATUSES = new Set([
-  "planning", "funded", "materials-ready", "constructing", "ready-to-commission", "commissioned", "cancelled"
+  "planning", "materials-ready", "constructing", "ready-to-commission", "commissioned", "cancelled"
 ]);
 function isNonNegativeNumberRecord(value: unknown): value is Record<string, number> {
   return isRecord(value) && Object.values(value).every((item) => isFiniteNumber(item) && item >= 0);
@@ -58,9 +58,6 @@ function isProductiveCapacity(value: unknown): value is ProductiveCapacity {
 }
 function isProductiveCapacityProject(value: unknown): value is ProductiveCapacityProject {
   return isRecord(value) && typeof value.id === "string" && isProductiveCapacity(value.capacity)
-    && (value.fundingAccount === "player" || value.fundingAccount === "colony")
-    && isFiniteNumber(value.requiredCapitalCredits) && value.requiredCapitalCredits >= 0
-    && isFiniteNumber(value.fundedCapitalCredits) && value.fundedCapitalCredits >= 0
     && isNonNegativeNumberRecord(value.requiredMaterialT)
     && isNonNegativeNumberRecord(value.reservedMaterialT)
     && isFiniteNumber(value.constructionWorkerDaysRequired) && value.constructionWorkerDaysRequired >= 0
@@ -93,7 +90,11 @@ function restoreLegacyBatchInputs(facilities: FacilityInstance[], inventory: Loc
 }
 function restoreProductiveCapacities(old: PlainRecord, inventory: Location["inventory"]): ProductiveCapacity[] {
   const savedCapacities = Array.isArray(old.productiveCapacities)
-    ? old.productiveCapacities.filter(isProductiveCapacity)
+    ? old.productiveCapacities.filter(isProductiveCapacity).map((capacity) => {
+      const { installedCapitalCredits: _legacyCapitalValue, ...physicalCapacity } =
+        capacity as ProductiveCapacity & { installedCapitalCredits?: number };
+      return physicalCapacity;
+    })
     : [];
   if (savedCapacities.length > 0) return savedCapacities;
   const facilities = Array.isArray(old.facilities) ? old.facilities.filter(isLegacyFacilityInstance) : [];
@@ -103,21 +104,39 @@ function restoreProductiveCapacities(old: PlainRecord, inventory: Location["inve
   return migrateFacilitiesToProductiveCapacities(facilities, FACILITY_DEFINITIONS, INDUSTRY_RECIPES);
 }
 
+function restoreProductiveCapacityProjects(value: unknown): ProductiveCapacityProject[] {
+  if (!Array.isArray(value)) return [];
+  const restored: ProductiveCapacityProject[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || !isRecord(item.capacity)) continue;
+    const { fundingAccount: _legacyFunding, requiredCapitalCredits: _legacyRequiredCapital,
+      fundedCapitalCredits: _legacyFundedCapital, ...physicalProject } = item;
+    const { installedCapitalCredits: _legacyInstalledCapital, ...physicalCapacity } = item.capacity;
+    const legacyStatus = item.status === "funded" ? "planning" : item.status;
+    const candidate = { ...physicalProject, capacity: physicalCapacity, status: legacyStatus };
+    if (isProductiveCapacityProject(candidate)) restored.push(candidate);
+  }
+  return restored;
+}
+
 function mergeColonyProfile(seed: ColonyProfile | undefined, value: unknown): ColonyProfile | undefined {
   if (!isRecord(value)) return seed;
   const old = value;
   const base = seed ?? ({} as ColonyProfile);
+  const {
+    finances: _legacyFinances,
+    foundingGrantReceived: _legacyFoundingGrant,
+    indicators: _legacyFinancialIndicators,
+    controllerState: _legacyFinancialController,
+    ...physicalColony
+  } = old;
   return {
     ...base,
-    ...old,
-    finances: {
-      ...(base.finances ?? {}),
-      ...(isRecord(old.finances) ? old.finances : {})
-    },
+    ...physicalColony,
+    indicators: undefined,
+    controllerState: undefined,
     populationGroups: mergeRecord(base.populationGroups, old.populationGroups),
     capacities: mergeRecord(base.capacities, old.capacities),
-    indicators: mergeRecord(base.indicators, old.indicators),
-    controllerState: mergeRecord(base.controllerState, old.controllerState),
     consumptionPerPersonPerDay: mergeRecord(base.consumptionPerPersonPerDay, old.consumptionPerPersonPerDay),
     lastStrategicReviewTick: Number.isSafeInteger(old.lastStrategicReviewTick) && Number(old.lastStrategicReviewTick) >= 0
       ? Number(old.lastStrategicReviewTick) : Math.max(0, Math.ceil((isFiniteNumber(old.lastStrategicReviewHours) ? old.lastStrategicReviewHours : 0) * 4 - 1e-9)),
@@ -143,8 +162,7 @@ function mergeLocation(seed: Location, value: unknown): Location {
     colony: mergeColonyProfile(seed.colony, old.colony),
     deposits: Array.isArray(old.deposits) ? old.deposits : seed.deposits,
     productiveCapacities: restoreProductiveCapacities(old, inventory),
-    productiveCapacityProjects: Array.isArray(old.productiveCapacityProjects)
-      ? old.productiveCapacityProjects.filter(isProductiveCapacityProject) : [],
+    productiveCapacityProjects: restoreProductiveCapacityProjects(old.productiveCapacityProjects),
     development: isSettlementDevelopment(old.development) ? { ...old.development } : seed.development,
     facilities: [],
     energy: mergeRecord(seed.energy, old.energy),
@@ -179,12 +197,11 @@ function isCargoContract(value: unknown): value is CargoTransportContract {
     && typeof value.commodityId === "string"
     && COMMODITY_IDS.has(value.commodityId)
     && isFiniteNumber(value.quantityT) && value.quantityT > 0
-    && isFiniteNumber(value.rewardCredits) && value.rewardCredits >= 0
     && isFiniteNumber(value.createdAtHours)
     && isFiniteNumber(value.pickupDeadlineHours)
     && isFiniteNumber(value.deliveryDeadlineHours)
     && typeof value.status === "string" && CONTRACT_STATUSES.has(value.status)
-    && isFiniteNumber(value.escrowedCredits) && value.escrowedCredits >= 0;
+;
 }
 
 
@@ -203,7 +220,6 @@ function isPeopleContract(value: unknown): value is PeopleTransportContract {
     && isFiniteNumber(value.departureDeadlineHours)
     && isFiniteNumber(value.arrivalDeadlineHours)
     && typeof value.status === "string" && PEOPLE_CONTRACT_STATUSES.has(value.status)
-    && isFiniteNumber(value.escrowedCredits) && value.escrowedCredits >= 0
     && (value.employmentTermHours === undefined || (isFiniteNumber(value.employmentTermHours) && value.employmentTermHours > 0))
     && (value.workEndsAtHours === undefined || isFiniteNumber(value.workEndsAtHours))
     && (value.lastReturnAttemptHours === undefined || isFiniteNumber(value.lastReturnAttemptHours))
@@ -232,21 +248,6 @@ function isMarketOrder(value: unknown): value is MarketOrder {
     && (value.reservedCostBasisCreditsPerT === undefined || (isFiniteNumber(value.reservedCostBasisCreditsPerT) && value.reservedCostBasisCreditsPerT >= 0));
 }
 
-function isColonyProcurementOrder(value: unknown): value is ColonyProcurementOrder {
-  if (!isRecord(value)) return false;
-  return typeof value.id === "string"
-    && typeof value.locationId === "string"
-    && typeof value.commodityId === "string" && COMMODITY_IDS.has(value.commodityId)
-    && isFiniteNumber(value.quantityT) && value.quantityT > 0
-    && isFiniteNumber(value.remainingT) && value.remainingT >= 0 && value.remainingT <= value.quantityT + 0.0001
-    && ["emergency", "operational", "reserve"].includes(String(value.priority))
-    && isFiniteNumber(value.limitPriceCreditsPerT) && value.limitPriceCreditsPerT > 0
-    && isFiniteNumber(value.createdAtHours)
-    && isFiniteNumber(value.expiresAtHours) && value.expiresAtHours > value.createdAtHours
-    && ["open", "partial", "filled", "cancelled", "expired"].includes(String(value.status))
-    && isFiniteNumber(value.escrowedFundsCredits) && value.escrowedFundsCredits >= 0;
-}
-
 function isResourceSurveyMission(value: unknown): value is ResourceSurveyMission {
   if (!isRecord(value)) return false;
   return typeof value.id === "string" && typeof value.locationId === "string" && typeof value.depositId === "string"
@@ -254,29 +255,6 @@ function isResourceSurveyMission(value: unknown): value is ResourceSurveyMission
     && isFiniteNumber(value.costCredits) && value.costCredits >= 0
     && typeof value.status === "string" && ["active", "revealed", "failed"].includes(value.status)
     && (value.resolvedAtHours === undefined || isFiniteNumber(value.resolvedAtHours));
-}
-
-/** Remove offers seeded by createInitialState before applying a loaded save.
- * A save without contract records predates escrow and must not inherit phantom
- * offers or committed funds from the current new-game scenario. */
-function clearNewGameOfferEscrow(state: GameState): void {
-  for (const contract of state.contracts ?? []) {
-    const issuer = state.locations.find((location) => location.id === contract.issuerLocationId);
-    if (!issuer?.colony || contract.escrowedCredits <= 0) continue;
-    issuer.colony.finances.committedFunds = Math.max(
-      0,
-      issuer.colony.finances.committedFunds - contract.escrowedCredits
-    );
-    issuer.colony.finances.availableCapital += contract.escrowedCredits;
-  }
-  state.contracts = [];
-  for (const contract of state.peopleContracts ?? []) {
-    const issuer = state.locations.find((location) => location.id === contract.issuerLocationId);
-    if (!issuer?.colony || contract.escrowedCredits <= 0) continue;
-    issuer.colony.finances.committedFunds = Math.max(0, issuer.colony.finances.committedFunds - contract.escrowedCredits);
-    issuer.colony.finances.availableCapital += contract.escrowedCredits;
-  }
-  state.peopleContracts = [];
 }
 
 /** JSON representation used by browser storage and automated round-trip tests. */
@@ -287,7 +265,7 @@ export function serializeGameState(state: GameState): string {
 /**
  * Restore a complete simulation snapshot. Seed data supplies defaults for
  * fields introduced by newer schemas, while saved dynamic state wins for
- * inventories, facilities, deposits, finances, ships, companies and contracts.
+ * inventories, capacities, deposits, ships, companies and physical transport state.
  */
 export function deserializeGameState(raw: string | null): GameState {
   if (!raw) return createInitialState();
@@ -302,7 +280,6 @@ export function deserializeGameState(raw: string | null): GameState {
 
   const saved = parsed;
   const fresh = createInitialState();
-  clearNewGameOfferEscrow(fresh);
 
   const savedLocationsRaw: unknown[] = Array.isArray(saved.locations) ? saved.locations : [];
   const savedLocations = savedLocationsRaw.filter((item: unknown): item is PlainRecord => isRecord(item) && typeof item.id === "string");
@@ -318,8 +295,7 @@ export function deserializeGameState(raw: string | null): GameState {
       const extra = {
         ...old, inventory,
         productiveCapacities: restoreProductiveCapacities(old, inventory),
-        productiveCapacityProjects: Array.isArray(old.productiveCapacityProjects)
-          ? old.productiveCapacityProjects.filter(isProductiveCapacityProject) : [],
+        productiveCapacityProjects: restoreProductiveCapacityProjects(old.productiveCapacityProjects),
         development: isSettlementDevelopment(old.development) ? { ...old.development } : undefined,
         facilities: []
       } as unknown as Location;
@@ -521,13 +497,17 @@ function isMarketTrade(value: unknown): value is MarketTrade {
     for (const item of saved.contracts) {
       if (isCargoContract(item) && !unique.has(item.id)) unique.set(item.id, item);
     }
-    fresh.contracts = [...unique.values()].map((contract) => ({
-      ...contract,
-      pickupDeadlineTick: Number.isSafeInteger(contract.pickupDeadlineTick) && (contract.pickupDeadlineTick ?? -1) >= 0
-        ? contract.pickupDeadlineTick : Math.max(fresh.simTick, Math.ceil(contract.pickupDeadlineHours * 4 - 1e-9)),
-      deliveryDeadlineTick: Number.isSafeInteger(contract.deliveryDeadlineTick) && (contract.deliveryDeadlineTick ?? -1) >= 0
-        ? contract.deliveryDeadlineTick : Math.max(fresh.simTick, Math.ceil(contract.deliveryDeadlineHours * 4 - 1e-9))
-    }));
+    fresh.contracts = [...unique.values()].map((contract) => {
+      const { rewardCredits: _legacyReward, escrowedCredits: _legacyEscrow, ...physicalContract } =
+        contract as CargoTransportContract & { rewardCredits?: number; escrowedCredits?: number };
+      return {
+        ...physicalContract,
+        pickupDeadlineTick: Number.isSafeInteger(contract.pickupDeadlineTick) && (contract.pickupDeadlineTick ?? -1) >= 0
+          ? contract.pickupDeadlineTick : Math.max(fresh.simTick, Math.ceil(contract.pickupDeadlineHours * 4 - 1e-9)),
+        deliveryDeadlineTick: Number.isSafeInteger(contract.deliveryDeadlineTick) && (contract.deliveryDeadlineTick ?? -1) >= 0
+          ? contract.deliveryDeadlineTick : Math.max(fresh.simTick, Math.ceil(contract.deliveryDeadlineHours * 4 - 1e-9))
+      };
+    });
   }
   const activeCargoDeadlineTicks = fresh.contracts.flatMap((contract) => {
     if (contract.status === "available" || contract.status === "accepted") return [contract.pickupDeadlineTick ?? fresh.simTick];
@@ -564,8 +544,11 @@ function isMarketTrade(value: unknown): value is MarketTrade {
     for (const item of saved.peopleContracts) {
       if (isPeopleContract(item) && !unique.has(item.id)) unique.set(item.id, item);
     }
-    fresh.peopleContracts = [...unique.values()].map((contract) => ({
-      ...contract,
+    fresh.peopleContracts = [...unique.values()].map((contract) => {
+      const { rewardCredits: _legacyReward, escrowedCredits: _legacyEscrow, ...physicalContract } =
+        contract as PeopleTransportContract & { rewardCredits?: number; escrowedCredits?: number };
+      return {
+      ...physicalContract,
       createdAtTick: Number.isSafeInteger(contract.createdAtTick) && (contract.createdAtTick ?? -1) >= 0
         ? contract.createdAtTick : Math.max(0, Math.ceil(contract.createdAtHours * 4 - 1e-9)),
       departureDeadlineTick: Number.isSafeInteger(contract.departureDeadlineTick) && (contract.departureDeadlineTick ?? -1) >= 0
@@ -578,18 +561,7 @@ function isMarketTrade(value: unknown): value is MarketTrade {
       lastReturnAttemptTick: Number.isSafeInteger(contract.lastReturnAttemptTick) && (contract.lastReturnAttemptTick ?? -1) >= 0
         ? contract.lastReturnAttemptTick
         : contract.lastReturnAttemptHours !== undefined ? Math.max(0, Math.ceil(contract.lastReturnAttemptHours * 4 - 1e-9)) : undefined
-    }));
-  }
-  if (Array.isArray(saved.colonyProcurementOrders)) {
-    const unique = new Map<string, ColonyProcurementOrder>();
-    for (const item of saved.colonyProcurementOrders) {
-      if (isColonyProcurementOrder(item) && !unique.has(item.id)) unique.set(item.id, item);
-    }
-    fresh.colonyProcurementOrders = [...unique.values()].map((order) => ({
-      ...order,
-      expiresAtTick: Number.isSafeInteger(order.expiresAtTick) && (order.expiresAtTick ?? -1) >= 0
-        ? order.expiresAtTick
-        : Math.max(fresh.simTick, Math.ceil(order.expiresAtHours * 4 - 1e-9))
+      };
     }));
   }
   if (Array.isArray(saved.activities)) fresh.activities = saved.activities.slice(0, 60) as typeof fresh.activities;
@@ -600,7 +572,6 @@ function isMarketTrade(value: unknown): value is MarketTrade {
   if (isFiniteNumber(saved.nextSurveyNumber)) fresh.nextSurveyNumber = saved.nextSurveyNumber;
   if (isFiniteNumber(saved.nextMarketOrderNumber)) fresh.nextMarketOrderNumber = saved.nextMarketOrderNumber;
   if (isFiniteNumber(saved.nextPeopleContractNumber)) fresh.nextPeopleContractNumber = saved.nextPeopleContractNumber;
-  if (isFiniteNumber(saved.nextColonyProcurementOrderNumber)) fresh.nextColonyProcurementOrderNumber = saved.nextColonyProcurementOrderNumber;
   if (isFiniteNumber(saved.randomSeed)) fresh.randomSeed = saved.randomSeed;
 
   fresh.schemaVersion = CURRENT_SCHEMA_VERSION;

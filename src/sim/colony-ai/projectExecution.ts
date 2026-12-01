@@ -3,7 +3,6 @@ import { getStockBuckets } from "../inventory";
 import {
   advanceProductiveCapacityProjectConstruction,
   commissionProductiveCapacityProject,
-  fundProductiveCapacityProject,
   reserveProductiveCapacityProjectMaterials
 } from "../productiveCapacityProjects";
 import { evaluateColonyGoals } from "./goalEvaluation";
@@ -13,7 +12,7 @@ export interface ColonyProjectExecutionResult {
   projectId?: string;
   previousStatus?: ProductiveCapacityProject["status"];
   status?: ProductiveCapacityProject["status"];
-  action: "funded" | "materials-reserved" | "construction-advanced" | "commissioned" | "waiting" | "none";
+  action: "materials-reserved" | "construction-advanced" | "commissioned" | "waiting" | "none";
   reason: string;
 }
 
@@ -21,9 +20,9 @@ const EPSILON = 1e-6;
 
 /**
  * Executes one already-authored colony investment proposal through the
- * authoritative project ledger. It never invents a blueprint, price, stock,
- * worker or transport. Uncommitted capital and local unreserved materials
- * must cover the entire project before the controller starts it.
+ * authoritative project ledger. It never invents a blueprint, stock,
+ * worker or transport. Local unreserved materials and available workforce
+ * must cover the physical requirements before construction starts.
  *
  * Construction uses only workforce not already required by installed
  * productive capacities. The project lifecycle is advanced at the daily
@@ -40,8 +39,7 @@ export function executeColonyProjectCycle(
   }
   const projects = location.productiveCapacityProjects ?? [];
   const active = projects
-    .filter((project) => project.status !== "cancelled" && project.status !== "commissioned"
-      && (project.fundingAccount === "colony" || project.status !== "planning"))
+    .filter((project) => project.status !== "cancelled" && project.status !== "commissioned")
     .sort((a, b) => a.createdAtTick - b.createdAtTick || a.id.localeCompare(b.id));
   if (active.length === 0) return noAction("No open colony capacity project.");
 
@@ -66,22 +64,16 @@ export function executeColonyProjectCycle(
       return { projectId: project.id, previousStatus, status: project.status, action: "waiting",
         reason: "The proposal does not address the colony's current highest-priority goal; survival and future security take precedence over investment." };
     }
-    const finances = location.colony.finances;
-    const remainingCapital = Math.max(0, project.requiredCapitalCredits - project.fundedCapitalCredits);
-    if (finances.availableCapital + EPSILON < remainingCapital) {
-      return { projectId: project.id, previousStatus, status: project.status, action: "waiting",
-        reason: "Available Capital cannot fully fund this project; operating funds and committed funds are not substituted." };
-    }
     for (const [commodityId, required] of Object.entries(project.requiredMaterialT)) {
       if ((getStockBuckets(location, commodityId as keyof typeof location.inventory).surplusT + EPSILON) < (required ?? 0)) {
         return { projectId: project.id, previousStatus, status: project.status, action: "waiting",
-          reason: "The full physical material requirement is not available as local unreserved surplus." };
+          reason: "The full physical material requirement is not available as local unreserved surplus. No material or money is created." };
       }
     }
-    fundProductiveCapacityProject(state, location, project.id, remainingCapital);
+    reserveProductiveCapacityProjectMaterials(location, project.id);
   }
 
-  if (project.status === "funded") {
+  if (project.status === "materials-ready") {
     for (const [commodityId, required] of Object.entries(project.requiredMaterialT)) {
       if ((getStockBuckets(location, commodityId as keyof typeof location.inventory).surplusT + EPSILON) < (required ?? 0)) {
         return { projectId: project.id, previousStatus, status: project.status, action: "waiting",
@@ -121,9 +113,9 @@ export function executeColonyProjectCycle(
     status: project.status,
     action,
     reason: project.status === "commissioned"
-      ? "The funded project consumed its reserved local materials and commissioned the aggregate productive capacity."
+      ? "The project consumed its reserved local materials and commissioned the aggregate productive capacity."
       : project.status === "materials-ready" || project.status === "constructing"
         ? "The project is progressing using unallocated colony workforce only."
-        : "The project remains open until its funding, materials or workforce prerequisites are met."
+        : "The project remains open until its physical materials and workforce prerequisites are met."
   };
 }

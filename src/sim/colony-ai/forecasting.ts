@@ -4,12 +4,6 @@ const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /** Deterministic projections from the colony's current observed state. */
 export function forecastColony(observation: ColonyAIObservation): ColonyForecast {
-  const finances = observation.finances;
-  const dailyOperatingCost = finances.annualOperatingCosts / 365;
-  const operatingCashRunwayDays = dailyOperatingCost > 0
-    ? Math.max(0, finances.operatingFunds) / dailyOperatingCost
-    : null;
-
   const commodities = observation.commodities.map((commodity) => {
     const dailyUse = commodity.dailyConsumptionT;
     const inboundT = observation.inboundShipments
@@ -61,8 +55,6 @@ export function forecastColony(observation: ColonyAIObservation): ColonyForecast
     : observation.energy ? 100 : null;
 
   return {
-    operatingCashRunwayDays: operatingCashRunwayDays === null ? null : round2(operatingCashRunwayDays),
-    netAnnualOperatingResult: round2(finances.expectedAnnualRevenue - finances.annualOperatingCosts),
     commodities,
     deposits,
     capacityConstraints,

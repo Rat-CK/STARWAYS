@@ -45,17 +45,6 @@ export function observeColonyLocation(state: GameState, location: Location): Col
       }];
     }));
 
-  const procurementOrders = state.colonyProcurementOrders
-    .filter((order) => order.locationId === location.id
-      && (order.status === "open" || order.status === "partial")
-      && order.remainingT > 0)
-    .map((order) => ({
-      commodityId: order.commodityId,
-      remainingT: order.remainingT,
-      priority: order.priority,
-      expiresInHours: Math.max(0, order.expiresAtHours - state.simHours)
-    }));
-
   return {
     locationId: location.id,
     locationName: location.name,
@@ -76,13 +65,6 @@ export function observeColonyLocation(state: GameState, location: Location): Col
       servicesPersons: capacities.servicesPersons,
       employmentSlots: capacities.employmentSlots
     },
-    finances: {
-      operatingFunds: colony.finances.operatingFunds,
-      committedFunds: colony.finances.committedFunds,
-      availableCapital: colony.finances.availableCapital,
-      annualOperatingCosts: colony.finances.annualOperatingCosts,
-      expectedAnnualRevenue: colony.finances.expectedAnnualRevenue
-    },
     indicators: colony.indicators ?? calculateColonyIndicators(location, state.simHours),
     energy: location.energy ? {
       generationMwhPerWeek: location.energy.generationMwhPerWeek,
@@ -101,8 +83,6 @@ export function observeColonyLocation(state: GameState, location: Location): Col
       capacityId: project.capacity.id,
       capability: project.capacity.capability,
       status: project.status,
-      requiredCapitalCredits: project.requiredCapitalCredits,
-      fundedCapitalCredits: project.fundedCapitalCredits,
       requiredMaterialT: { ...project.requiredMaterialT },
       reservedMaterialT: { ...project.reservedMaterialT },
       constructionWorkerDaysRequired: project.constructionWorkerDaysRequired,
@@ -128,7 +108,6 @@ export function observeColonyLocation(state: GameState, location: Location): Col
       remainingReserveT: Math.max(0, deposit.remainingReserveT),
       annualExtractionT: Math.max(0, deposit.baseAnnualExtractionT)
     })),
-    inboundShipments,
-    procurementOrders
+    inboundShipments
   };
 }

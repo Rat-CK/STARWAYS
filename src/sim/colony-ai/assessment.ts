@@ -33,26 +33,6 @@ export function assessColony(
     }
   }
 
-  const dailyCost = observation.finances.annualOperatingCosts / 365;
-  if (dailyCost > 0) {
-    const runway = forecast.operatingCashRunwayDays ?? Infinity;
-    if (runway <= thresholds.criticalOperatingCashRunwayDays) {
-      risks.push({
-        id: "finance-cash-critical",
-        severity: "critical",
-        subject: "Operating funds",
-        detail: "Operating funds cover approximately " + runway.toFixed(1) + " days at current annual operating costs."
-      });
-    } else if (runway <= thresholds.warningOperatingCashRunwayDays) {
-      risks.push({
-        id: "finance-cash-warning",
-        severity: "warning",
-        subject: "Operating funds",
-        detail: "Operating funds cover approximately " + runway.toFixed(1) + " days at current annual operating costs."
-      });
-    }
-  }
-
   for (const deposit of observation.deposits) {
     if (!deposit.discovered || deposit.annualExtractionT <= 0) continue;
     const years = forecast.deposits.find((item) => item.depositId === deposit.id)?.remainingYears ?? Infinity;
@@ -88,12 +68,13 @@ export function assessColony(
 
   const indicators = observation.indicators;
   if (indicators && indicators.productionReliability >= thresholds.cdlOpportunityReadinessPercent
-    && indicators.financialHealth >= thresholds.cdlOpportunityReadinessPercent
+    && indicators.essentialSupplySecurity >= thresholds.cdlOpportunityReadinessPercent
+    && indicators.infrastructureReadiness >= thresholds.cdlOpportunityReadinessPercent
     && indicators.resilienceAndLogistics >= thresholds.cdlOpportunityReadinessPercent) {
     opportunities.push({
       id: "capability-readiness",
       subject: "Colony capability",
-      detail: "Production, financial health and resilience indicators are strong; review the full CDL requirements before committing further investment."
+      detail: "Production, essential supply, infrastructure and resilience are strong; review physical prerequisites before starting a development project."
     });
   }
 

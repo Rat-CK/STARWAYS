@@ -5,13 +5,11 @@ export type ColonyPlanStatus = "ready" | "conditional" | "blocked";
 export type ColonyPlanStepKind =
   | "monitor-inbound"
   | "verify-supply"
-  | "secure-funding"
   | "arrange-transport"
   | "review-capacity"
   | "assess-power"
   | "assess-capacity"
   | "assess-resource-options"
-  | "review-discretionary-costs"
   | "evaluate-development-project";
 
 export interface ColonyPlanStep {
@@ -88,13 +86,7 @@ function planForGoal(goal: ColonyGoal, observation: ColonyAIObservation): Colony
           "verify-supply-" + commodityId,
           "verify-supply",
           "Check local offers and alternative suppliers for the remaining essential shortage.",
-          ["Confirm physically available quantity and price.", "Check operating funds and protected reserves.", "Confirm a vessel or carrier and calculate the actual journey time."]
-        ));
-        steps.push(makeStep(
-          "secure-funding-" + commodityId,
-          "secure-funding",
-          "Confirm that the purchase can be funded without compromising higher-priority operating obligations.",
-          ["Use current cash, committed funds and available capital from the live finance ledger."]
+          ["Confirm physically available quantity and price.", "Check physical reserves already committed to essential use.", "Confirm a vessel or carrier and calculate the actual journey time."]
         ));
         steps.push(makeStep(
           "arrange-transport-" + commodityId,
@@ -108,20 +100,6 @@ function planForGoal(goal: ColonyGoal, observation: ColonyAIObservation): Colony
       }
       break;
     }
-    case "operating-cash":
-      steps.push(makeStep(
-        "review-discretionary-costs",
-        "review-discretionary-costs",
-        "Review discretionary spending and outstanding commitments before proposing new expenditure.",
-        ["Separate essential operating costs from deferrable projects and commitments."]
-      ));
-      steps.push(makeStep(
-        "secure-operating-funds",
-        "secure-funding",
-        "Evaluate realistic revenue, financing or cost adjustments using the current finance ledger.",
-        ["Do not assume external sponsorship, credit or revenue that has not been secured."]
-      ));
-      break;
     case "capacity-continuity": {
       const capacityId = goal.id.replace("survival-capacity-", "");
       const capacity = observation.productiveCapacities.find((item) => item.id === capacityId);
@@ -159,7 +137,7 @@ function planForGoal(goal: ColonyGoal, observation: ColonyAIObservation): Colony
         "assess-capacity-options",
         "assess-capacity",
         "Identify the specific aggregate capability or settlement-service constraint before considering expansion.",
-        ["Check housing, life-support and services capacity separately.", "Review installed and in-progress aggregate capacity projects.", "Confirm local construction inputs, workforce, capital and ongoing operating costs."]
+        ["Check housing, life-support and services capacity separately.", "Review installed and in-progress aggregate capacity projects.", "Confirm local construction inputs, available workforce, energy and supporting infrastructure."]
       ));
       break;
     case "resource-security":
@@ -175,7 +153,7 @@ function planForGoal(goal: ColonyGoal, observation: ColonyAIObservation): Colony
         "evaluate-development-project",
         "evaluate-development-project",
         "Evaluate a specific development proposal against demand, payback, workforce, inputs and logistics.",
-        ["Identify a real project and expected outputs.", "Verify capital after operating and resilience reserves.", "Confirm resource, energy, storage, housing and transport capacity."]
+        ["Identify a real project and expected physical outputs.", "Verify machinery, materials, workforce and commissioning prerequisites.", "Confirm resource, energy, storage, housing and transport capacity."]
       ));
       break;
   }

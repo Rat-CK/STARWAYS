@@ -188,8 +188,8 @@ export interface ColonyCapacities {
 export interface ColonyIndicators {
   populationAndCivic: number;
   productionReliability: number;
-  economicSurplus: number;
-  financialHealth: number;
+  essentialSupplySecurity: number;
+  infrastructureReadiness: number;
   resilienceAndLogistics: number;
   administrationAndResearch: number;
   updatedAtHours: number;
@@ -225,20 +225,10 @@ export interface ColonyControllerState {
   }>;
 }
 
-export interface ColonyFinances {
-  operatingFunds: number;
-  committedFunds: number;
-  escrowedFunds?: number;
-  availableCapital: number;
-  annualOperatingCosts: number;
-  expectedAnnualRevenue: number;
-}
 export interface ColonyProfile {
   environmentalClass: 0 | 1 | 2 | 3 | 4 | 5;
   cdl: 0 | 1 | 2 | 3 | 4 | 5;
   reservePolicyMonths: number;
-  foundingGrantReceived: boolean;
-  finances: ColonyFinances;
   contractWorkers: number;
   contractTermMonths: 12 | 18 | 24;
   originLocationId: string;
@@ -301,28 +291,20 @@ export interface ProductiveCapacity {
   maturationDays?: number;
   /** Installed physical construction mass, unknown for legacy conversions. */
   installedMaterialMassT?: number;
-  /** Capital committed to this installed capability, if known. */
-  installedCapitalCredits?: number;
 }
 
 export type ProductiveCapacityProjectStatus =
   | "planning"
-  | "funded"
   | "materials-ready"
   | "constructing"
   | "ready-to-commission"
   | "commissioned"
   | "cancelled";
 
-export type ProductiveCapacityFundingAccount = "player" | "colony";
-
 /** Aggregate investment project; contains no individual building identities. */
 export interface ProductiveCapacityProject {
   id: string;
   capacity: ProductiveCapacity;
-  fundingAccount: ProductiveCapacityFundingAccount;
-  requiredCapitalCredits: number;
-  fundedCapitalCredits: number;
   requiredMaterialT: Partial<Record<CommodityId, number>>;
   reservedMaterialT: Partial<Record<CommodityId, number>>;
   constructionWorkerDaysRequired: number;
@@ -510,7 +492,6 @@ export interface CargoTransportContract {
   destinationId: string;
   commodityId: CommodityId;
   quantityT: number;
-  rewardCredits: number;
   createdAtHours: number;
   pickupDeadlineHours: number;
   deliveryDeadlineHours: number;
@@ -520,7 +501,6 @@ export interface CargoTransportContract {
   assignedShipId?: string;
   pickedUpAtHours?: number;
   completedAtHours?: number;
-  escrowedCredits: number;
 }
 
 export type PeopleTransportPurpose = "passenger" | "workforce";
@@ -590,24 +570,6 @@ export interface MarketOrder {
   escrowedFundsCredits: number;
 }
 
-export type ColonyProcurementPriority = "emergency" | "operational" | "reserve";
-export type ColonyProcurementOrderStatus = "open" | "partial" | "filled" | "cancelled" | "expired";
-
-export interface ColonyProcurementOrder {
-  id: string;
-  locationId: string;
-  commodityId: CommodityId;
-  quantityT: number;
-  remainingT: number;
-  priority: ColonyProcurementPriority;
-  limitPriceCreditsPerT: number;
-  createdAtHours: number;
-  expiresAtHours: number;
-  /** Authoritative colony procurement expiry deadline. */
-  expiresAtTick?: number;
-  status: ColonyProcurementOrderStatus;
-  escrowedFundsCredits: number;
-}
 
 export interface Activity {
   id: string;
@@ -624,7 +586,7 @@ export interface MarketBidQuote {
   tiers: Array<{ label: string; quantityT: number; unitPrice: number }>;
 }
 export interface GameState {
-  schemaVersion: 19;
+  schemaVersion: 20;
   /** Body-archetype generator configuration version; null means an older campaign's version is unknown. */
   bodyGeneratorConfigVersion: number | null;
   marketPriceHistory: import("./marketHistory").MarketPriceHistory;
@@ -650,7 +612,6 @@ export interface GameState {
   marketOrders: MarketOrder[];
   contracts: CargoTransportContract[];
   peopleContracts: PeopleTransportContract[];
-  colonyProcurementOrders: ColonyProcurementOrder[];
   activities: Activity[];
   nextShipNumber: number;
   nextOrderNumber: number;
@@ -658,7 +619,6 @@ export interface GameState {
   nextSurveyNumber: number;
   nextMarketOrderNumber: number;
   nextPeopleContractNumber: number;
-  nextColonyProcurementOrderNumber: number;
   randomSeed: number;
 }
 export interface IndustryRecipe {

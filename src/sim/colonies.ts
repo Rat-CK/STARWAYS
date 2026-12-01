@@ -32,8 +32,8 @@ export function calculateColonyIndicators(
     return {
       populationAndCivic: 0,
       productionReliability: 0,
-      economicSurplus: 0,
-      financialHealth: 0,
+      essentialSupplySecurity: 0,
+      infrastructureReadiness: 0,
       resilienceAndLogistics: 0,
       administrationAndResearch: 0,
       updatedAtHours: simHours
@@ -98,32 +98,25 @@ export function calculateColonyIndicators(
       || capacity.capability === "research"
     ).length / productiveCapacities.length * 100
     : 0;
-  const powerCoverage = location.energy && location.energy.consumptionMwhPerWeek > 0
-    ? clamp(location.energy.generationMwhPerWeek / location.energy.consumptionMwhPerWeek * 100)
-    : 100;
   const productionReliability = clamp(
     capacityPerformance * policy.indicatorWeights.capacityPerformance
       + functioningShare * policy.indicatorWeights.functioningShare
-      + powerCoverage * policy.indicatorWeights.powerCoverage
   );
 
-  const finance = colony.finances;
-  const netAnnualSurplus = finance.expectedAnnualRevenue - finance.annualOperatingCosts;
-  const surplusMargin = finance.annualOperatingCosts > 0
-    ? netAnnualSurplus / finance.annualOperatingCosts
-    : netAnnualSurplus > 0 ? 1 : 0;
-  const economicSurplus = clamp(policy.indicatorWeights.economicSurplusBase
-    + surplusMargin * policy.indicatorWeights.economicSurplusRange);
-
-  const runwayYears = finance.annualOperatingCosts > 0
-    ? finance.operatingFunds / finance.annualOperatingCosts
-    : policy.indicatorWeights.financialRunwayTargetYears;
-  const committedShare = finance.operatingFunds + finance.committedFunds + finance.availableCapital > 0
-    ? finance.availableCapital / (finance.operatingFunds + finance.committedFunds + finance.availableCapital)
-    : 0;
-  const financialHealth = clamp(runwayYears / policy.indicatorWeights.financialRunwayTargetYears
-    * policy.indicatorWeights.financialRunwayWeight
-    + committedShare * policy.indicatorWeights.availableCapitalWeight);
+  const powerCoverage = location.energy && location.energy.consumptionMwhPerWeek > 0
+    ? clamp(location.energy.generationMwhPerWeek / location.energy.consumptionMwhPerWeek * 100)
+    : 100;
+  const energyDemandPerDay = (location.energy?.consumptionMwhPerWeek ?? 0) / 7;
+  const energyReserveDays = energyDemandPerDay > 0
+    ? (location.energy?.storageMwh ?? 0) / energyDemandPerDay
+    : policy.indicatorWeights.energyReserveTargetDays;
+  const energyReserveCoverage = clamp(
+    energyReserveDays / policy.indicatorWeights.energyReserveTargetDays * 100
+  );
+  const infrastructureReadiness = clamp(
+    powerCoverage * policy.indicatorWeights.energyGenerationWeight
+      + energyReserveCoverage * policy.indicatorWeights.energyReserveWeight
+  );
 
   const essentials = ["food", "water", "medicine"] as const;
   const essentialCoverage = essentials.map((id) => {
@@ -134,7 +127,8 @@ export function calculateColonyIndicators(
     const targetDays = use > 0 ? target / use : policy.indicatorWeights.noConsumptionReserveDays;
     return targetDays > 0 ? clamp(daysOfStock / targetDays * 100) : 100;
   });
-  const essentialResilience = Math.min(...essentialCoverage);
+  const essentialSupplySecurity = Math.min(...essentialCoverage);
+  const essentialResilience = essentialSupplySecurity;
   const depositYears = location.deposits
     .filter((deposit) => deposit.remainingReserveT > 0 && deposit.baseAnnualExtractionT > 0)
     .map((deposit) => deposit.remainingReserveT / deposit.baseAnnualExtractionT);
@@ -151,7 +145,6 @@ export function calculateColonyIndicators(
       if (project.status === "commissioned") return policy.projectExecutionScores.commissioned;
       if (project.status === "ready-to-commission") return policy.projectExecutionScores.readyToCommission;
       if (project.status === "materials-ready") return policy.projectExecutionScores.materialsReady;
-      if (project.status === "funded") return policy.projectExecutionScores.funded;
       if (project.status === "planning") return policy.projectExecutionScores.planning;
       const progress = project.constructionWorkerDaysRequired > 0
         ? clamp(project.constructionWorkerDaysCompleted / project.constructionWorkerDaysRequired * 100)
@@ -166,16 +159,15 @@ export function calculateColonyIndicators(
   // Institutional maturity is assessed from observable research and project delivery,
   // never the current CDL value that this indicator helps qualify.
   const administrationAndResearch = clamp(
-    (colony.foundingGrantReceived ? policy.indicatorWeights.foundingGrantPoints : 0)
-      + projectExecution * policy.indicatorWeights.projectExecution
+    projectExecution * policy.indicatorWeights.projectExecution
       + (researchCapability ? policy.indicatorWeights.researchCapabilityPoints : 0)
   );
 
   return {
     populationAndCivic: round3(populationAndCivic),
     productionReliability: round3(productionReliability),
-    economicSurplus: round3(economicSurplus),
-    financialHealth: round3(financialHealth),
+    essentialSupplySecurity: round3(essentialSupplySecurity),
+    infrastructureReadiness: round3(infrastructureReadiness),
     resilienceAndLogistics: round3(resilienceAndLogistics),
     administrationAndResearch: round3(administrationAndResearch),
     updatedAtHours: simHours
@@ -203,8 +195,8 @@ export function evaluateColonyCdl(
   const values = [
     indicators.populationAndCivic,
     indicators.productionReliability,
-    indicators.economicSurplus,
-    indicators.financialHealth,
+    indicators.essentialSupplySecurity,
+    indicators.infrastructureReadiness,
     indicators.resilienceAndLogistics,
     indicators.administrationAndResearch
   ];
@@ -310,7 +302,7 @@ export function updateColonyPopulation(location: Location, simHours: number): st
     ? colony.immigrationPerThousandAnnual ?? 2
     : 0;
   const capacityAvailable = Math.max(0, effectiveCapacity - people);
-  const emigrationRate = !essentialsSecure || colony.finances.operatingFunds <= 0
+  const emigrationRate = !essentialsSecure
     ? (colony.emigrationPerThousandAnnual ?? 1) * 8
     : colony.emigrationPerThousandAnnual ?? 1;
 

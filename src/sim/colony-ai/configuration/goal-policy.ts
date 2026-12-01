@@ -2,7 +2,6 @@
 export interface ColonyGoalPolicy {
   thresholds: {
     essentialCoverageTargetDays: number;
-    operatingCashTargetDays: number;
     depositRunwayTargetYears: number;
     capacityPressurePercent: number;
     energyCoveragePercent: number;
@@ -10,7 +9,6 @@ export interface ColonyGoalPolicy {
   };
   weights: {
     essentialSupply: number;
-    operatingCash: number;
     capacityContinuity: number;
     energyContinuity: number;
     capacityPressure: number;
@@ -22,7 +20,6 @@ export interface ColonyGoalPolicy {
 export const DEFAULT_COLONY_GOAL_POLICY: ColonyGoalPolicy = {
   thresholds: {
     essentialCoverageTargetDays: 14,
-    operatingCashTargetDays: 60,
     depositRunwayTargetYears: 4,
     capacityPressurePercent: 90,
     energyCoveragePercent: 100,
@@ -30,7 +27,6 @@ export const DEFAULT_COLONY_GOAL_POLICY: ColonyGoalPolicy = {
   },
   weights: {
     essentialSupply: 1,
-    operatingCash: 0.9,
     capacityContinuity: 0.9,
     energyContinuity: 0.9,
     capacityPressure: 0.7,

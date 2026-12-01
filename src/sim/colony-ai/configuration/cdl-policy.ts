@@ -15,17 +15,13 @@ export interface ColonyCdlPolicy {
     housingOverCapacityPenalty: number;
     capacityPerformance: number;
     functioningShare: number;
-    powerCoverage: number;
-    economicSurplusBase: number;
-    economicSurplusRange: number;
-    financialRunwayTargetYears: number;
-    financialRunwayWeight: number;
-    availableCapitalWeight: number;
+    energyReserveTargetDays: number;
+    energyGenerationWeight: number;
+    energyReserveWeight: number;
     noConsumptionReserveDays: number;
     depositRunwayTargetYears: number;
     essentialResilience: number;
     resourceLongevity: number;
-    foundingGrantPoints: number;
     projectExecution: number;
     researchCapabilityPoints: number;
   };
@@ -33,7 +29,6 @@ export interface ColonyCdlPolicy {
     commissioned: number;
     readyToCommission: number;
     materialsReady: number;
-    funded: number;
     planning: number;
     constructingBase: number;
     constructingProgressWeight: number;
@@ -54,17 +49,13 @@ export const DEFAULT_COLONY_CDL_POLICY: ColonyCdlPolicy = {
     housingOverCapacityPenalty: 150,
     capacityPerformance: 0.65,
     functioningShare: 0.15,
-    powerCoverage: 0.2,
-    economicSurplusBase: 50,
-    economicSurplusRange: 50,
-    financialRunwayTargetYears: 2,
-    financialRunwayWeight: 70,
-    availableCapitalWeight: 30,
+    energyReserveTargetDays: 3,
+    energyGenerationWeight: 0.75,
+    energyReserveWeight: 0.25,
     noConsumptionReserveDays: 365,
     depositRunwayTargetYears: 5,
     essentialResilience: 0.65,
     resourceLongevity: 0.35,
-    foundingGrantPoints: 10,
     projectExecution: 0.55,
     researchCapabilityPoints: 35
   },
@@ -72,7 +63,6 @@ export const DEFAULT_COLONY_CDL_POLICY: ColonyCdlPolicy = {
     commissioned: 100,
     readyToCommission: 90,
     materialsReady: 45,
-    funded: 25,
     planning: 10,
     constructingBase: 40,
     constructingProgressWeight: 0.5

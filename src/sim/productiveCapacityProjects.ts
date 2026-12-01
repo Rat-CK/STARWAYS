@@ -16,7 +16,6 @@ import {
 
 const EPSILON = 1e-6;
 const round3 = (value: number) => Math.round((value + Number.EPSILON) * 1_000) / 1_000;
-const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 
 function nonNegative(value: number, label: string): number {
   if (!Number.isFinite(value) || value < 0) {
@@ -65,9 +64,6 @@ function assertCapacityBlueprint(capacity: ProductiveCapacity): void {
   if (capacity.installedMaterialMassT !== undefined) {
     nonNegative(capacity.installedMaterialMassT, "Installed capacity material mass");
   }
-  if (capacity.installedCapitalCredits !== undefined) {
-    nonNegative(capacity.installedCapitalCredits, "Installed capacity capital value");
-  }
 }
 
 function totalMaterials(materials: Partial<Record<CommodityId, number>>): number {
@@ -86,15 +82,13 @@ function assertRequiredMaterials(materials: Partial<Record<CommodityId, number>>
 export interface CreateProductiveCapacityProjectInput {
   id: string;
   capacity: ProductiveCapacity;
-  fundingAccount: "player" | "colony";
-  requiredCapitalCredits: number;
   requiredMaterialT: Partial<Record<CommodityId, number>>;
   constructionWorkerDaysRequired: number;
 }
 
 /**
  * Creates a project proposal only. It creates no capacity, reserves no goods
- * and moves no money until the corresponding project actions are invoked.
+ * and moves no materials until the physical project is started.
  */
 export function createProductiveCapacityProject(
   state: GameState,
@@ -113,8 +107,6 @@ export function createProductiveCapacityProject(
   }
 
   assertCapacityBlueprint(input.capacity);
-  const requiredCapitalCredits = round2(nonNegative(input.requiredCapitalCredits, "Required project capital"));
-  if (requiredCapitalCredits <= 0) throw new Error("A capacity investment project must require positive capital.");
   const requiredMaterialT: Partial<Record<CommodityId, number>> = {};
   for (const [id, amount] of Object.entries(input.requiredMaterialT) as Array<[CommodityId, number]>) {
     const rounded = round3(nonNegative(amount ?? 0, `Required ${id} material`));
@@ -129,9 +121,6 @@ export function createProductiveCapacityProject(
   }
   if (!Number.isSafeInteger(state.simTick) || state.simTick < 0) {
     throw new Error("Capacity project creation requires a non-negative safe simulation tick.");
-  }
-  if (input.fundingAccount === "colony" && !location.colony) {
-    throw new Error(`${location.name} has no colony finance account.`);
   }
 
   location.productiveCapacities ??= [];
@@ -150,10 +139,7 @@ export function createProductiveCapacityProject(
 
   const project: ProductiveCapacityProject = {
     id: input.id,
-    capacity: { ...input.capacity, installedMaterialMassT: 0, installedCapitalCredits: 0 },
-    fundingAccount: input.fundingAccount,
-    requiredCapitalCredits: round2(requiredCapitalCredits),
-    fundedCapitalCredits: 0,
+    capacity: { ...input.capacity, installedMaterialMassT: 0 },
     requiredMaterialT,
     reservedMaterialT: {},
     constructionWorkerDaysRequired: round3(constructionWorkerDaysRequired),
@@ -163,43 +149,6 @@ export function createProductiveCapacityProject(
   };
   location.productiveCapacityProjects.push(project);
   return project;
-}
-
-/** Deducts real capital from the selected account; partial funding is allowed. */
-export function fundProductiveCapacityProject(
-  state: GameState,
-  location: Location,
-  projectId: string,
-  amountCredits: number
-): number {
-  const project = getProject(location, projectId);
-  assertProjectOpen(project);
-  const amount = round2(nonNegative(amountCredits, "Project funding"));
-  if (amount <= 0) throw new Error("Project funding must be greater than zero.");
-  if (project.status !== "planning" && project.status !== "funded") {
-    throw new Error("Project capital can only be committed before materials are reserved.");
-  }
-  const remaining = round2(project.requiredCapitalCredits - project.fundedCapitalCredits);
-  if (amount > remaining + EPSILON) throw new Error("Project funding exceeds the remaining capital requirement.");
-
-  if (project.fundingAccount === "player") {
-    if (state.credits + EPSILON < amount) throw new Error("The player does not have enough available credits.");
-    state.credits = round2(state.credits - amount);
-  } else {
-    const finances = location.colony?.finances;
-    if (!finances) throw new Error(`${location.name} no longer has a colony finance account.`);
-    if (finances.availableCapital + EPSILON < amount) {
-      throw new Error(`${location.name} does not have enough available colony capital.`);
-    }
-    finances.availableCapital = round2(finances.availableCapital - amount);
-    finances.committedFunds = round2(finances.committedFunds + amount);
-  }
-
-  project.fundedCapitalCredits = round2(project.fundedCapitalCredits + amount);
-  if (project.fundedCapitalCredits >= project.requiredCapitalCredits - EPSILON) {
-    project.status = "funded";
-  }
-  return amount;
 }
 
 /**
@@ -213,7 +162,7 @@ export function reserveProductiveCapacityProjectMaterials(
 ): void {
   const project = getProject(location, projectId);
   assertProjectOpen(project);
-  if (project.status !== "funded") throw new Error("A project must be fully funded before reserving materials.");
+  if (project.status !== "planning") throw new Error("A project must be in planning before reserving materials.");
 
   const missingByCommodity = new Map<CommodityId, number>();
   for (const [id, required] of Object.entries(project.requiredMaterialT) as Array<[CommodityId, number]>) {
@@ -288,22 +237,11 @@ export function commissionProductiveCapacityProject(
       throw new Error(`Project ${project.id} no longer has enough physical committed ${id} at ${location.name}.`);
     }
   }
-  if (project.fundedCapitalCredits + EPSILON < project.requiredCapitalCredits) {
-    throw new Error("Project capital is no longer fully funded.");
-  }
-  if (project.fundingAccount === "colony") {
-    const committedFunds = location.colony?.finances.committedFunds ?? 0;
-    if (committedFunds + EPSILON < project.fundedCapitalCredits) {
-      throw new Error("The colony no longer holds the project's committed capital.");
-    }
-  }
-
   const installedMaterialMassT = round3(totalMaterials(project.requiredMaterialT));
   const capacity: ProductiveCapacity = {
     ...project.capacity,
     installedAtTick: state.simTick,
-    installedMaterialMassT,
-    installedCapitalCredits: project.fundedCapitalCredits
+    installedMaterialMassT
   };
 
   for (const [id, required] of Object.entries(project.requiredMaterialT) as Array<[CommodityId, number]>) {
@@ -312,46 +250,22 @@ export function commissionProductiveCapacityProject(
   location.productiveCapacities ??= [];
   location.productiveCapacities.push(capacity);
 
-  if (project.fundingAccount === "colony" && location.colony) {
-    location.colony.finances.committedFunds = round2(
-      Math.max(0, location.colony.finances.committedFunds - project.fundedCapitalCredits)
-    );
-  }
   project.status = "commissioned";
   project.commissionedAtTick = state.simTick;
   return capacity;
 }
 
-/** Cancels an uncommissioned project, releasing local stock and refunding capital. */
+/** Cancels an uncommissioned project and releases its physical material reservations. */
 export function cancelProductiveCapacityProject(
-  state: GameState,
+  _state: GameState,
   location: Location,
   projectId: string
 ): void {
   const project = getProject(location, projectId);
   assertProjectOpen(project);
-
-  if (project.fundedCapitalCredits > 0 && project.fundingAccount === "colony") {
-    const committedFunds = location.colony?.finances.committedFunds ?? 0;
-    if (committedFunds + EPSILON < project.fundedCapitalCredits) {
-      throw new Error("The colony no longer holds the project's committed capital.");
-    }
-  }
-
   for (const [id, amount] of Object.entries(project.reservedMaterialT) as Array<[CommodityId, number]>) {
     if ((amount ?? 0) > 0) releaseDevelopmentStock(location, id, amount ?? 0);
   }
-  if (project.fundedCapitalCredits > 0) {
-    if (project.fundingAccount === "player") {
-      state.credits = round2(state.credits + project.fundedCapitalCredits);
-    } else {
-      const finances = location.colony?.finances;
-      if (!finances) throw new Error(`${location.name} no longer has a colony finance account.`);
-      finances.committedFunds = round2(finances.committedFunds - project.fundedCapitalCredits);
-      finances.availableCapital = round2(finances.availableCapital + project.fundedCapitalCredits);
-    }
-  }
-  project.fundedCapitalCredits = 0;
   project.reservedMaterialT = {};
   project.status = "cancelled";
 }

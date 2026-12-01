@@ -1,4 +1,4 @@
-import type { ColonyIndicators, CommodityId, ColonyProcurementPriority, ProductiveCapacity, ProductiveCapacityProjectStatus, SettlementDevelopment } from "../types";
+import type { ColonyIndicators, CommodityId, ProductiveCapacity, ProductiveCapacityProjectStatus, SettlementDevelopment } from "../types";
 
 export interface ColonyAIObservation {
   locationId: string;
@@ -20,13 +20,6 @@ export interface ColonyAIObservation {
     servicesPersons: number;
     employmentSlots: number;
   };
-  finances: {
-    operatingFunds: number;
-    committedFunds: number;
-    availableCapital: number;
-    annualOperatingCosts: number;
-    expectedAnnualRevenue: number;
-  };
   indicators?: ColonyIndicators;
   energy?: {
     generationMwhPerWeek: number;
@@ -40,8 +33,6 @@ export interface ColonyAIObservation {
     capacityId: string;
     capability: ProductiveCapacity["capability"];
     status: ProductiveCapacityProjectStatus;
-    requiredCapitalCredits: number;
-    fundedCapitalCredits: number;
     requiredMaterialT: Partial<Record<CommodityId, number>>;
     reservedMaterialT: Partial<Record<CommodityId, number>>;
     constructionWorkerDaysRequired: number;
@@ -69,12 +60,6 @@ export interface ColonyAIObservation {
     quantityT: number;
     arrivalInHours: number;
   }>;
-  procurementOrders: Array<{
-    commodityId: CommodityId;
-    remainingT: number;
-    priority: ColonyProcurementPriority;
-    expiresInHours: number;
-  }>;
 }
 
 export type ColonyRiskSeverity = "critical" | "warning" | "information";
@@ -87,8 +72,6 @@ export interface ColonyRisk {
 }
 
 export interface ColonyForecast {
-  operatingCashRunwayDays: number | null;
-  netAnnualOperatingResult: number;
   commodities: Array<{
     commodityId: CommodityId;
     currentCoverageDays: number | null;
