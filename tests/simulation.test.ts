@@ -776,7 +776,10 @@ test("seeded AI competitors complete repeated physical trades and cover variable
       const returning = calculateTravel({ origin: earth, destination: home, design,
         departureHours: elapsed.simHours + outbound.plan.totalHours, cargoMassT: 0 });
       const fuelCost = (outbound.plan.plannedPropellantT + returning.plan.plannedPropellantT) * fuelPrice;
-      return `${quantityT}t: buy=${purchase.totalCost.toFixed(0)}, accepted=${delivery.acceptedT.toFixed(2)}, sale=${delivery.revenue.toFixed(0)}, fuel=${outbound.plan.plannedPropellantT.toFixed(2)}+${returning.plan.plannedPropellantT.toFixed(2)}t (${fuelCost.toFixed(0)} cr), profit=${(delivery.revenue - purchase.totalCost - fuelCost).toFixed(0)} cr, feasible=${outbound.feasible && returning.feasible}`;
+      const tripHours = outbound.plan.totalHours + returning.plan.totalHours;
+      const overhead = company.dailyOperatingCostCredits * tripHours / 24;
+      const expectedProfit = delivery.revenue - purchase.totalCost - fuelCost - overhead;
+      return `${quantityT}t: buy=${purchase.totalCost.toFixed(0)}, accepted=${delivery.acceptedT.toFixed(2)}, sale=${delivery.revenue.toFixed(0)}, fuel=${outbound.plan.plannedPropellantT.toFixed(2)}+${returning.plan.plannedPropellantT.toFixed(2)}t (${fuelCost.toFixed(0)} cr), journey=${tripHours.toFixed(1)}h, overhead=${overhead.toFixed(0)} cr, profit-after-overhead=${expectedProfit.toFixed(0)} cr, feasible=${outbound.feasible && returning.feasible}`;
     }).join(" | ");
     const commercialEvidence = company.preferredCommodities.map((id) => {
       const buckets = getStockBuckets(home, id);
