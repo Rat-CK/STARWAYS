@@ -326,7 +326,7 @@ export function createInitialState(): GameState {
       {
         id: "BM-001", name: "Beltline Prospector", designId: "heavy-chemical", ownerCompanyId: "beltline-materials",
         locationId: "belt-prospect-01", status: "docked", cargo: {},
-        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0, fuelT: 8
+        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0, fuelT: 12
       }
     ],
     shipyardStock: { "small-solar": 12, "heavy-chemical": 6, "medium-nuclear": 0 },
