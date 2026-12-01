@@ -215,7 +215,6 @@ function isPeopleContract(value: unknown): value is PeopleTransportContract {
     && typeof value.destinationId === "string"
     && (value.purpose === "passenger" || value.purpose === "workforce")
     && isFiniteNumber(value.passengerCount) && value.passengerCount > 0
-    && isFiniteNumber(value.rewardCredits) && value.rewardCredits >= 0
     && isFiniteNumber(value.createdAtHours)
     && isFiniteNumber(value.departureDeadlineHours)
     && isFiniteNumber(value.arrivalDeadlineHours)

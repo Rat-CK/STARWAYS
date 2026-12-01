@@ -785,7 +785,7 @@ function App() {
           <div className="contracts-layout">
             <section className="panel contracts-board">
               <div className="panel-top">
-                <div><span className="eyebrow">COMMERCIAL NOTICE BOARD</span><h1>Freight contracts</h1><p>Colony-funded cargo work. Accept an offer, collect its physical goods, transport them and receive the escrowed payment on delivery.</p></div>
+                <div><span className="eyebrow">LEGACY TRANSPORT LOG</span><h1>Legacy transport records</h1><p>Historical freight and passenger movements are retained for physical continuity. New commercial freight is purchased by companies, loaded to vessels, transported and sold at destination markets.</p></div>
                 <div className="contract-board-count"><strong>{game.contracts.filter((item) => item.status === "available").length}</strong><span>OPEN OFFERS</span></div>
               </div>
               <div className="contract-assignment">
@@ -800,7 +800,7 @@ function App() {
                 {contractShip && <span>{getDesign(contractShip.designId).capacityT} t cargo · {getDesign(contractShip.designId).passengerCapacity} berths · {contractShip.status.replace("_", " ")}</span>}
               </div>
               <div className="contract-card-list">
-                {game.contracts.length === 0 && <div className="empty-state"><ClipboardList size={25}/><strong>No freight offers are currently published</strong><span>Colonies will post work when they have a funded need and a viable receiving slot.</span></div>}
+                {game.contracts.length === 0 && <div className="empty-state"><ClipboardList size={25}/><strong>No freight offers are currently published</strong><span>New colony-funded transport offers are not generated. Companies use local markets and their own ships to fulfil physical demand.</span></div>}
                 {[...game.contracts].sort((left, right) => {
                   const order = { available: 0, accepted: 1, picked_up: 2, breached: 3, expired: 4, completed: 5 } as const;
                   return order[left.status] - order[right.status] || left.createdAtHours - right.createdAtHours;
@@ -860,7 +860,7 @@ function App() {
 
               <div className="section-line people-contract-heading"><span>PASSENGER & WORKFORCE TRANSPORT</span><strong>{game.peopleContracts.filter((item) => item.status === "available").length} OPEN OFFERS</strong></div>
               <div className="contract-card-list people-contract-list">
-                {game.peopleContracts.length === 0 && <p className="empty-note">No funded passenger or workforce transport offers are currently published.</p>}
+                {game.peopleContracts.length === 0 && <p className="empty-note">No legacy passenger or workforce movements are currently recorded.</p>}
                 {[...game.peopleContracts].sort((left, right) => left.createdAtHours - right.createdAtHours).map((contract) => {
                   const origin = game.locations.find((item) => item.id === contract.originId);
                   const destination = game.locations.find((item) => item.id === contract.destinationId);

@@ -518,7 +518,6 @@ export interface PeopleTransportContract {
   destinationId: string;
   purpose: PeopleTransportPurpose;
   passengerCount: number;
-  rewardCredits: number;
   createdAtHours: number;
   createdAtTick?: number;
   departureDeadlineHours: number;
@@ -537,7 +536,6 @@ export interface PeopleTransportContract {
   boardedAtHours?: number;
   arrivedAtHours?: number;
   completedAtHours?: number;
-  escrowedCredits: number;
 }
 
 export interface MarketTrade {

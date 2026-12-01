@@ -2,14 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "../src/sim/markets";
 import { COMMODITIES, createInitialState } from "../src/sim/seed";
-import { acceptCargoContract, acceptPeopleContract, advanceHours, advanceMinutes, boardPeopleContract, cancelMarketOrder, calculateShipJourney, setShipSailOrientation, getShipFuelCapacity, getDesign, launchShip, loadCargo, pickupCargoContract, placeMarketOrder, refuelShip, sellCargoToMarket, startAutomatedRoute, startResourceSurvey } from "../src/sim/engine";
-import { calculateTravel } from "../src/sim/travel";
-import { getLocationPositionAU } from "../src/sim/orbits";
-import { getJourneyPosition } from "../src/sim/travel";
+import { advanceHours, advanceMinutes, getDesign, loadCargo, placeMarketOrder } from "../src/sim/engine";
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
 import { BODY_ARCHETYPES, assertBodyArchetypeCatalogueValid, getBodyArchetype, getDevelopmentParameters, isCapabilityEligible, selectSeededBodyArchetype, validateBodyArchetypeAssignment } from "../src/sim/bodyArchetypes";
 import { applyFundedDevelopmentWork, calculateDevelopmentReadiness, calculateLocationDevelopmentReadiness, getRealisedDevelopmentPotentialUnits, installCommittedMachinery, installDeliveredRobotics } from "../src/sim/development";
-import { advanceProductiveCapacityProjectConstruction, cancelProductiveCapacityProject, commissionProductiveCapacityProject, createProductiveCapacityProject, reserveProductiveCapacityProjectMaterials } from "../src/sim/productiveCapacityProjects";
+import { createProductiveCapacityProject } from "../src/sim/productiveCapacityProjects";
 import { assertCelestialCatalogueValid, CELESTIAL_BODIES, getCelestialBody, getEconomicLocationsForBody } from "../src/sim/celestialBodies";
 import { centerMapOnPoint, MAX_MAP_ZOOM, MIN_MAP_ZOOM, zoomMapAtPoint } from "../src/components/mapNavigation";
 import { calculateColonyIndicators, evaluateColonyCdl, refreshPopulationDemand } from "../src/sim/colonies";
@@ -17,13 +14,13 @@ import { DEFAULT_COLONY_CDL_POLICY } from "../src/sim/colony-ai/configuration/cd
 import { processProductiveCapacityTick } from "../src/sim/capacityProduction";
 import { WORLD_PROFILES } from "../src/sim/worlds";
 import { deserializeGameState, serializeGameState } from "../src/sim/persistence";
-import { consumeLocalDemandStock, consumeDevelopmentStock, getMarketAvailableStock, getStockBuckets, releaseDevelopmentStock, reserveDevelopmentStock, reserveLocalStock, releaseLocalStock } from "../src/sim/inventory";
+import { consumeLocalDemandStock, getMarketAvailableStock, getStockBuckets, reserveDevelopmentStock, reserveLocalStock, releaseLocalStock } from "../src/sim/inventory";
 import { transferCommodity } from "../src/sim/transactions";
 import { refreshMarketNeedProfiles } from "../src/sim/procurement";
 import { marketHistoryKey, recordMarketPricePoint } from "../src/sim/marketHistory";
 import { findCrossCompanyMatches } from "../src/sim/marketOrderMatching";
 import type { ColonyIndicators, GameState } from "../src/sim/types";
-import { addTicks, assertValidSimTick, durationHoursToTicks, getRenderInterpolationHours, SIM_TICKS_PER_DAY, SIM_TICKS_PER_SIX_HOURS, SIM_TICKS_PER_WEEK, SIM_TICKS_PER_30_DAYS } from "../src/sim/time";
+import { durationHoursToTicks, getRenderInterpolationHours, SIM_TICKS_PER_DAY, SIM_TICKS_PER_SIX_HOURS, SIM_TICKS_PER_WEEK, SIM_TICKS_PER_30_DAYS } from "../src/sim/time";
 import { settleCompanyLoss, settleCompanySale, settleCompanyTrade } from "../src/sim/companySettlement";
 
 test("render interpolation matches the authoritative 15-minute tick at every playback speed", () => {
@@ -215,7 +212,7 @@ test("legacy separate stock accounts migrate into the one local stockpile", () =
   const migrated = deserializeGameState(JSON.stringify(legacy));
   const migratedEarth = migrated.locations.find((item) => item.id === "earth-surface")!;
   const migratedHelios = migrated.companies.find((item) => item.id === "helios-freight")!;
-  assert.equal(migrated.schemaVersion, 19);
+  assert.equal(migrated.schemaVersion, 20);
   assert.equal(migratedEarth.inventory.food, createInitialState().locations.find((item) => item.id === "earth-surface")!.inventory.food + 2.75);
   assert.equal(migratedEarth.inventory.water, createInitialState().locations.find((item) => item.id === "earth-surface")!.inventory.water + 3.5);
   assert.equal(migratedEarth.stockAllocations?.food?.marketReservedT, 0.5);
@@ -797,10 +794,8 @@ test("five- and ten-year simulation checkpoints preserve core economy invariants
 
 
 import { observeColony } from "../src/sim/colony-ai/observer";
-import { forecastColony } from "../src/sim/colony-ai/forecasting";
-import { assessColony } from "../src/sim/colony-ai/assessment";
 
-test("colony observer is read-only and reports the current colony state", () => {
+test("colony observer is read-only and reports physical colony conditions", () => {
   const state = createInitialState();
   const before = serializeGameState(state);
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
@@ -809,13 +804,13 @@ test("colony observer is read-only and reports the current colony state", () => 
   assert.equal(observation!.locationId, luna.id);
   assert.equal(observation!.population, luna.population);
   assert.equal(observation!.cdl, luna.colony!.cdl);
-  assert.equal(observation!.finances.operatingFunds, luna.colony!.finances.operatingFunds);
   assert.equal(observation!.commodities.length, COMMODITIES.length);
-  assert.equal(serializeGameState(state), before, "observation must not mutate game state");
-  assert.equal(observeColony(state, "mars"), null, "locations without a colony are not observed");
+  assert.equal("finances" in observation!, false);
+  assert.equal("procurementOrders" in observation!, false);
+  assert.equal(serializeGameState(state), before);
+  assert.equal(observeColony(state, "mars"), null);
 });
-
-test("colony observer includes physical inbound cargo and funded procurement obligations", () => {
+test("colony observer reports physical inbound cargo without a monetary procurement account", () => {
   const state = createInitialState();
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
   const ship = state.ships[0];
@@ -823,62 +818,41 @@ test("colony observer includes physical inbound cargo and funded procurement obl
   ship.destinationId = luna.id;
   ship.journeyRemainingHours = 36;
   ship.cargo = { food: 8 };
-  state.colonyProcurementOrders.push({
-    id: "BUY-TEST",
-    locationId: luna.id,
-    commodityId: "water",
-    quantityT: 12,
-    remainingT: 7,
-    priority: "emergency",
-    limitPriceCreditsPerT: 100,
-    createdAtHours: state.simHours,
-    expiresAtHours: state.simHours + 168,
-    status: "partial",
-    escrowedFundsCredits: 700
-  });
   const observation = observeColony(state, luna.id)!;
   assert.deepEqual(observation.inboundShipments, [{
     shipId: ship.id, commodityId: "food", quantityT: 8, arrivalInHours: 36
   }]);
-  assert.deepEqual(observation.procurementOrders, [{
-    commodityId: "water", remainingT: 7, priority: "emergency", expiresInHours: 168
-  }]);
+  assert.equal("finances" in observation, false);
+  assert.equal("procurementOrders" in observation, false);
 });
-
-test("colony goal evaluation is deterministic and read-only", () => {
+test("colony goal evaluation is deterministic and based on physical needs", () => {
   const state = createInitialState();
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
   luna.inventory.food = 2;
   luna.consumptionPerDay.food = 1;
-  luna.colony!.finances.operatingFunds = 100;
-  luna.colony!.finances.annualOperatingCosts = 36500;
   const before = serializeGameState(state);
   const observation = observeColony(state, luna.id)!;
   const first = evaluateColonyGoals(observation);
-  const second = evaluateColonyGoals(observation);
-  assert.deepEqual(first, second);
-  assert.equal(serializeGameState(state), before, "goal evaluation must not mutate game state");
+  assert.deepEqual(first, evaluateColonyGoals(observation));
+  assert.equal(serializeGameState(state), before);
   assert.equal(first.locationId, luna.id);
   assert.equal(first.highestPriority, "survival");
   assert.ok(first.goals.some((goal) => goal.id === "survival-essential-food"));
-  assert.ok(first.goals.some((goal) => goal.id === "survival-operating-cash"));
+  assert.ok(first.goals.every((goal) => !goal.id.includes("cash")));
 });
-
 test("colony goal evaluation preserves the MDD priority order regardless of utility weights", () => {
   const state = createInitialState();
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
   luna.inventory.food = 1;
   luna.consumptionPerDay.food = 1;
-  luna.colony!.finances.operatingFunds = 100;
-  luna.colony!.finances.annualOperatingCosts = 36500;
   luna.deposits[0].discovered = true;
   luna.deposits[0].remainingReserveT = 50;
   luna.deposits[0].baseAnnualExtractionT = 100;
   luna.colony!.indicators = {
     populationAndCivic: 95,
     productionReliability: 95,
-    economicSurplus: 95,
-    financialHealth: 95,
+    essentialSupplySecurity: 95,
+    infrastructureReadiness: 95,
     resilienceAndLogistics: 95,
     administrationAndResearch: 95,
     updatedAtHours: state.simHours
@@ -887,7 +861,6 @@ test("colony goal evaluation preserves the MDD priority order regardless of util
     ...DEFAULT_COLONY_GOAL_POLICY,
     weights: {
       essentialSupply: 0.01,
-      operatingCash: 0.01,
       capacityContinuity: 0.01,
       energyContinuity: 0.01,
       capacityPressure: 0.01,
@@ -934,8 +907,8 @@ test("growth goal is only a review signal when readiness indicators meet policy"
   luna.colony!.indicators = {
     populationAndCivic: 95,
     productionReliability: 95,
-    economicSurplus: 95,
-    financialHealth: 95,
+    essentialSupplySecurity: 95,
+    infrastructureReadiness: 95,
     resilienceAndLogistics: 95,
     administrationAndResearch: 95,
     updatedAtHours: state.simHours
@@ -986,7 +959,6 @@ test("colony planner does not assume missing suppliers, funds or transport", () 
   assert.ok(plan);
   assert.equal(plan!.status, "conditional");
   assert.ok(plan!.steps.some((step) => step.kind === "verify-supply"));
-  assert.ok(plan!.steps.some((step) => step.kind === "secure-funding"));
   assert.ok(plan!.steps.some((step) => step.kind === "arrange-transport"));
   assert.ok(plan!.steps.every((step) => step.status !== "ready"),
     "an unverified supply chain must not be represented as an executable plan");
@@ -1011,9 +983,6 @@ test("colony executor records only aggregate capacity proposals and rejects stal
   luna.consumptionPerDay.food = 1;
   luna.consumptionPerDay.water = 1;
   luna.consumptionPerDay.medicine = 0.01;
-  luna.colony!.finances.operatingFunds = 100_000;
-  luna.colony!.finances.committedFunds = 0;
-  luna.colony!.finances.annualOperatingCosts = 365_000;
 
   for (const capacity of luna.productiveCapacities ?? []) {
     for (const id of Object.keys(capacity.baseOutputPerDay) as CommodityId[]) {
@@ -1043,8 +1012,6 @@ test("colony executor records only aggregate capacity proposals and rejects stal
       workforceRequired: 4,
       installedAtTick: initial.simTick
     },
-    fundingAccount: "colony" as const,
-    requiredCapitalCredits: 10_000,
     requiredMaterialT: { machinery: 1, metals: 2 },
     constructionWorkerDaysRequired: 20
   };
@@ -1055,7 +1022,6 @@ test("colony executor records only aggregate capacity proposals and rejects stal
   assert.equal(stale.state, staleInput);
 
   const beforeCredits = initial.credits;
-  const beforeOperatingFunds = luna.colony!.finances.operatingFunds;
   const beforeInventory = structuredClone(luna.inventory);
   const result = executeColonyPlan(initial, luna.id, evaluation, planning, proposal);
   assert.equal(result.status, "proposed");
@@ -1064,11 +1030,8 @@ test("colony executor records only aggregate capacity proposals and rejects stal
   const proposedLuna = result.state.locations.find((location) => location.id === luna.id)!;
   const project = proposedLuna.productiveCapacityProjects!.find((item) => item.id === proposal.id)!;
   assert.equal(project.status, "planning");
-  assert.equal(project.fundedCapitalCredits, 0);
   assert.deepEqual(proposedLuna.inventory, beforeInventory, "project proposals do not consume or reserve stock");
   assert.equal(result.state.credits, beforeCredits);
-  assert.equal(proposedLuna.colony!.finances.operatingFunds, beforeOperatingFunds,
-    "proposal recording does not spend colony capital");
 
   const duplicate = executeColonyPlan(result.state, luna.id, evaluation, planning, proposal);
   assert.equal(duplicate.status, "rejected");
@@ -1531,7 +1494,7 @@ test("legacy facility-only saves migrate once to aggregate capacity and recover 
   const migrated = deserializeGameState(JSON.stringify(legacy));
   const migratedLuna = migrated.locations.find((location) => location.id === "luna-surface")!;
   const capacities = migratedLuna.productiveCapacities ?? [];
-  assert.equal(migrated.schemaVersion, 19);
+  assert.equal(migrated.schemaVersion, 20);
   assert.equal(migrated.bodyGeneratorConfigVersion, null);
   assert.equal(migratedLuna.facilities.length, 0);
   for (const kind of ["extraction", "agriculture", "water", "refining"] as const) {
@@ -1574,8 +1537,8 @@ test("specialised small colonies are not blocked by universal CDL population thr
   const indicators: ColonyIndicators = {
     populationAndCivic: 100,
     productionReliability: 100,
-    economicSurplus: 100,
-    financialHealth: 100,
+    essentialSupplySecurity: 100,
+    infrastructureReadiness: 100,
     resilienceAndLogistics: 100,
     administrationAndResearch: 100,
     updatedAtHours: state.simHours
@@ -1587,6 +1550,28 @@ test("specialised small colonies are not blocked by universal CDL population thr
   assert.equal(calculateColonyIndicators(outpost, state.simHours).populationAndCivic > 0, true);
 });
 
+
+function makeCapacityProjectInput(overrides: Partial<{
+  id: string;
+  requiredMaterialT: Partial<Record<CommodityId, number>>;
+  constructionWorkerDaysRequired: number;
+}> = {}) {
+  return {
+    id: overrides.id ?? "luna-agriculture-project-01",
+    capacity: {
+      id: "luna-agriculture-capacity-01",
+      capability: "agriculture" as const,
+      baseOutputPerDay: { food: 0.2 },
+      effectiveOutputPerDay: { food: 0.2 },
+      inputPerDay: { water: 0.1 },
+      energyMwhPerWeek: 2,
+      workforceRequired: 4,
+      installedAtTick: 0
+    },
+    requiredMaterialT: overrides.requiredMaterialT ?? { machinery: 2, metals: 4 },
+    constructionWorkerDaysRequired: overrides.constructionWorkerDaysRequired ?? 10
+  };
+}
 
 test("autonomous colony controller reserves, constructs and commissions a viable physical capacity project", () => {
   const state = createInitialState();
@@ -1614,7 +1599,6 @@ test("autonomous colony controller reserves, constructs and commissions a viable
   luna.colony!.populationGroups!.contractWorkers = requiredWorkforce + 4;
   const project = createProductiveCapacityProject(state, luna, makeCapacityProjectInput({
     id: "controller-approved-agriculture",
-    requiredCapitalCredits: 10000,
     requiredMaterialT: { machinery: 2, metals: 4 },
     constructionWorkerDaysRequired: 16
   }));
@@ -1649,7 +1633,6 @@ test("autonomous colony controller does not invest while an essential survival s
   luna.inventory.metals = 10;
   const project = createProductiveCapacityProject(state, luna, makeCapacityProjectInput({
     id: "controller-deferred-agriculture",
-    requiredCapitalCredits: 10000
   }));
   const result = executeColonyProjectCycle(state, luna, 1);
   assert.equal(result.action, "waiting");
@@ -1693,7 +1676,6 @@ test("daily colony review advances a physical controller project through the sim
   luna.colony!.populationGroups!.contractWorkers = requiredWorkforce + 1;
   const project = createProductiveCapacityProject(state, luna, makeCapacityProjectInput({
     id: "daily-review-agriculture-project",
-    requiredCapitalCredits: 10000,
     requiredMaterialT: { machinery: 2, metals: 4 },
     constructionWorkerDaysRequired: 2
   }));
@@ -1715,8 +1697,8 @@ test("CDL scoring and progression gates are supplied by editable provisional pol
   const indicators: ColonyIndicators = {
     populationAndCivic: 100,
     productionReliability: 100,
-    economicSurplus: 100,
-    financialHealth: 100,
+    essentialSupplySecurity: 100,
+    infrastructureReadiness: 100,
     resilienceAndLogistics: 100,
     administrationAndResearch: 100,
     updatedAtHours: state.simHours
@@ -1741,26 +1723,19 @@ test("Luna population demand uses the workbook-agreed food and water baselines",
   assert.equal(luna.consumptionPerDay.water, luna.population * 0.002);
 });
 
-test("daily colony review does not commit unassigned growth capital", () => {
+test("daily colony review does not create unassigned growth capacity", () => {
   const state = createInitialState();
   state.companies.forEach((company) => { company.active = false; });
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
-  for (const commodity of COMMODITIES) {
-    luna.inventory[commodity.id] = 100000;
-  }
-  for (const deposit of luna.deposits) {
-    deposit.discovered = true;
-    deposit.remainingReserveT = Math.max(deposit.remainingReserveT, deposit.baseAnnualExtractionT * 20);
-  }
-  const availableCapital = luna.colony!.finances.availableCapital;
+  for (const commodity of COMMODITIES) luna.inventory[commodity.id] = 100000;
+  const beforeCapacity = luna.productiveCapacities!.length;
+  const beforeProjects = luna.productiveCapacityProjects!.length;
   const next = advanceHours(state, 24);
   const reviewed = next.locations.find((location) => location.id === "luna-surface")!;
-  assert.equal(reviewed.colony!.finances.availableCapital, availableCapital);
-  assert.equal((reviewed.productiveCapacityProjects ?? []).length, (luna.productiveCapacityProjects ?? []).length);
+  assert.equal(reviewed.productiveCapacities!.length, beforeCapacity);
+  assert.equal(reviewed.productiveCapacityProjects!.length, beforeProjects);
 });
-
-
-test("colony expansion demand follows the controller's strict priority", () => {
+test("colony expansion demand follows the controller's strict physical priority", () => {
   const state = createInitialState();
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
   luna.inventory.food = 0;
@@ -1768,26 +1743,16 @@ test("colony expansion demand follows the controller's strict priority", () => {
   luna.consumptionPerDay.food = 0;
   luna.marketCapacity.food = 1000;
   luna.colony!.cdl = 5;
-  luna.colony!.finances.availableCapital = 1_000_000;
   refreshMarketNeedProfiles(luna, state.simTick);
-  assert.equal(luna.marketNeeds.food!.expansionDemandT, 0,
-    "CDL and capital alone do not trigger expansion demand");
-
+  assert.equal(luna.marketNeeds.food!.expansionDemandT, 0);
   luna.colony!.controllerState = {
-    lastReviewedAtTick: state.simTick,
-    lastReviewedAtHours: state.simHours,
-    overallStatus: "stable",
-    highestPriority: "growth",
-    primaryGoalId: "growth-capability-review",
-    goals: [],
-    plans: []
+    lastReviewedAtTick: state.simTick, lastReviewedAtHours: state.simHours,
+    overallStatus: "stable", highestPriority: "growth",
+    primaryGoalId: "growth-capability-review", goals: [], plans: []
   };
   refreshMarketNeedProfiles(luna, state.simTick);
-  assert.equal(luna.marketNeeds.food!.expansionDemandT, 12,
-    "growth demand is enabled only after the controller's priority review permits it");
+  assert.equal(luna.marketNeeds.food!.expansionDemandT, 12);
 });
-
-
 test("company sale creates credits only on completed sale settlement", () => {
   const seller = { credits: 125 };
   assert.equal(settleCompanySale(seller, 1850 * 2), 3700);
