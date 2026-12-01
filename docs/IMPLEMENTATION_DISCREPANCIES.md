@@ -1,7 +1,7 @@
 # STARWAYS — Implementation Discrepancy Register
 
 **Latest verified code revision:** `5fed4fa39ef62388e2975090a7e6e7069e9ed24b` on `feature/0.8-aggregate-productive-capacity`  
-**Latest documentation revision:** `b26f0b9466405b5974230e8628195de24fc7961d`  
+**Latest documentation content revision:** `dd6aafaae345d47b01f55fd382a7f79c3522e9c3`  
 **Integration:** [PR #12](https://github.com/Rat-CK/STARWAYS/pull/12), open against `main`  
 **Verification:** Node.js 24 Actions run #928 — 84/84 simulation tests, strict TypeScript and production build passed; PR run #929 also passed.
 
@@ -42,9 +42,9 @@ The original Workbook/MDD colony-finance, colony-funded procurement, financial C
 | ID | Area | Status | Evidence | Required resolution |
 |---|---|---|---|---|
 | BASE-01 | Main branch behind aggregate-economy candidate | Open | Main remains the 0.6.4 baseline; PR #12 is the cumulative integration candidate. | Continue on the candidate; do not develop against old main or merge stacked predecessors independently. |
-| DOC-01 | MDD conflicts with new finance model | Updated at Stage 9; maintained at Stage 10 | MDD v1.0 and Design Amendment | Binding company-only monetary amendment and physical CDL/controller rules are recorded in the MDD. | Ensure all remaining references to funding/capital/cost clearly describe company money or physical inputs, never a colony account; leave unaffected Workbook rules intact. |
-| DOC-02 | Implementation Status requires refresh | Updated at Stage 10 | Implementation Status.md | Current branch code revision and Node 24 run #892 (82/82) are recorded. | Refresh on every verified implementation stage; do not close manual acceptance until performed. |
-| DOC-03 | README stale | Updated | README.md | README describes the aggregate economy, company-only migration and current player/AI route evidence. | Keep all feature/verification claims consistent with implementation and current CI. |
+| DOC-01 | MDD conflicts with new finance model | Updated at Stage 9; maintained through Stage 11 | MDD v1.0 and Design Amendment | Binding company-only monetary amendment and physical CDL/controller rules are recorded in the MDD. | Ensure all remaining references to funding/capital/cost clearly describe company money or physical inputs, never a colony account; leave unaffected Workbook rules intact. |
+| DOC-02 | Implementation Status requires refresh | Updated at Stage 11 | Implementation Status.md | Stage 11 code revision, Node 24 run #928 (84/84) and the remaining Beltline export limitation are recorded. | Refresh on every verified implementation stage; do not close manual acceptance until performed. |
+| DOC-03 | README stale | Updated through Stage 11 | README.md | README describes repeated Helios routes, Beltline physical player collection and the remaining autonomous export limitation. | Keep all feature/verification claims consistent with implementation and current CI. |
 | DOC-04 | Workbook v1.0 absent from repository | Open | Workbook is available as a Project document but not yet versioned in repository docs. | Add a durable versioned reference/copy; preserve original content and annotate superseded finance rules through the amendment. |
 | DOC-05 | Discrepancy register | In progress | Permanent register created during Stage 0. | Keep current at each implementation stage and link from Implementation Status. |
 

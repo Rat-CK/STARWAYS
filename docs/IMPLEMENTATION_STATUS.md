@@ -4,6 +4,7 @@
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
 **Verified code revision:** `5fed4fa39ef62388e2975090a7e6e7069e9ed24b`  
+**Documentation content revision:** `dd6aafaae345d47b01f55fd382a7f79c3522e9c3`  
 **Verification:** [Node.js 24 Actions run #928](https://github.com/Rat-CK/STARWAYS/actions/runs/46683219424) — 84/84 simulation tests, strict TypeScript and Vite production build passed. [PR run #929](https://github.com/Rat-CK/STARWAYS/actions/runs/46683236092) also passed.  
 **Integration:** [PR #12](https://github.com/Rat-CK/STARWAYS/pull/12), open against `main` and not merged.
 
