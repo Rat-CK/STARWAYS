@@ -43,7 +43,7 @@ The central experience is to understand where goods and people are needed, deter
 
 ### Core pillars
 
-1. **A living economy:** local supply, demand, inventories, prices, production, consumption, finance and investment create activity.
+1. **A living economy:** local supply, demand, inventories, prices, production, consumption and commercial company activity create emergent trade.
 2. **Physical logistics:** goods and people occupy real locations, inventories, ships or shipments. Transactions happen once and have valid sources and destinations.
 3. **Autonomous actors:** colonies and competing companies pursue their own interests under the same simulation rules as the player.
 4. **Worlds matter:** environment, resources, technology and distance shape what is viable.
@@ -153,7 +153,7 @@ Each economic location has one physical stockpile shared by local production, po
 
 Market sell orders and accepted freight contracts reserve quantities within that stockpile without moving them. Reservations prevent the same goods being committed twice; they do not create a second physical account. Goods leave the stockpile only when a market settlement or ship pickup actually occurs. Player and AI competitors use the same order book, reservation rules and physical transfer process.
 
-Markets are open in principle, not frictionless. Goods and people must move through actual logistics. Trade depends on available capital, ships, cargo capacity, infrastructure, loading and unloading, travel time, fuel, operating cost and supply reliability. A distant market is accessible, not automatically reachable.
+Markets are open in principle, not frictionless. Goods and people must move through actual logistics. Commercial trade depends on company credits, ships, cargo capacity, infrastructure, loading and unloading, travel time, fuel, company operating cost and supply reliability. Colonies do not purchase goods with money. A distant market is accessible, not automatically reachable.
 
 Infrastructure increases economic capacity: more production and storage can create more trade, requiring more ships, services and people. In turn, growing traffic creates incentives for further infrastructure. Players and AI competitors use the same market and transport rules; the AI receives no privileged stock, prices, information or free logistics.
 

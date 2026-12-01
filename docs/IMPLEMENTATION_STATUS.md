@@ -3,7 +3,8 @@
 ## Stage 9 — Company-only monetary economy migration
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
-**Code revision verified:** `9a5ece60a097e0e13e85813878870fe7ccae311c`  
+**Latest code revision:** `9a5ece60a097e0e13e85813878870fe7ccae311c` (finance migration)  
+**Documentation revision verified:** `34465d29bd0dac9bd764b8b64cb42474d71c79ac`  
 **Integration:** [PR #12](https://github.com/Rat-CK/STARWAYS/pull/12), open against `main`  
 **Current state:** First integrated migration slice implemented; wider economic and browser acceptance remains open. Do not merge on this CI result alone.
 
@@ -24,10 +25,7 @@ Only commercial companies own money. The player and AI competitors have company 
 
 ### Verification
 
-GitHub Actions [run #881](https://github.com/Rat-CK/STARWAYS/actions/runs/46549085248) on the code revision above passed under Node.js 24:
-- **79/79 simulation tests**
-- Strict TypeScript checking
-- Vite production build
+GitHub Actions [run #881](https://github.com/Rat-CK/STARWAYS/actions/runs/46549085248) verified the code revision under Node.js 24: **79/79 simulation tests**, strict TypeScript and Vite production build passed. The subsequent documentation-head runs [#882](https://github.com/Rat-CK/STARWAYS/actions/runs/46550073130) and [#883](https://github.com/Rat-CK/STARWAYS/actions/runs/46550079730) also passed both the simulation regression step and TypeScript/production build step.
 
 This is an automated regression result, not full integrated acceptance. Legacy colony-funded procurement/reward tests were retired and replaced by physical project/controller/migration coverage; the 79-test suite is not directly comparable to the old pre-amendment 113-test suite.
 

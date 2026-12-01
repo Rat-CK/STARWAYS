@@ -1,8 +1,9 @@
 # STARWAYS — Implementation Discrepancy Register
 
-**Current implementation:** `9a5ece60a097e0e13e85813878870fe7ccae311c` on `feature/0.8-aggregate-productive-capacity`  
+**Latest code revision:** `9a5ece60a097e0e13e85813878870fe7ccae311c` on `feature/0.8-aggregate-productive-capacity`  
+**Documentation revision checked:** `34465d29bd0dac9bd764b8b64cb42474d71c79ac`  
 **Integration:** [PR #12](https://github.com/Rat-CK/STARWAYS/pull/12), not merged  
-**Verification:** Node.js 24 Actions run #881 — 79/79 simulation tests, strict TypeScript and production build passed.
+**Verification:** Node.js 24 run #881 passed 79/79 simulation tests, strict TypeScript and production build; documentation-head runs #882 and #883 also passed both CI jobs.
 
 The rows below describe open work after the 1 December 2026 company-only money amendment. Historical entries are retained below where not superseded. The amendment removes colony money; it does not remove the Workbook's unaffected physical economy, production, population, capacity, logistics or development rules.
 
@@ -19,7 +20,8 @@ The rows below describe open work after the 1 December 2026 company-only money a
 - Main: `aeb0c7e841065d53e31772b00a4ef66d26af042e` (0.6.4 baseline)
 - Aggregate-economy candidate: `feature/0.8-aggregate-productive-capacity`
 - PR: [#12](https://github.com/Rat-CK/STARWAYS/pull/12), open, base `main`.
-- Stage 0 candidate verification: CI run #855 passed 113/113 simulation tests, TypeScript check and Vite production build under Node.js 24. This predates the design amendment and does not verify the new economic model.
+- The old Stage 0 run #855 (113/113 tests) and its original 0.6.4 baseline are historical only; they predate the finance amendment and do not verify the current economy.
+- Current Node 24 acceptance evidence is run #881 (79/79 tests, TypeScript and production build).
 - Browser/manual acceptance and historical-save fixture validation remain outstanding.
 
 ## Agreed design change — 2026-12-01
@@ -28,7 +30,7 @@ See [Design Amendment — Colony Finance Removal](DESIGN_AMENDMENT_COLONY_FINANC
 
 Colonies and locations have physical economies but no money or monetary accounts. Commercial companies are the only monetary actors. Every good has a base price unit; local supply and demand determine local prices. Company money is created at completed sale settlement and destroyed at completed purchase/loss settlement. Physical goods remain finite and must transfer exactly once.
 
-The original Workbook/MDD colony finance, colony-funded procurement and financial project-approval mechanics are superseded where they conflict with this amendment. The amendment is agreed design, not yet implemented behaviour.
+The original Workbook/MDD colony-finance, colony-funded procurement, financial CDL and monetary project-approval mechanics are superseded where they conflict with this amendment. The first integrated migration slice is now implemented on the feature branch; wider economic and browser acceptance remains open.
 
 ## Active discrepancies
 
@@ -58,24 +60,26 @@ The original Workbook/MDD colony finance, colony-funded procurement and financia
 - Aggregate productive capacities replace live facility-based production; legacy facility records remain only at the save-migration boundary.
 - Production is constrained by workforce, energy, inputs, storage, maturation and finite extraction allowances.
 - Population-scaled food and water demand follows the prior Workbook's 0.002 tonnes/person/day baselines for Luna; validate these in the redesigned model.
-- Colony controller observation, forecasting and priority evaluation exist, but finance-dependent decisions require removal/rework.
+- Colony controller observation, forecasting, goals and project execution now use physical conditions only. Full growth behaviour and company-facing shortage fulfilment still require acceptance.
 - Local market stock and project/freight/market reservations share physical stock; inter-location freight remains player/carrier-directed.
-- Schema-19 persistence and legacy facility migration have regression coverage.
+- Schema-20 migration strips obsolete colony finance and contract/project monetary fields while preserving physical state; legacy facility-to-aggregate-capacity migration remains a separate compatibility path.
 - CI run #855 passed 113/113 tests, TypeScript and production build on the pre-amendment candidate. It is not evidence for the new design.
 
-## Implementation sequence
+## Remaining implementation sequence
 
-1. Establish company-only monetary settlement and configurable base/local price model.
-2. Remove colony finance from state, controller, procurement, projects, contracts, CDL, UI and save schema.
-3. Replace colony-funded procurement with physical demand and company-facing opportunities.
-4. Implement physical infrastructure provision and construction prerequisites.
-5. Migrate saves; discard obsolete colony money without minting company money.
-6. Add integrated conservation and long-run tests; refresh MDD, Workbook reference, README and Implementation Status.
+1. Add explicit configurable Base Price Unit and controlled local supply/demand price-response tests.
+2. Demonstrate full player/AI buying, physical loading, interplanetary travel, destination sales and identical settlement.
+3. Run seeded multi-year Earth, Luna and Mars balance scenarios and inspect survival, growth, CDL, stock and finite-deposit conservation.
+4. Complete a company-side passenger/workforce transport design without any colony account.
+5. Validate real pre-schema-20 campaign saves and browser save/reload acceptance.
+6. Resolve fuel auto-top-up, AI activity and Luna metal-efficiency discrepancies.
 
 ## Change log
 
 - **2026-11-30 — Stage 0 recovery audit:** Register created on the aggregate-economy candidate. Recorded baseline, playtest issues and documentation drift.
-- **2026-12-01 — Colony finance removal agreed:** Added ECON-01–04. Retired the previous colony profitability/investment acceptance targets in favour of company-only money and physical colony development. Added the agreed design amendment. No simulation code changes are claimed by this documentation update.
+- **2026-12-01 — Colony finance removal agreed:** Added ECON-01–04 and the design amendment.
+- **2026-12-01 — Stage 9 implementation:** Integrated company-only settlement, removed runtime colony finance/procurement/project-funding dependencies, added schema-20 retirement of legacy money/escrow, aligned controller/CDL/UI, and passed 79/79 simulation tests plus TypeScript/build on Node 24 (run #881).
+- **2026-12-01 — Documentation reconciliation:** Updated MDD, architecture, README, Implementation Status and this permanent register. Runs #882 and #883 passed both CI jobs; PR #12 remains unmerged.
 
 
 ## Implementation progress — 2026-12-01
