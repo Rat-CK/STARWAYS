@@ -44,12 +44,12 @@ Essential reserves, physical project materials, market sell orders and already a
 
 ## 5. Local markets and company settlement
 
-Each location has its own market. The commodity catalogue provides a configurable Base Price Unit; local prices respond to local physical supply and demand. There is no single universal Solar System price.
+Each location has its own market. The commodity catalogue provides a configurable Base Price Unit; local prices respond to local physical supply and demand. Purchase quotes and reserve-replenishment bids use stock coverage to apply scarcity/surplus pricing rather than a universal Solar System price. There is no single universal price.
 
 Player and AI firms share account selection and settlement paths:
 - Market purchases debit the buyer only when physical transfer to the buyer's vessel completes.
 - Cross-company order fills debit the buyer and credit the seller once.
-- Company sales into local physical demand create seller proceeds when accepted goods enter the destination stockpile; no colony is charged.
+- Company sales into local physical demand create seller proceeds when accepted goods enter the destination stockpile; no colony is charged. Automatic ship arrivals record each accepted sale in the market-trade ledger as well as transferring the physical goods.
 - Ship acquisition, fuel acquisition and recurring company overhead destroy company credits.
 - An active buy order reserves company credits but does not destroy them. A fill destroys the paid amount; cancellation/expiry only releases the reservation.
 - Sell orders reserve real physical stock. Rejected orders and failed transfers have no stock or monetary side effects.

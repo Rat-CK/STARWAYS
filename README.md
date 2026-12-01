@@ -23,6 +23,9 @@ The binding economic rule, agreed on 1 December 2026, is that **only commercial 
 - Population-scaled essential consumption and physical survival/security/growth assessments.
 - Physical capacity projects using existing materials, workforce and commissioning time.
 - Company-only settlement connected to physical market purchases, destination sales, ship/fuel acquisition and operating losses.
+- Verified player Earth–Luna cargo trade with save/reload during flight and one-time destination sale settlement.
+- Verified seeded Helios Freight Earth–Luna trade using its own credits, vessel, purchased cargo and fuel under the shared AI/player settlement path.
+- Local reserve-replenishment bids respond to scarcity and the commodity Base Price Unit.
 - Player and AI company accounts, local order books, company-credit reservations and sell-stock reservations.
 - Physical vessel cargo, travel, fuel burn, loading/unloading and destination-market delivery.
 - Schema-20 migration that removes legacy colony balances without converting them into company credits, while preserving physical state.
@@ -30,9 +33,9 @@ The binding economic rule, agreed on 1 December 2026, is that **only commercial 
 
 ## Verification
 
-GitHub Actions [run #881](https://github.com/Rat-CK/STARWAYS/actions/runs/46549085248) passed under Node.js 24: 79/79 simulation tests, strict TypeScript checking and Vite production build.
+GitHub Actions [run #892](https://github.com/Rat-CK/STARWAYS/actions/runs/46648908894) passed under Node.js 24: 82/82 simulation tests, strict TypeScript checking and Vite production build.
 
-This is automated regression evidence, not Alpha readiness. Real historical-save validation, browser acceptance, broader player/AI trade scenarios, multi-seed economic balancing and open discrepancies remain.
+This is automated regression evidence, not Alpha readiness. One seeded AI route and one player route are now covered; repeated AI competition, multi-year Earth/Luna/Mars balancing, real historical-save validation, browser acceptance and other open discrepancies remain.
 
 ## Local development
 

@@ -1,6 +1,50 @@
 # STARWAYS — Implementation Status
 
-## Stage 9 — Company-only monetary economy migration
+## Stage 10 — End-to-end commercial trade verification
+
+**Branch:** `feature/0.8-aggregate-productive-capacity`  
+**Verified code revision:** `61e8199fd64ee58688ae6533caf90ba37ca8d081`  
+**Integration:** [PR #12](https://github.com/Rat-CK/STARWAYS/pull/12), open against `main`  
+**Save schema:** 20
+
+### Implemented and demonstrated
+
+- The player company can buy real local stock, load it directly into a vessel, travel, sell accepted cargo into destination-market demand and receive sale proceeds after physical delivery.
+- The player trade journey is covered by an end-to-end regression that saves/reloads with cargo in transit, verifies the ship and cargo survive, checks destination stock receives the same physical quantity, and confirms the sale settles exactly once.
+- Accepted automatic-arrival sales now create a `MarketTrade` ledger record as well as transferring goods and crediting the company. This closes a reporting gap found by the end-to-end test.
+- Reserve-replenishment bids use the local stock-coverage price curve instead of a fixed below-base-price multiplier. Scarce markets pay more; well-supplied markets pay less. A controlled test verifies scarcity tiers and Base Price Unit scaling.
+- A seeded AI acceptance scenario demonstrates Helios Freight selecting a profitable Earth-to-Luna food route from physical stock/demand, purchasing cargo and fuel with its own credits, loading its own vessel, travelling, selling accepted cargo at Luna and receiving proceeds only after arrival.
+- The same company settlement and physical market/travel functions are used by the player and AI. The AI test does not assign a route, inject cargo or grant a trade subsidy.
+
+### Verification
+
+GitHub Actions [run #892](https://github.com/Rat-CK/STARWAYS/actions/runs/46648908894) completed successfully on the verified code revision under Node.js 24:
+
+- **82/82 simulation tests** passed.
+- Strict TypeScript checking passed.
+- Vite production build passed.
+
+The preceding failures on run #886 were useful test findings: arrival proceeds were credited but the destination sale was missing from `marketTrades`. The arrival settlement now records the accepted physical sale, and the end-to-end player test passes on the subsequent green run.
+
+### What this proves — and what it does not
+
+The first player and seeded-AI commercial journeys now complete under company-only money rules. This is not proof of balanced long-running trade, sustained AI competition or a complete autonomous economy. The AI acceptance currently proves one seeded profitable route for Helios Freight under controlled scenario conditions.
+
+### Remaining acceptance work
+
+1. Run multi-year seeded Earth, Luna and Mars economic scenarios and inspect stock, consumption, capacity, deposits, population, CDL and company accounts.
+2. Test repeated AI trade cycles, return journeys, route starvation, rejected deliveries, changing local prices, operating reserves and company failure/recovery across both seeded competitors.
+3. Expand price-response acceptance across commodities and locations. Confirm the catalogue's Base Price Units and local market curves remain editable and produce explainable outcomes.
+4. Complete browser acceptance for the full player loop, including repeated routes, fuel management, save/reload and continued simulation.
+5. Validate a real pre-schema-20 campaign save in addition to synthetic migration fixtures.
+6. Design a company-side passenger/workforce transport model without introducing colony money.
+7. Resolve automatic paid refuelling, Luna metal-efficiency reporting and the other player-observed discrepancies in the permanent register.
+
+**Release gate:** PR #12 remains unmerged. Do not merge until the remaining integration, balance and browser acceptance criteria are demonstrated.
+
+---
+
+## Stage 9 — Company-only monetary economy migration (previous stage)
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
 **Latest code revision:** `9a5ece60a097e0e13e85813878870fe7ccae311c` (finance migration)  
@@ -42,6 +86,7 @@ This is an automated regression result, not full integrated acceptance. Legacy c
 **Release gate:** PR #12 remains unmerged. The green CI run is necessary but not sufficient.
 
 ---
+
 
 ## Historical implementation log (pre-1 December 2026 finance amendment)
 

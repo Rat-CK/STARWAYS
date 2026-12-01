@@ -1,18 +1,10 @@
 # STARWAYS — Implementation Discrepancy Register
 
-**Latest code revision:** `9a5ece60a097e0e13e85813878870fe7ccae311c` on `feature/0.8-aggregate-productive-capacity`  
-**Documentation revision checked:** `34465d29bd0dac9bd764b8b64cb42474d71c79ac`  
-**Integration:** [PR #12](https://github.com/Rat-CK/STARWAYS/pull/12), not merged  
-**Verification:** Node.js 24 run #881 passed 79/79 simulation tests, strict TypeScript and production build; documentation-head runs #882 and #883 also passed both CI jobs.
+**Latest verified code revision:** `61e8199fd64ee58688ae6533caf90ba37ca8d081` on `feature/0.8-aggregate-productive-capacity`  
+**Integration:** [PR #12](https://github.com/Rat-CK/STARWAYS/pull/12), open against `main`  
+**Verification:** Node.js 24 Actions run #892 — 82/82 simulation tests, strict TypeScript and production build passed.
 
-The rows below describe open work after the 1 December 2026 company-only money amendment. Historical entries are retained below where not superseded. The amendment removes colony money; it does not remove the Workbook's unaffected physical economy, production, population, capacity, logistics or development rules.
-
-# STARWAYS Implementation Discrepancy Register
-
-**Purpose:** Permanent record of material gaps between agreed STARWAYS design and verified implementation.
-**Design authorities:** `docs/MASTER_DESIGN_DOCUMENT.md`, Planetary Economy & World System Workbook v1.0, and explicit design amendments.
-**Implementation authority:** Current repository code and reproducible test/playtest evidence.
-**Rule:** An item remains open until its acceptance criteria are demonstrated. Code presence or passing compilation alone is not completion.
+The active rows below describe the current post-amendment gaps. The company-only monetary boundary is implemented; acceptance of the broader planetary and commercial economy remains in progress. Historical Stage 0/Stage 1 records are retained for traceability and must not be mistaken for current status.
 
 ## Baseline at register creation
 
@@ -21,7 +13,7 @@ The rows below describe open work after the 1 December 2026 company-only money a
 - Aggregate-economy candidate: `feature/0.8-aggregate-productive-capacity`
 - PR: [#12](https://github.com/Rat-CK/STARWAYS/pull/12), open, base `main`.
 - The old Stage 0 run #855 (113/113 tests) and its original 0.6.4 baseline are historical only; they predate the finance amendment and do not verify the current economy.
-- Current Node 24 acceptance evidence is run #881 (79/79 tests, TypeScript and production build).
+- Current Node 24 acceptance evidence is run #892 (82/82 tests, TypeScript and production build); runs #881–#891 are historical stage checks.
 - Browser/manual acceptance and historical-save fixture validation remain outstanding.
 
 ## Agreed design change — 2026-12-01
@@ -37,12 +29,12 @@ The original Workbook/MDD colony-finance, colony-funded procurement, financial C
 | ID | Area | Status | Design reference | Current evidence / gap | Acceptance criteria |
 |---|---|---|---|---|---|
 | ECON-01 | Remove colony monetary economy | Runtime migration implemented; acceptance in progress | Design Amendment §§1–5 | Runtime colony finance/procurement/project-finance types and decisions removed; schema 20 strips legacy balances/commitments without minting company credits. Run #881 passes. | Validate a real legacy save; keep all controller, project, CDL, UI and engine paths free of colony money while preserving physical goods, population, capacities, infrastructure, deposits, ships and cargo. |
-| ECON-02 | Company monetary settlement and local prices | In progress | Design Amendment §2 | `companySettlement.ts` is wired into physical purchase fills, sales, ship/fuel purchases and operating overhead. Buy-order credits remain reservations until physical fill. Run #881 passes. Explicit Base Price Unit and broad price-scenario acceptance remain. | Configurable Base Price Units; local supply/demand response; completed-sale income exactly once; purchase/loss destruction exactly once; rejected/partial/cancelled atomicity; integrated buyer/seller and player/AI parity. |
+| ECON-02 | Company monetary settlement and local prices | In progress | Design Amendment §2 | Purchase, sale, inter-company and operating-loss settlement use company accounts. Player Earth–Luna delivery is tested through save/reload and one-time sale settlement. Reserve-replenishment prices now respond to local coverage and Base Price Unit scaling (run #892: 82/82). | Expand controlled pricing tests across commodities and locations; verify catalogue Base Price Units are editable; test partial/rejected/cancelled trades and repeated settlement under changing local supply/demand. |
 | ECON-03 | Physical colony growth and infrastructure provision | In progress | Design Amendment §3; Workbook §§4–8 | Controllers are physical-only. Capacity projects reserve existing local materials and progress with real workforce/time. Company-facing shortage fulfilment and physical infrastructure provision require wider acceptance. | No invented goods, workforce or capacity; reserve/consume only existing stock; wait for materials, workers, energy and support; test explainable growth/decline on Earth, Luna and Mars. |
-| ECON-04 | Company-facing market demand and competitor parity | Open | Design Amendment §4 | Colony buy orders are retired. Player and AI order-book paths use shared matching and company settlement; autonomous competitor interplanetary freight activity and visible strategy remain insufficiently demonstrated. | Player and AI companies encounter identical prices, stock, demand, fuel, vessel constraints and settlement; activity is observable and creates no privileged stock, credits or logistics. |
+| ECON-04 | Company-facing market demand and competitor parity | In progress | Design Amendment §4 | Player end-to-end cargo sale and one seeded Helios Freight Earth–Luna commercial route now pass under the same company settlement and physical logistics paths (run #892). This proves one viable AI route, not sustained AI competition or full player/AI parity. | Demonstrate repeated routes and return cycles across both AI firms; verify identical stock, prices, fuel, ship constraints, operating reserves and settlement; observe activity over multi-year scenarios without privileged resources. |
 | SHIP-01 | Automatic paid refuelling | Open | MDD travel/logistics; Design Amendment §4 | Player expects docked vessels to top up automatically from local stock where configured; current behaviour is manual. | Refuelling purchases only available local refined fuel, debits the owning company once, respects tank capacity, price and affordability; no free or remote fuel. |
 | PROD-01 | Luna metal production efficiency and realism | Open | Workbook §§4–6; player clarification | Player reports ~90% efficiency at 120 people. Metal efficiency is a 0–100% measure: 100% is full rated metal output; 0% is none. It is not CDL, development or population. | Inspectable metric; actual tonnes remain constrained by rated capacity, workforce, inputs, energy, machinery, deposit and operating conditions; Luna's start is justified by seeded conditions. |
-| TEST-01 | Integrated economic/gameplay verification | In progress | Design Amendment §6 | Node 24 run #881 passes 79/79 simulation tests, strict TypeScript and build. Settlement, physical project, long-run conservation and schema-20 migration tests are present. | Add explicit Base Price Unit/local price scenarios, integrated player/AI route parity, multi-year seeded economy and manual browser/save acceptance. |
+| TEST-01 | Integrated economic/gameplay verification | In progress | Design Amendment §6 | Node 24 run #892 passes 82/82 tests, strict TypeScript and build. New coverage proves player buy/load/save/reload/travel/sell/one-time settlement, arrival market-trade ledger, scarcity/base-price reserve bids and one seeded AI route. | Complete multi-year Earth/Luna/Mars balance scenarios, repeated AI competition, rejection/partial/cancellation cases, real campaign migration and manual browser acceptance. |
 
 ## Baseline and documentation discrepancies
 
@@ -50,7 +42,7 @@ The original Workbook/MDD colony-finance, colony-funded procurement, financial C
 |---|---|---|---|---|
 | BASE-01 | Main branch behind aggregate-economy candidate | Open | Main remains the 0.6.4 baseline; PR #12 is the cumulative integration candidate. | Continue on the candidate; do not develop against old main or merge stacked predecessors independently. |
 | DOC-01 | MDD conflicts with new finance model | In progress | MDD v1.0 and Design Amendment | MDD is being aligned to the company-only monetary boundary and physical CDL/controller rules. | Ensure all remaining references to funding/capital/cost clearly describe company money or physical inputs, never a colony account; leave unaffected Workbook rules intact. |
-| DOC-02 | Implementation Status requires refresh | Updated at Stage 9 | Implementation Status.md | Branch, code revision, schema 20 and Node 24 run #881 are recorded. | Refresh on each subsequent verified implementation stage and keep manual acceptance open until performed. |
+| DOC-02 | Implementation Status requires refresh | Updated at Stage 10 | Implementation Status.md | Current branch code revision and Node 24 run #892 (82/82) are recorded. | Refresh on every verified implementation stage; do not close manual acceptance until performed. |
 | DOC-03 | README stale | Updated in this stage | README.md | README now describes the aggregate economy and company-only migration state. | Keep all feature/verification claims consistent with implementation and current CI. |
 | DOC-04 | Workbook v1.0 absent from repository | Open | Workbook is available as a Project document but not yet versioned in repository docs. | Add a durable versioned reference/copy; preserve original content and annotate superseded finance rules through the amendment. |
 | DOC-05 | Discrepancy register | In progress | Permanent register created during Stage 0. | Keep current at each implementation stage and link from Implementation Status. |
@@ -67,12 +59,12 @@ The original Workbook/MDD colony-finance, colony-funded procurement, financial C
 
 ## Remaining implementation sequence
 
-1. Add explicit configurable Base Price Unit and controlled local supply/demand price-response tests.
-2. Demonstrate full player/AI buying, physical loading, interplanetary travel, destination sales and identical settlement.
+1. Expand configurable Base Price Unit and controlled local supply/demand price-response tests across commodities and locations.
+2. Demonstrate repeated player/AI routes and sustained commercial competition across both seeded companies, including returns and operational failure.
 3. Run seeded multi-year Earth, Luna and Mars balance scenarios and inspect survival, growth, CDL, stock and finite-deposit conservation.
 4. Complete a company-side passenger/workforce transport design without any colony account.
 5. Validate real pre-schema-20 campaign saves and browser save/reload acceptance.
-6. Resolve fuel auto-top-up, AI activity and Luna metal-efficiency discrepancies.
+6. Resolve automatic paid fuel top-up and Luna metal-efficiency reporting discrepancies.
 
 ## Change log
 
@@ -80,6 +72,7 @@ The original Workbook/MDD colony-finance, colony-funded procurement, financial C
 - **2026-12-01 — Colony finance removal agreed:** Added ECON-01–04 and the design amendment.
 - **2026-12-01 — Stage 9 implementation:** Integrated company-only settlement, removed runtime colony finance/procurement/project-funding dependencies, added schema-20 retirement of legacy money/escrow, aligned controller/CDL/UI, and passed 79/79 simulation tests plus TypeScript/build on Node 24 (run #881).
 - **2026-12-01 — Documentation reconciliation:** Updated MDD, architecture, README, Implementation Status and this permanent register. Runs #882 and #883 passed both CI jobs; PR #12 remains unmerged.
+- **2026-12-01 — Stage 10 commercial loop:** Added end-to-end player Earth–Luna buy/load/save/reload/travel/sell coverage, arrival sale ledger recording, local-scarcity reserve pricing and a seeded Helios Freight route. Node 24 run #892 passed 82/82 tests, strict TypeScript and production build.
 
 
 ## Implementation progress — 2026-12-01
@@ -99,7 +92,7 @@ The original Workbook/MDD colony-finance, colony-funded procurement, financial C
 | ECON-05 | Company-side passenger and workforce transport | Deferred design | Workbook physical passenger/workforce logistics; Design Amendment §§1–2 | New colony-paid offers are disabled; legacy in-flight physical journeys are preserved without escrow/reward. | Define a company-side revenue/acquisition model before restoring new offers. Passenger counts, berths, workers, cargo, travel and return journeys remain physically conserved. No colony account. |
 | ECON-06 | Configurable Base Price Units and local market response | In progress | Workbook local markets; Design Amendment §2 | Commodity catalogue provides base-price data and local supply/demand prices; explicit cross-location acceptance remains. | Verify editable per-good Base Price Units and price movement under controlled local scarcity/surplus; prove local markets remain independent. |
 | SAV-02 | Real campaign migration and browser persistence | Open | Design Amendment §6 | Schema 20 synthetic legacy fixtures pass. No real historic user save/browser restart has been validated in this stage. | Load at least one actual pre-schema-20 campaign, save/reload/restart browser, and compare physical stock, population, ships/cargo/passengers, capacities, infrastructure, deposits, surveys, projects and company credits. |
-| AI-05 | Observable competitor freight and trade activity | Open | Design Amendment §§2, 4 and 7 | AI firms share company accounts and market settlement, but player-observed interplanetary activity remains insufficiently visible. | Demonstrate AI opportunity selection, physical cargo acquisition, company vessel loading/travel, destination sale and identical settlement without privileged resources. |
+| AI-05 | Observable competitor freight and trade activity | Partially demonstrated | Design Amendment §§2, 4 and 7 | A seeded Helios Freight route now completes Earth–Luna: real cargo purchase, company-funded fuel/overhead, own vessel, physical sale and company proceeds (run #892). Beltline, repeated AI cycles and sustained visible competition remain unverified. | Demonstrate repeated commercial activity by both seeded rivals across varied markets and time; no hand-authored route, privileged stock, free fuel, free credits or teleporting. |
 
 ### Retained player-observed issues
 
