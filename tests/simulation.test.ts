@@ -379,12 +379,12 @@ test("Beltline sells mined raw metals only when a player physically collects the
   helios.active = false;
   beltline.preferredCommodities = ["raw-metals"];
   const depot = initial.locations.find((item) => item.id === beltline.homeLocationId)!;
-  const openingStock = depot.inventory["raw-metals"] ?? 0;
   const playerShip = initial.ships.find((ship) => ship.id === "SW-001")!;
   playerShip.locationId = depot.id;
 
   const reviewed = advanceHours(initial, 24);
   const seller = reviewed.companies.find((company) => company.id === beltline.id)!;
+  const stockBeforeCollection = reviewed.locations.find((item) => item.id === depot.id)!.inventory["raw-metals"] ?? 0;
   const ask = reviewed.marketOrders.find((order) =>
     order.ownerCompanyId === beltline.id && order.side === "sell" && order.commodityId === "raw-metals"
       && (order.status === "open" || order.status === "partial")
@@ -400,7 +400,8 @@ test("Beltline sells mined raw metals only when a player physically collects the
   assert.equal(filledAsk.status, "filled");
   assert.equal(playerBid.status, "filled");
   assert.equal(cargoShip.cargo["raw-metals"], 1, "physical stock transfers directly into the player's vessel");
-  assert.equal(crossed.locations.find((item) => item.id === depot.id)!.inventory["raw-metals"], openingStock - 1);
+  assert.equal(crossed.locations.find((item) => item.id === depot.id)!.inventory["raw-metals"], stockBeforeCollection - 1,
+    "the order fill transfers exactly one tonne from the post-production stockpile");
   assert.equal(trade.sellerCompanyId, beltline.id);
   assert.equal(trade.buyerCompanyId, "player");
   assert.ok(sellerAfter.credits > seller.credits, "Beltline receives sale proceeds once the player collects the goods");
