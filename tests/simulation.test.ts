@@ -1046,6 +1046,38 @@ function assertLongRunInvariants(state: GameState, year: number): void {
     assert.ok(cargoMass <= design.capacityT + 0.001, ship.name + " does not exceed cargo capacity");
     assert.ok((ship.passengersOnboard ?? 0) >= 0 && (ship.passengersOnboard ?? 0) <= design.passengerCapacity);
   }
+  for (const location of state.locations) {
+    if (location.colony) {
+      assert.ok(Number.isInteger(location.colony.cdl) && location.colony.cdl >= 0 && location.colony.cdl <= 5,
+        location.name + " CDL remains in its configured class band");
+      const indicators = location.colony.indicators;
+      if (indicators) {
+        for (const value of [
+          indicators.populationAndCivic,
+          indicators.productionReliability,
+          indicators.essentialSupplySecurity,
+          indicators.infrastructureReadiness,
+          indicators.resilienceAndLogistics,
+          indicators.administrationAndResearch
+        ]) {
+          assert.ok(Number.isFinite(value) && value >= 0 && value <= 100,
+            location.name + " colony indicators remain bounded physical measures");
+        }
+      }
+    }
+    for (const capacity of location.productiveCapacities ?? []) {
+      for (const output of Object.values(capacity.effectiveOutputPerDay)) {
+        assert.ok(Number.isFinite(output ?? 0) && (output ?? 0) >= 0,
+          location.name + " productive output remains finite and non-negative");
+      }
+    }
+  }
+  const tradeIds = new Set(state.marketTrades.map((trade) => trade.id));
+  assert.equal(tradeIds.size, state.marketTrades.length, "market settlement identifiers remain unique over long runs");
+  for (const trade of state.marketTrades) {
+    assert.ok(Number.isFinite(trade.quantityT) && trade.quantityT > 0, "settled trade volume remains physical and positive");
+    assert.ok(Number.isFinite(trade.totalValueCredits) && trade.totalValueCredits >= 0, "company settlement values remain finite and non-negative");
+  }
 }
 test("one-year simulation preserves physical inventory, deposit, fleet and contract invariants", () => {
   const state = advanceHours(createInitialState(), 24 * 365);
@@ -1069,11 +1101,48 @@ test("Luna retains the 27 November 2081 food and water shortage with declining p
     `Luna water should fall below seven days of current essential demand (stock ${luna.inventory.water}, target ${waterReserveTarget})`);
 });
 
-test("five- and ten-year simulation checkpoints preserve core economy invariants", () => {
-  let state = createInitialState();
+test("five- and ten-year simulation checkpoints preserve physical development and commercial history", () => {
+  const initial = createInitialState();
+  const initialEarth = initial.locations.find((location) => location.id === "earth-surface")!;
+  const initialEarthFood = initialEarth.inventory.food;
+  const initialEarthWater = initialEarth.inventory.water;
+  const initialBeltDeposit = initial.locations.find((location) => location.id === "belt-prospect-01")!.deposits
+    .find((deposit) => deposit.id === "belt-prospect-01-deposit-01")!.remainingReserveT;
+  let beltDepositAtYearFive = initialBeltDeposit;
+  let tradesAtYearFive = 0;
+  let state = initial;
+
   for (let year = 1; year <= 10; year += 1) {
     state = advanceHours(state, 24 * 365);
-    if (year === 5 || year === 10) assertLongRunInvariants(state, year);
+    if (year !== 5 && year !== 10) continue;
+
+    assertLongRunInvariants(state, year);
+    const earth = state.locations.find((location) => location.id === "earth-surface")!;
+    const luna = state.locations.find((location) => location.id === "luna-surface")!;
+    const belt = state.locations.find((location) => location.id === "belt-prospect-01")!;
+    const beltDeposit = belt.deposits.find((deposit) => deposit.id === "belt-prospect-01-deposit-01")!;
+
+    assert.notEqual(earth.inventory.food, initialEarthFood, "Earth food stock reflects tenable production/consumption and storage limits");
+    assert.notEqual(earth.inventory.water, initialEarthWater, "Earth water stock reflects ongoing physical throughput");
+    assert.ok(Number.isFinite(luna.population) && luna.population >= 0, "Luna population remains a physical population value");
+    assert.ok(Number.isInteger(luna.colony!.cdl) && luna.colony!.cdl >= 0 && luna.colony!.cdl <= 5);
+    assert.ok(state.marketTrades.length > 0, "commercial settlement history is recorded during the long run");
+    assert.ok(beltDeposit.remainingReserveT < initialBeltDeposit,
+      "finite asteroid extraction reduces the actual deposit reserve");
+
+    if (year === 5) {
+      beltDepositAtYearFive = beltDeposit.remainingReserveT;
+      tradesAtYearFive = state.marketTrades.length;
+    } else {
+      assert.ok(beltDeposit.remainingReserveT <= beltDepositAtYearFive + 0.001,
+        "finite deposit reserve cannot regenerate between the five- and ten-year checkpoints");
+      assert.ok(state.marketTrades.length >= tradesAtYearFive,
+        "completed commercial history is append-only across checkpoints");
+      const beltline = state.companies.find((company) => company.id === "beltline-materials")!;
+      assert.ok(Number.isFinite(beltline.credits) && beltline.credits >= 0);
+      assert.ok((belt.inventory["raw-metals"] ?? 0) >= 0,
+        "Beltline's physical raw-metal stock remains non-negative after ten years");
+    }
   }
 });
 
