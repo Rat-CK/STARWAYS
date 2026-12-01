@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allocateConcurrentDeliveries, quoteMarketPurchase } from "../src/sim/markets";
 import { COMMODITIES, createInitialState } from "../src/sim/seed";
-import { advanceHours, advanceMinutes, getDesign, loadCargo, placeMarketOrder } from "../src/sim/engine";
+import { advanceHours, advanceMinutes, getDesign, launchShip, loadCargo, placeMarketOrder, quoteMarketDelivery } from "../src/sim/engine";
 import { assertWorldCatalogueValid, validateWorldProfile } from "../src/sim/worlds";
 import { BODY_ARCHETYPES, assertBodyArchetypeCatalogueValid, getBodyArchetype, getDevelopmentParameters, isCapabilityEligible, selectSeededBodyArchetype, validateBodyArchetypeAssignment } from "../src/sim/bodyArchetypes";
 import { applyFundedDevelopmentWork, calculateDevelopmentReadiness, calculateLocationDevelopmentReadiness, getRealisedDevelopmentPotentialUnits, installCommittedMachinery, installDeliveredRobotics } from "../src/sim/development";
@@ -583,6 +583,93 @@ test("market purchases debit credits and transfer stock directly into a docked s
   assert.equal(next.locations.find((location) => location.id === "earth-surface")!.inventory.food, afterStock);
   assert.ok(next.credits < beforeCredits);
   assert.equal(state.credits, beforeCredits, "commands must not mutate the input state");
+});
+
+test("company completes a saved Earth-to-Luna physical trade and receives one sale settlement", () => {
+  const state = createInitialState();
+  const earth = state.locations.find((location) => location.id === "earth-surface")!;
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  const ship = state.ships.find((item) => item.id === "SW-001")!;
+
+  // Controlled scenario: real surplus stock at origin and one tonne of
+  // emergency market demand at destination. No goods are added by the trade.
+  earth.inventory.food = 5000;
+  const originStockBeforePickup = earth.inventory.food;
+  luna.inventory.food = 0;
+  luna.colony = undefined;
+  luna.population = 0;
+  luna.consumptionPerDay = {};
+  luna.productionPerDay = {};
+  luna.productiveCapacities = [];
+  luna.marketNeeds.food = {
+    emergencyDemandT: 1,
+    expansionDemandT: 0,
+    operationalDemandT: 0,
+    reserveTargetT: luna.targetStock.food,
+    storageCapacityT: luna.marketCapacity.food
+  };
+
+  const openingCredits = state.credits;
+  const expectedDestinationQuote = quoteMarketDelivery(luna, "food", 1);
+  assert.equal(expectedDestinationQuote.acceptedT, 1);
+  assert.ok(expectedDestinationQuote.revenue > 0);
+
+  const loaded = loadCargo(state, ship.id, "food", 1);
+  const purchaseCost = openingCredits - loaded.credits;
+  assert.ok(purchaseCost > 0, "the company pays for the physical cargo at origin");
+  assert.equal(loaded.locations.find((location) => location.id === earth.id)!.inventory.food,
+    originStockBeforePickup - 1);
+  assert.equal(loaded.ships.find((item) => item.id === ship.id)!.cargo.food, 1);
+  assert.equal(loaded.credits, openingCredits - purchaseCost, "purchase settlement occurs once at loading");
+
+  const departed = launchShip(loaded, ship.id, luna.id);
+  const departedShip = departed.ships.find((item) => item.id === ship.id)!;
+  assert.equal(departedShip.status, "in_transit");
+  assert.equal(departed.credits, loaded.credits, "departure does not charge the same cargo purchase again");
+
+  // Exercise the actual persistence boundary while cargo is physically aboard.
+  const restoredInFlight = deserializeGameState(serializeGameState(departed));
+  const restoredShip = restoredInFlight.ships.find((item) => item.id === ship.id)!;
+  assert.equal(restoredShip.status, "in_transit");
+  assert.equal(restoredShip.cargo.food, 1);
+  assert.equal(restoredInFlight.credits, loaded.credits);
+
+  const ticksUntilArrival = restoredShip.journeyArrivalTick! - restoredInFlight.simTick;
+  assert.ok(ticksUntilArrival > 1);
+  const beforeArrival = advanceMinutes(restoredInFlight, (ticksUntilArrival - 1) * 15);
+  const arrivalMarket = beforeArrival.locations.find((location) => location.id === luna.id)!;
+  // Hold the controlled demand constant on the arrival tick, after any daily
+  // market-profile refresh that may have occurred during the voyage.
+  arrivalMarket.marketNeeds.food = {
+    emergencyDemandT: 1,
+    expansionDemandT: 0,
+    operationalDemandT: 0,
+    reserveTargetT: arrivalMarket.targetStock.food,
+    storageCapacityT: arrivalMarket.marketCapacity.food
+  };
+  const arrived = advanceMinutes(beforeArrival, 15);
+  const arrivedShip = arrived.ships.find((item) => item.id === ship.id)!;
+  const deliveredLuna = arrived.locations.find((location) => location.id === luna.id)!;
+
+  assert.equal(arrivedShip.status, "docked");
+  assert.equal(arrivedShip.locationId, luna.id);
+  assert.equal(arrivedShip.cargo.food ?? 0, 0, "accepted cargo leaves the ship exactly once");
+  assert.equal(deliveredLuna.inventory.food, 1, "the same physical tonne enters Luna's stockpile");
+  assert.equal(arrived.credits, loaded.credits + expectedDestinationQuote.revenue,
+    "company sale proceeds are created once on physical delivery");
+  const destinationSale = arrived.marketTrades.filter((trade) =>
+    trade.locationId === luna.id && trade.commodityId === "food"
+      && trade.buyerCompanyId === "local-market" && trade.sellerCompanyId === "player"
+  );
+  assert.equal(destinationSale.length, 1);
+  assert.equal(destinationSale[0].quantityT, 1);
+
+  const afterSettlement = advanceHours(arrived, 24);
+  assert.equal(afterSettlement.credits, arrived.credits, "a completed delivery cannot pay the same sale twice");
+  assert.equal(afterSettlement.marketTrades.filter((trade) =>
+    trade.locationId === luna.id && trade.commodityId === "food"
+      && trade.buyerCompanyId === "local-market" && trade.sellerCompanyId === "player"
+  ).length, 1);
 });
 
 test("colony indicators are six separate minimum-gate measures", () => {
