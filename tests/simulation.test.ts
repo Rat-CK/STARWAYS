@@ -745,7 +745,24 @@ test("seeded AI competitors complete repeated physical trades and cover variable
   const state = createInitialState();
   const horizonDays = 365;
   const openingCredits = new Map(state.companies.map((company) => [company.id, company.credits]));
-  const elapsed = advanceHours(state, horizonDays * 24);
+  let elapsed = state;
+  const routeTimeline: string[] = [];
+  const previousShipSnapshots = new Map<string, string>();
+  for (let day = 1; day <= horizonDays; day += 1) {
+    elapsed = advanceHours(elapsed, 24);
+    for (const company of elapsed.companies) {
+      for (const ship of elapsed.ships.filter((item) => company.shipIds.includes(item.id))) {
+        const signature = [
+          ship.status, ship.locationId, ship.destinationId ?? "-", JSON.stringify(ship.cargo),
+          ship.routeOrder?.phase ?? "-", ship.routeOrder?.blockedReason ?? "-"
+        ].join("|");
+        if (previousShipSnapshots.get(ship.id) !== signature) {
+          routeTimeline.push(`day ${day} ${company.id}/${ship.id}: ${signature}; fuel=${ship.fuelT ?? 0}; sales=${elapsed.marketTrades.filter((trade) => trade.sellerCompanyId === company.id && trade.buyerCompanyId === "local-market").length}`);
+          previousShipSnapshots.set(ship.id, signature);
+        }
+      }
+    }
+  }
 
   for (const openingCompany of state.companies) {
     const company = elapsed.companies.find((item) => item.id === openingCompany.id)!;
@@ -762,7 +779,7 @@ test("seeded AI competitors complete repeated physical trades and cover variable
       `${sale.locationId} ${sale.commodityId} ${sale.quantityT} t at ${sale.simHours.toFixed(1)}h = ${sale.totalValueCredits} cr`
     ).join("; ");
 
-    assert.ok(company.active, `${company.name} should remain solvent and active after one simulated year. ${activityEvidence}`);
+    assert.ok(company.active, `${company.name} should remain solvent and active after one simulated year. Ship activity: ${activityEvidence}. Route timeline: ${routeTimeline.slice(0, 35).join(" || ")}`);
     assert.ok(sales.length >= 2,
       `${company.name} should complete repeated naturally selected market deliveries; observed ${sales.length} sales across ${saleHours.length} arrival times. Sales: ${saleEvidence}. Ships: ${shipStates.map((ship) => `${ship.id} ${ship.status} at ${ship.locationId}, fuel=${ship.fuelT ?? 0}, cargo=${JSON.stringify(ship.cargo)}, route=${JSON.stringify(ship.routeOrder)}`).join("; ")}. Credits=${company.credits}; active=${company.active}. Ship activity: ${activityEvidence}`);
     assert.ok(saleHours.length >= 2, `${company.name} sales must represent distinct journeys, not duplicate settlement rows.`);
