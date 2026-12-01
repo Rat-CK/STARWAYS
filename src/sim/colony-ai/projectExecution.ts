@@ -62,22 +62,12 @@ export function executeColonyProjectCycle(
       && evaluation.goals.every((goal) => goal.priority === "growth");
     if (!matchingContinuityGoal && !growthOnly) {
       return { projectId: project.id, previousStatus, status: project.status, action: "waiting",
-        reason: "The proposal does not address the colony's current highest-priority goal; survival and future security take precedence over investment." };
+        reason: "The proposal does not address the colony's current highest-priority physical goal; survival and future security take precedence over growth." };
     }
     for (const [commodityId, required] of Object.entries(project.requiredMaterialT)) {
       if ((getStockBuckets(location, commodityId as keyof typeof location.inventory).surplusT + EPSILON) < (required ?? 0)) {
         return { projectId: project.id, previousStatus, status: project.status, action: "waiting",
           reason: "The full physical material requirement is not available as local unreserved surplus. No material or money is created." };
-      }
-    }
-    reserveProductiveCapacityProjectMaterials(location, project.id);
-  }
-
-  if (project.status === "materials-ready") {
-    for (const [commodityId, required] of Object.entries(project.requiredMaterialT)) {
-      if ((getStockBuckets(location, commodityId as keyof typeof location.inventory).surplusT + EPSILON) < (required ?? 0)) {
-        return { projectId: project.id, previousStatus, status: project.status, action: "waiting",
-          reason: "The fully funded project is waiting for its complete physical material requirement to become available locally." };
       }
     }
     reserveProductiveCapacityProjectMaterials(location, project.id);
@@ -115,7 +105,7 @@ export function executeColonyProjectCycle(
     reason: project.status === "commissioned"
       ? "The project consumed its reserved local materials and commissioned the aggregate productive capacity."
       : project.status === "materials-ready" || project.status === "constructing"
-        ? "The project is progressing using unallocated colony workforce only."
+        ? "The project is progressing using workforce not required by existing productive capacities."
         : "The project remains open until its physical materials and workforce prerequisites are met."
   };
 }

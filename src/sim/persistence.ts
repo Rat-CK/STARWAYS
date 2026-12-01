@@ -561,7 +561,7 @@ function isMarketTrade(value: unknown): value is MarketTrade {
         ? contract.lastReturnAttemptTick
         : contract.lastReturnAttemptHours !== undefined ? Math.max(0, Math.ceil(contract.lastReturnAttemptHours * 4 - 1e-9)) : undefined
       };
-    });
+    }));
   }
   if (Array.isArray(saved.activities)) fresh.activities = saved.activities.slice(0, 60) as typeof fresh.activities;
 

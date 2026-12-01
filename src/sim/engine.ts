@@ -465,7 +465,7 @@ export function commissionShip(state: GameState, designId: string): GameState {
   const design = getDesign(designId);
   if (next.credits < design.price) throw new Error("Insufficient credits to commission this vessel.");
   if (next.shipyardMaterials.metals < design.metalRequirementT || next.shipyardMaterials.machinery < design.machineryRequirementT) throw new Error("The shipyard lacks the physical materials required.");
-  next.credits = round3(next.credits - design.price);
+  settleCompanyLoss(next, design.price);
   next.shipyardMaterials.metals = round3(next.shipyardMaterials.metals - design.metalRequirementT);
   next.shipyardMaterials.machinery = round3(next.shipyardMaterials.machinery - design.machineryRequirementT);
   next.productionOrders.push({

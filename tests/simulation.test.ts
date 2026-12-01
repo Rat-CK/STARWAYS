@@ -22,6 +22,8 @@ import { findCrossCompanyMatches } from "../src/sim/marketOrderMatching";
 import type { ColonyIndicators, GameState } from "../src/sim/types";
 import { durationHoursToTicks, getRenderInterpolationHours, SIM_TICKS_PER_DAY, SIM_TICKS_PER_SIX_HOURS, SIM_TICKS_PER_WEEK, SIM_TICKS_PER_30_DAYS } from "../src/sim/time";
 import { settleCompanyLoss, settleCompanySale, settleCompanyTrade } from "../src/sim/companySettlement";
+import { evaluateColonyGoals } from "../src/sim/colony-ai/goalEvaluation";
+import { DEFAULT_COLONY_GOAL_POLICY } from "../src/sim/colony-ai/configuration/goal-policy";
 
 test("render interpolation matches the authoritative 15-minute tick at every playback speed", () => {
   assert.equal(getRenderInterpolationHours(0.5, 1, false), 0.125);
@@ -196,9 +198,12 @@ test("legacy separate stock accounts migrate into the one local stockpile", () =
   const earth = legacy.locations.find((item) => item.id === "earth-surface")!;
   const oldCompanyStock = { food: 2.25 };
   earth.companyInventory = oldCompanyStock;
-  legacy.contracts[0].status = "accepted";
-  legacy.contracts[0].quantityT = 0.75;
-  legacy.contracts[0].originId = "earth-surface";
+  legacy.contracts = [{
+    id: "LEGACY-FREIGHT-001", issuerName: "Legacy colony board", issuerLocationId: "earth-surface",
+    originId: "earth-surface", destinationId: "luna-surface", commodityId: "food",
+    quantityT: 0.75, createdAtHours: 0, pickupDeadlineHours: 100, deliveryDeadlineHours: 200,
+    status: "accepted", rewardCredits: 500, escrowedCredits: 500
+  }];
   legacy.marketOrders = [{
     id: "MKT-LEGACY", locationId: "earth-surface", ownerCompanyId: "player", side: "sell", commodityId: "food",
     quantityT: 1, remainingT: 0.5, limitPriceCreditsPerT: 1000, createdAtHours: 0, expiresAtHours: 168,
@@ -901,7 +906,7 @@ test("colony goal weights rank goals within a priority and thresholds remain con
     > result.goals.find((goal) => goal.id === "survival-essential-food")!.utilityScore);
 });
 
-test("growth goal is only a review signal when readiness indicators meet policy", () => {
+test("growth goal is only a physical readiness review signal", () => {
   const state = createInitialState();
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
   luna.colony!.indicators = {
@@ -916,7 +921,7 @@ test("growth goal is only a review signal when readiness indicators meet policy"
   const result = evaluateColonyGoals(observeColony(state, luna.id)!);
   const growth = result.goals.find((goal) => goal.kind === "growth-readiness");
   assert.ok(growth);
-  assert.ok(growth!.reasons.some((reason) => reason.includes("no project viability")));
+  assert.ok(growth!.reasons.some((reason) => reason.includes("no project materials")));
 });
 
 
@@ -947,7 +952,7 @@ test("colony planner proposes a wait-and-reassess sequence for timely inbound es
   assert.equal(serializeGameState(state), before, "planning must not mutate simulation state");
 });
 
-test("colony planner does not assume missing suppliers, funds or transport", () => {
+test("colony planner does not assume missing suppliers or transport", () => {
   const state = createInitialState();
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
   luna.inventory.food = 1;
@@ -1139,28 +1144,33 @@ test("legacy in-flight ships and shipyard orders migrate to due ticks", () => {
   assert.equal(restored.productionOrders[0].completesAtTick, 36 * 4);
 });
 
-test("cargo and workforce contract deadlines migrate to authoritative ticks", () => {
+test("legacy physical cargo and passenger deadlines migrate to authoritative ticks", () => {
   const initial = createInitialState();
   const legacy = JSON.parse(serializeGameState(initial)) as Record<string, any>;
-  legacy.contracts = legacy.contracts.map((contract: any) => {
-    const { pickupDeadlineTick, deliveryDeadlineTick, ...old } = contract;
-    return old;
-  });
-  legacy.peopleContracts = legacy.peopleContracts.map((contract: any) => {
-    const { departureDeadlineTick, arrivalDeadlineTick, workEndsAtTick, ...old } = contract;
-    return old;
-  });
+  legacy.contracts = [{
+    id: "LEGACY-CARGO", issuerName: "Legacy issuer", issuerLocationId: "earth-surface",
+    originId: "earth-surface", destinationId: "luna-surface", commodityId: "food",
+    quantityT: 2, createdAtHours: 0, pickupDeadlineHours: 100.125, deliveryDeadlineHours: 200.25,
+    status: "available", rewardCredits: 900, escrowedCredits: 900
+  }];
+  legacy.peopleContracts = [{
+    id: "LEGACY-PASSENGERS", issuerName: "Legacy issuer", issuerLocationId: "earth-surface",
+    originId: "earth-surface", destinationId: "luna-surface", purpose: "passenger",
+    passengerCount: 3, createdAtHours: 0, departureDeadlineHours: 50.125,
+    arrivalDeadlineHours: 120.25, status: "available", rewardCredits: 200, escrowedCredits: 200
+  }];
   const restored = deserializeGameState(JSON.stringify(legacy));
   const cargo = restored.contracts[0];
   const people = restored.peopleContracts[0];
   assert.equal(cargo.pickupDeadlineTick, Math.ceil(cargo.pickupDeadlineHours * 4 - 1e-9));
   assert.equal(cargo.deliveryDeadlineTick, Math.ceil(cargo.deliveryDeadlineHours * 4 - 1e-9));
-  assert.equal(restored.nextCargoContractDeadlineTick, Math.min(...restored.contracts.flatMap((item) =>
-    item.status === "available" || item.status === "accepted" ? [item.pickupDeadlineTick!]
-      : item.status === "picked_up" ? [item.deliveryDeadlineTick!] : []
-  )));
+  assert.equal(restored.nextCargoContractDeadlineTick, cargo.pickupDeadlineTick);
   assert.equal(people.departureDeadlineTick, Math.ceil(people.departureDeadlineHours * 4 - 1e-9));
   assert.equal(people.arrivalDeadlineTick, Math.ceil(people.arrivalDeadlineHours * 4 - 1e-9));
+  assert.equal("rewardCredits" in cargo, false);
+  assert.equal("escrowedCredits" in cargo, false);
+  assert.equal("rewardCredits" in people, false);
+  assert.equal("escrowedCredits" in people, false);
 });
 
 const DEVELOPMENT_TEST_PARAMETERS = {
@@ -1729,11 +1739,11 @@ test("daily colony review does not create unassigned growth capacity", () => {
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
   for (const commodity of COMMODITIES) luna.inventory[commodity.id] = 100000;
   const beforeCapacity = luna.productiveCapacities!.length;
-  const beforeProjects = luna.productiveCapacityProjects!.length;
+  const beforeProjects = luna.productiveCapacityProjects?.length ?? 0;
   const next = advanceHours(state, 24);
   const reviewed = next.locations.find((location) => location.id === "luna-surface")!;
   assert.equal(reviewed.productiveCapacities!.length, beforeCapacity);
-  assert.equal(reviewed.productiveCapacityProjects!.length, beforeProjects);
+  assert.equal(reviewed.productiveCapacityProjects?.length ?? 0, beforeProjects);
 });
 test("colony expansion demand follows the controller's strict physical priority", () => {
   const state = createInitialState();
