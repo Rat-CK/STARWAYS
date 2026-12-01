@@ -755,15 +755,16 @@ test("seeded AI competitors complete repeated physical trades and cover variable
     const shipStates = elapsed.ships.filter((ship) => company.shipIds.includes(ship.id));
     const saleHours = [...new Set(sales.map((sale) => sale.simHours))];
     const activityEvidence = elapsed.activities
-      .filter((activity) => activity.message.includes(company.name)
-        || shipStates.some((ship) => activity.message.includes(ship.name)))
-      .slice(-12)
+      .filter((activity) => shipStates.some((ship) => activity.message.includes(ship.name)))
       .map((activity) => activity.message)
       .join(" | ");
+    const saleEvidence = sales.map((sale) =>
+      `${sale.locationId} ${sale.commodityId} ${sale.quantityT} t at ${sale.simHours.toFixed(1)}h = ${sale.totalValueCredits} cr`
+    ).join("; ");
 
     assert.ok(company.active, `${company.name} should remain solvent and active after one simulated year. ${activityEvidence}`);
     assert.ok(sales.length >= 2,
-      `${company.name} should complete repeated naturally selected market deliveries; observed ${sales.length} sales across ${saleHours.length} arrival times. Ships: ${shipStates.map((ship) => `${ship.id} ${ship.status} at ${ship.locationId}, fuel=${ship.fuelT ?? 0}, cargo=${JSON.stringify(ship.cargo)}, route=${JSON.stringify(ship.routeOrder)}`).join("; ")}. Credits=${company.credits}; active=${company.active}. ${activityEvidence}`);
+      `${company.name} should complete repeated naturally selected market deliveries; observed ${sales.length} sales across ${saleHours.length} arrival times. Sales: ${saleEvidence}. Ships: ${shipStates.map((ship) => `${ship.id} ${ship.status} at ${ship.locationId}, fuel=${ship.fuelT ?? 0}, cargo=${JSON.stringify(ship.cargo)}, route=${JSON.stringify(ship.routeOrder)}`).join("; ")}. Credits=${company.credits}; active=${company.active}. Ship activity: ${activityEvidence}`);
     assert.ok(saleHours.length >= 2, `${company.name} sales must represent distinct journeys, not duplicate settlement rows.`);
     assert.ok(company.credits >= company.operatingReserveCredits,
       `${company.name} must retain its operating reserve after the simulated year.`);
