@@ -768,7 +768,7 @@ test("seeded AI competitors complete repeated physical trades and cover variable
     const fuelPrice = COMMODITIES.find((item) => item.id === "refined-fuels")!.basePrice;
     const earth = elapsed.locations.find((location) => location.id === "earth-surface")!;
     const design = getDesign("heavy-chemical");
-    const routeEconomics = [4, 18].map((quantityT) => {
+    const routeEconomics = home.id === earth.id ? "Home market is Earth." : [4, 18].map((quantityT) => {
       const purchase = quoteMarketPurchase(rawDefinition.basePrice,
         getMarketAvailableStock(home, "raw-metals"), home.targetStock["raw-metals"] ?? 0, quantityT);
       const delivery = quoteMarketDelivery(earth, "raw-metals", quantityT);
