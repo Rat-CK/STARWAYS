@@ -25,6 +25,7 @@ import { findCrossCompanyMatches } from "../src/sim/marketOrderMatching";
 import type { ColonyIndicators, GameState } from "../src/sim/types";
 import { addTicks, assertValidSimTick, durationHoursToTicks, getRenderInterpolationHours, SIM_TICKS_PER_DAY, SIM_TICKS_PER_SIX_HOURS, SIM_TICKS_PER_WEEK, SIM_TICKS_PER_30_DAYS } from "../src/sim/time";
 import { refreshNextCargoContractDeadlineTick } from "../src/sim/contracts";
+import { settleCompanyLoss, settleCompanySale, settleCompanyTrade } from "../src/sim/companySettlement";
 
 test("render interpolation matches the authoritative 15-minute tick at every playback speed", () => {
   assert.equal(getRenderInterpolationHours(0.5, 1, false), 0.125);
@@ -3166,4 +3167,38 @@ test("colony expansion demand follows the controller's strict priority", () => {
   refreshMarketNeedProfiles(luna, state.simTick);
   assert.equal(luna.marketNeeds.food!.expansionDemandT, 12,
     "growth demand is enabled only after the controller's priority review permits it");
+});
+
+
+test("company sale creates credits only on completed sale settlement", () => {
+  const seller = { credits: 125 };
+  assert.equal(settleCompanySale(seller, 1850 * 2), 3700);
+  assert.equal(seller.credits, 3825);
+});
+
+test("company purchase destroys credits and inter-company sale settles both sides", () => {
+  const buyer = { credits: 5000 };
+  const seller = { credits: 100 };
+  const result = settleCompanyTrade(buyer, seller, 1850 * 2);
+  assert.equal(result.valueCredits, 3700);
+  assert.equal(buyer.credits, 1300, "buyer payment is destroyed");
+  assert.equal(seller.credits, 3800, "seller proceeds are created");
+});
+
+test("company operating loss destroys credits exactly once", () => {
+  const company = { credits: 1000 };
+  assert.equal(settleCompanyLoss(company, 250), 250);
+  assert.equal(company.credits, 750);
+});
+
+test("rejected monetary settlements leave all company accounts unchanged", () => {
+  const buyer = { credits: 100 };
+  const seller = { credits: 50 };
+  assert.throws(() => settleCompanyTrade(buyer, seller, 150), /insufficient credits/);
+  assert.deepEqual(buyer, { credits: 100 });
+  assert.deepEqual(seller, { credits: 50 });
+  assert.throws(() => settleCompanySale(seller, 0), /greater than zero/);
+  assert.deepEqual(seller, { credits: 50 });
+  assert.throws(() => settleCompanyLoss(buyer, 101), /insufficient credits/);
+  assert.deepEqual(buyer, { credits: 100 });
 });
