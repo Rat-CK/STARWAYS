@@ -14,7 +14,7 @@ import { DEFAULT_COLONY_CDL_POLICY } from "../src/sim/colony-ai/configuration/cd
 import { processProductiveCapacityTick } from "../src/sim/capacityProduction";
 import { WORLD_PROFILES } from "../src/sim/worlds";
 import { deserializeGameState, serializeGameState } from "../src/sim/persistence";
-import { consumeLocalDemandStock, getMarketAvailableStock, getStockBuckets, reserveDevelopmentStock, reserveLocalStock, releaseLocalStock } from "../src/sim/inventory";
+import { consumeLocalDemandStock, getMarketAvailableStock, getMarketSurplusTargetT, getStockBuckets, reserveDevelopmentStock, reserveLocalStock, releaseLocalStock } from "../src/sim/inventory";
 import { transferCommodity } from "../src/sim/transactions";
 import { refreshMarketNeedProfiles } from "../src/sim/procurement";
 import { marketHistoryKey, recordMarketPricePoint } from "../src/sim/marketHistory";
@@ -370,6 +370,41 @@ test("AI sell orders cross player buy orders from the shared stockpile", () => {
   assert.equal(trade.sellerCompanyId, helios.id);
   assert.equal(trade.buyerCompanyId, "player");
   assert.equal(crossed.locations.find((item) => item.id === earth.id)!.inventory.food, 0.5);
+});
+
+test("Beltline sells mined raw metals only when a player physically collects them", () => {
+  const initial = createInitialState();
+  const beltline = initial.companies.find((company) => company.id === "beltline-materials")!;
+  const helios = initial.companies.find((company) => company.id === "helios-freight")!;
+  helios.active = false;
+  beltline.preferredCommodities = ["raw-metals"];
+  const depot = initial.locations.find((item) => item.id === beltline.homeLocationId)!;
+  const openingStock = depot.inventory["raw-metals"] ?? 0;
+  const playerShip = initial.ships.find((ship) => ship.id === "SW-001")!;
+  playerShip.locationId = depot.id;
+
+  const reviewed = advanceHours(initial, 24);
+  const seller = reviewed.companies.find((company) => company.id === beltline.id)!;
+  const ask = reviewed.marketOrders.find((order) =>
+    order.ownerCompanyId === beltline.id && order.side === "sell" && order.commodityId === "raw-metals"
+      && (order.status === "open" || order.status === "partial")
+  );
+  assert.ok(ask, "Beltline offers real unreserved mined stock to the shared market");
+  const crossed = placeMarketOrder(reviewed, depot.id, "raw-metals", "buy", 1, 2500);
+  const filledAsk = crossed.marketOrders.find((order) => order.id === ask.id)!;
+  const playerBid = crossed.marketOrders.find((order) => order.ownerCompanyId === "player" && order.side === "buy" && order.commodityId === "raw-metals")!;
+  const cargoShip = crossed.ships.find((ship) => ship.id === "SW-001")!;
+  const sellerAfter = crossed.companies.find((company) => company.id === beltline.id)!;
+  const trade = crossed.marketTrades[crossed.marketTrades.length - 1];
+
+  assert.equal(filledAsk.status, "filled");
+  assert.equal(playerBid.status, "filled");
+  assert.equal(cargoShip.cargo["raw-metals"], 1, "physical stock transfers directly into the player's vessel");
+  assert.equal(crossed.locations.find((item) => item.id === depot.id)!.inventory["raw-metals"], openingStock - 1);
+  assert.equal(trade.sellerCompanyId, beltline.id);
+  assert.equal(trade.buyerCompanyId, "player");
+  assert.ok(sellerAfter.credits > seller.credits, "Beltline receives sale proceeds once the player collects the goods");
+  assert.equal(crossed.credits, reviewed.credits - trade.totalValueCredits, "the player pays once for the physical collection");
 });
 
 test("AI buy orders wait for an assigned vessel and collect goods into that ship's own cargo", () => {
@@ -742,84 +777,88 @@ test("seeded AI company completes a profitable physical trade through the shared
 
 
 
-test("seeded AI competitors complete repeated physical trades and cover variable operating costs", () => {
+test("seeded AI competition repeats profitable Helios routes and preserves uneconomic Beltline stock", () => {
   const state = createInitialState();
   const horizonDays = 365;
   const openingCredits = new Map(state.companies.map((company) => [company.id, company.credits]));
   const elapsed = advanceHours(state, horizonDays * 24);
 
-  for (const openingCompany of state.companies) {
-    const company = elapsed.companies.find((item) => item.id === openingCompany.id)!;
-    const sales = elapsed.marketTrades.filter((trade) =>
-      trade.sellerCompanyId === company.id && trade.buyerCompanyId === "local-market" && trade.locationId !== company.homeLocationId
-    );
-    const shipStates = elapsed.ships.filter((ship) => company.shipIds.includes(ship.id));
-    const saleHours = [...new Set(sales.map((sale) => sale.simHours))];
-    const activityEvidence = elapsed.activities
-      .filter((activity) => shipStates.some((ship) => activity.message.includes(ship.name)))
-      .map((activity) => activity.message)
-      .join(" | ");
-    const saleEvidence = sales.map((sale) =>
-      `${sale.locationId} ${sale.commodityId} ${sale.quantityT} t at ${sale.simHours.toFixed(1)}h = ${sale.totalValueCredits} cr`
-    ).join("; ");
-    const home = elapsed.locations.find((location) => location.id === company.homeLocationId)!;
-    const fuelBuckets = getStockBuckets(home, "refined-fuels");
-    const rawDefinition = COMMODITIES.find((item) => item.id === "raw-metals")!;
-    const fuelPrice = COMMODITIES.find((item) => item.id === "refined-fuels")!.basePrice;
-    const earth = elapsed.locations.find((location) => location.id === "earth-surface")!;
-    const design = getDesign("heavy-chemical");
-    const routeEconomics = home.id === earth.id ? "Home market is Earth." : elapsed.locations
-      .filter((destination) => destination.id !== home.id)
-      .map((destination) => {
-        const quantityT = 18;
-        const purchase = quoteMarketPurchase(rawDefinition.basePrice,
-          getMarketAvailableStock(home, "raw-metals"), home.targetStock["raw-metals"] ?? 0, quantityT);
-        const delivery = quoteMarketDelivery(destination, "raw-metals", quantityT);
-        const outbound = calculateTravel({ origin: home, destination, design, departureHours: elapsed.simHours, cargoMassT: quantityT });
-        const returning = calculateTravel({ origin: destination, destination: home, design,
-          departureHours: elapsed.simHours + outbound.plan.totalHours, cargoMassT: 0 });
-        const fuelCost = (outbound.plan.plannedPropellantT + returning.plan.plannedPropellantT) * fuelPrice;
-        const tripHours = outbound.plan.totalHours + returning.plan.totalHours;
-        const overhead = company.dailyOperatingCostCredits * tripHours / 24;
-        const profit = delivery.acceptedT + 0.0001 < quantityT ? -Infinity
-          : delivery.revenue - purchase.totalCost - fuelCost - overhead;
-        return {
-          profit,
-          text: `${destination.id}: accepted=${delivery.acceptedT.toFixed(1)}t, revenue=${delivery.revenue.toFixed(0)}, buy=${purchase.totalCost.toFixed(0)}, fuel=${(outbound.plan.plannedPropellantT + returning.plan.plannedPropellantT).toFixed(2)}t, time=${tripHours.toFixed(0)}h, overhead=${overhead.toFixed(0)}, net=${Number.isFinite(profit) ? profit.toFixed(0) : "rejected"}, fuel-ready=${outbound.plan.plannedPropellantT <= (shipStates[0]?.fuelT ?? 0)}`
-        };
-      })
-      .sort((a, b) => b.profit - a.profit)
-      .slice(0, 6)
-      .map((item) => item.text)
-      .join(" | ");
-    const commercialEvidence = company.preferredCommodities.map((id) => {
-      const buckets = getStockBuckets(home, id);
-      return `${id}: physical=${buckets.physicalT}, available=${buckets.surplusT}, reserved=${buckets.marketReservedT}, freight=${buckets.freightReservedT}, target=${buckets.essentialReserveTargetT}`;
-    }).join(" | ");
-    const orderEvidence = elapsed.marketOrders.filter((order) => order.ownerCompanyId === company.id)
-      .map((order) => `${order.side} ${order.commodityId} ${order.status} remaining=${order.remainingT} limit=${order.limitPriceCreditsPerT}`).join(" | ");
+  const helios = elapsed.companies.find((company) => company.id === "helios-freight")!;
+  const heliosSales = elapsed.marketTrades.filter((trade) =>
+    trade.sellerCompanyId === helios.id && trade.buyerCompanyId === "local-market"
+      && trade.locationId !== helios.homeLocationId
+  );
+  const heliosSaleHours = [...new Set(heliosSales.map((sale) => sale.simHours))];
+  const heliosShips = elapsed.ships.filter((ship) => helios.shipIds.includes(ship.id));
+  assert.ok(helios.active, "Helios should remain active after one simulated year.");
+  assert.ok(heliosSales.length >= 2, `Helios should complete repeated remote deliveries; observed ${heliosSales.length}.`);
+  assert.ok(heliosSaleHours.length >= 2, "Helios deliveries must be separate completed journeys.");
+  assert.ok(helios.credits >= helios.operatingReserveCredits, "Helios must retain its operating reserve.");
+  const heliosVariableRecovery = helios.credits
+    - (openingCredits.get(helios.id)! - helios.dailyOperatingCostCredits * horizonDays);
+  assert.ok(heliosVariableRecovery > 0,
+    `Helios should recover cargo/fuel spend after daily overhead; net recovery ${heliosVariableRecovery.toFixed(2)} cr.`);
+  assert.ok(heliosShips.every((ship) => Object.values(ship.cargo).every((quantity) => (quantity ?? 0) >= 0)));
+  assert.ok(heliosShips.every((ship) => ship.status !== "docked"
+    || Object.values(ship.cargo).every((quantity) => (quantity ?? 0) <= 0.0001)
+    || !!ship.routeOrder), "Helios must not leave loaded docked cargo without a delivery route.");
 
-    assert.ok(company.active, `${company.name} should remain solvent and active after one simulated year. Ship activity: ${activityEvidence}`);
-    assert.ok(sales.length >= 2,
-      `${company.name} should complete repeated remote deliveries; observed ${sales.length} sales across ${saleHours.length} arrival times. Sales: ${saleEvidence}. Ships: ${shipStates.map((ship) => `${ship.id} ${ship.status} at ${ship.locationId}, fuel=${ship.fuelT ?? 0}, cargo=${JSON.stringify(ship.cargo)}, route=${JSON.stringify(ship.routeOrder)}`).join("; ")}. Credits=${company.credits}; active=${company.active}. Home stock: ${commercialEvidence}. Fuel stock: physical=${fuelBuckets.physicalT}, available=${fuelBuckets.surplusT}, reserved=${fuelBuckets.marketReservedT}. Earth route quotes: ${routeEconomics}. Orders: ${orderEvidence}. Ship activity: ${activityEvidence}`);
-    assert.ok(saleHours.length >= 2, `${company.name} sales must represent distinct journeys, not duplicate settlement rows.`);
-    assert.ok(company.credits >= company.operatingReserveCredits,
-      `${company.name} must retain its operating reserve after the simulated year.`);
+  const beltline = elapsed.companies.find((company) => company.id === "beltline-materials")!;
+  const beltlineSales = elapsed.marketTrades.filter((trade) =>
+    trade.sellerCompanyId === beltline.id && trade.buyerCompanyId === "local-market"
+      && trade.locationId !== beltline.homeLocationId
+  );
+  const beltlineShip = elapsed.ships.find((ship) => ship.id === "BM-001")!;
+  const depot = elapsed.locations.find((location) => location.id === beltline.homeLocationId)!;
+  const rawMetalOpening = state.locations.find((location) => location.id === beltline.homeLocationId)!.inventory["raw-metals"] ?? 0;
+  const rawMetalStock = depot.inventory["raw-metals"] ?? 0;
+  assert.ok(beltline.active, "Beltline should remain solvent while it waits for a viable market opportunity.");
+  assert.ok(beltline.credits >= beltline.operatingReserveCredits);
+  assert.equal(beltline.credits,
+    openingCredits.get(beltline.id)! - beltline.dailyOperatingCostCredits * horizonDays,
+    "Beltline incurs its daily overhead but does not pay for cargo it never dispatches.");
+  assert.equal(beltlineSales.length, 0,
+    "The seeded Beltline export routes do not cover fuel and operating costs at current local prices.");
+  assert.ok(rawMetalStock > rawMetalOpening, "Beltline's physical extraction output remains in its depot stockpile.");
+  assert.equal(beltlineShip.status, "docked");
+  assert.equal(beltlineShip.routeOrder, undefined);
+  assert.ok(Object.values(beltlineShip.cargo).every((quantity) => (quantity ?? 0) <= 0.0001),
+    "Beltline must not load local stock onto an undirected ship.");
 
-    const variableCostsRecovered = company.credits
-      - (openingCredits.get(company.id)! - company.dailyOperatingCostCredits * horizonDays);
-    assert.ok(variableCostsRecovered > 0,
-      `${company.name} must recover cargo and fuel purchases from completed sales, after accounting for its fixed daily overhead baseline; delta=${variableCostsRecovered.toFixed(2)} cr.`);
-
-    const completedSaleTonnes = sales.reduce((total, sale) => total + sale.quantityT, 0);
-    assert.ok(completedSaleTonnes > 0);
-    assert.ok(shipStates.every((ship) => Object.values(ship.cargo).every((quantity) => (quantity ?? 0) >= 0)),
-      `${company.name} ships must not carry negative physical cargo.`);
-    assert.ok(shipStates.every((ship) => ship.status !== "docked"
-      || Object.values(ship.cargo).every((quantity) => (quantity ?? 0) <= 0.0001)
-      || !!ship.routeOrder),
-      `${company.name} must not leave a loaded, docked vessel without a delivery route.`);
+  // Verify that the AI's best available full-load raw-metal routes really are
+  // below its configured margin; it must wait rather than dispatch at a loss.
+  const design = getDesign(beltlineShip.designId);
+  const quantityT = Math.min(getMarketAvailableStock(depot, "raw-metals"), design.capacityT, depot.logistics?.cargoHandlingLimitT ?? design.capacityT);
+  assert.ok(quantityT >= design.slotSizeT);
+  const purchase = quoteMarketPurchase(
+    COMMODITIES.find((commodity) => commodity.id === "raw-metals")!.basePrice,
+    getMarketAvailableStock(depot, "raw-metals"),
+    getMarketSurplusTargetT(depot, "raw-metals"),
+    quantityT
+  );
+  const fuelPrice = COMMODITIES.find((commodity) => commodity.id === "refined-fuels")!.basePrice;
+  const viableRouteMargins: number[] = [];
+  for (const destination of elapsed.locations) {
+    if (destination.id === depot.id) continue;
+    const delivery = quoteMarketDelivery(destination, "raw-metals", quantityT);
+    if (delivery.acceptedT + 0.0001 < quantityT) continue;
+    const outbound = calculateTravel({
+      origin: depot, destination, design, departureHours: elapsed.simHours, cargoMassT: quantityT
+    });
+    if (!outbound.feasible || outbound.plan.plannedPropellantT > (beltlineShip.fuelT ?? 0) + 0.0001) continue;
+    const returning = calculateTravel({
+      origin: destination, destination: depot,
+      design, departureHours: elapsed.simHours + outbound.plan.totalHours, cargoMassT: 0
+    });
+    if (!returning.feasible) continue;
+    const journeyHours = outbound.plan.totalHours + returning.plan.totalHours;
+    const fuelCost = (outbound.plan.plannedPropellantT + returning.plan.plannedPropellantT) * fuelPrice;
+    const operatingCost = beltline.dailyOperatingCostCredits * journeyHours / 24;
+    viableRouteMargins.push(delivery.revenue - purchase.totalCost - fuelCost - operatingCost);
   }
+  assert.ok(viableRouteMargins.length > 0, "The scenario should contain at least one physically feasible export market.");
+  assert.ok(viableRouteMargins.every((margin) => margin < beltline.minimumMarginCredits),
+    "Beltline should not dispatch until at least one destination can meet its configured commercial margin.");
 });
 
 test("colony indicators are six separate minimum-gate measures", () => {
