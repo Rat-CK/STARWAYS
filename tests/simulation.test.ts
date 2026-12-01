@@ -554,6 +554,27 @@ test("local market purchases are marginal and cannot exceed physical stock", () 
   assert.ok(quote.tiers.every((tier, index) => index === 0 || tier.unitPrice >= quote.tiers[index - 1].unitPrice));
 });
 
+test("reserve replenishment bids respond to local scarcity and configurable Base Price Units", () => {
+  const quoteReserve = (basePrice: number, currentStockT: number) => allocateConcurrentDeliveries({
+    basePrice,
+    currentStockT,
+    capacityT: 200,
+    reserveTargetT: 100,
+    needs: { emergencyDemandT: 0, expansionDemandT: 0, operationalDemandT: 0 },
+    offers: [{ offerId: "company", quantityT: 5 }]
+  })[0];
+
+  const critical = quoteReserve(100, 10);
+  const tight = quoteReserve(100, 70);
+  const balancedBasePrice = quoteReserve(200, 10);
+
+  assert.equal(critical.acceptedT, 5);
+  assert.equal(critical.averagePrice, 160, "10% stock coverage attracts the configured 1.6 scarcity multiplier");
+  assert.equal(tight.averagePrice, 115, "70% stock coverage attracts the configured 1.15 multiplier");
+  assert.equal(balancedBasePrice.averagePrice, 320, "changing the good's Base Price Unit scales the local bid");
+  assert.ok(critical.averagePrice > tight.averagePrice);
+});
+
 test("simultaneous delivery shares scarce demand proportionally", () => {
   const allocations = allocateConcurrentDeliveries({
     basePrice: 100,

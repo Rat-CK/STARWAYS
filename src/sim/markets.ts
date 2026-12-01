@@ -194,7 +194,12 @@ export function allocateConcurrentDeliveries(input: DeliveryBatchInput): Deliver
   processTier("Emergency", needs?.emergencyDemandT ?? 0, 1.85);
   processTier("Expansion", needs?.expansionDemandT ?? 0, 1.3);
   processTier("Operational", needs?.operationalDemandT ?? 0, 1);
-  processTier("Reserve replenishment", Math.max(0, safe(input.reserveTargetT) - stock), 0.97);
+  // The reserve bid follows the same local stock-coverage curve as a
+  // purchase quote. A market below its target pays a scarcity premium;
+  // replenishing an already well-supplied market does not.
+  const reserveCoverage = safe(input.reserveTargetT) > 0 ? stock / safe(input.reserveTargetT) : 1;
+  processTier("Reserve replenishment", Math.max(0, safe(input.reserveTargetT) - stock),
+    marketPurchaseMultiplier(reserveCoverage));
   processTier("Surplus absorption", Math.max(0, capacity - stock), 0.42);
 
   return offers.map((offer) => {
