@@ -693,6 +693,52 @@ test("company completes a saved Earth-to-Luna physical trade and receives one sa
   ).length, 1);
 });
 
+test("seeded AI company completes a profitable physical trade through the shared company settlement path", () => {
+  const state = createInitialState();
+  const helios = state.companies.find((company) => company.id === "helios-freight")!;
+  const beltline = state.companies.find((company) => company.id === "beltline-materials")!;
+  const ship = state.ships.find((item) => item.id === "HF-001")!;
+  const luna = state.locations.find((location) => location.id === "luna-surface")!;
+  helios.preferredCommodities = ["food"];
+  helios.minimumMarginCredits = 1200;
+  beltline.active = false;
+
+  const startingCompanyCredits = helios.credits;
+  const review = advanceHours(state, 24);
+  const dispatchedCompany = review.companies.find((company) => company.id === helios.id)!;
+  const dispatchedShip = review.ships.find((item) => item.id === ship.id)!;
+  assert.equal(dispatchedShip.status, "in_transit",
+    review.activities.map((activity) => activity.message).filter((message) =>
+      message.includes(helios.name) || message.includes(ship.name)
+    ).join(" | "));
+  assert.equal(dispatchedShip.destinationId, luna.id);
+  assert.ok((dispatchedShip.cargo.food ?? 0) > 0, "AI cargo is physically purchased and loaded before departure");
+  const cargoBoughtT = dispatchedShip.cargo.food!;
+  assert.ok(dispatchedCompany.credits < startingCompanyCredits,
+    "AI pays its fuel top-up, operating overhead and physical cargo purchase from its own account");
+  const creditsAfterDispatch = dispatchedCompany.credits;
+
+  const arrived = advanceHours(review, dispatchedShip.journeyTotalHours);
+  const arrivedCompany = arrived.companies.find((company) => company.id === helios.id)!;
+  const arrivedShip = arrived.ships.find((item) => item.id === ship.id)!;
+  const sale = arrived.marketTrades.find((trade) =>
+    trade.locationId === luna.id
+      && trade.commodityId === "food"
+      && trade.buyerCompanyId === "local-market"
+      && trade.sellerCompanyId === helios.id
+  );
+
+  assert.ok(sale, "the destination market records the AI company's accepted physical delivery");
+  assert.equal(sale.quantityT, cargoBoughtT);
+  assert.ok(sale.totalValueCredits > 0);
+  assert.ok(arrivedCompany.credits > creditsAfterDispatch, "the AI receives sale proceeds only after arrival");
+  assert.equal(arrivedShip.cargo.food ?? 0, 0, "accepted AI cargo leaves the vessel exactly once");
+
+  const afterSettlement = advanceHours(arrived, 24);
+  assert.ok(afterSettlement.marketTrades.some((trade) => trade.id === sale.id),
+    "the completed AI sale remains a single auditable transaction");
+});
+
 test("colony indicators are six separate minimum-gate measures", () => {
   const state = createInitialState();
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
