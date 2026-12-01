@@ -21,6 +21,18 @@ Design priorities:
 - Keep policy, thresholds and balancing values modular and editable.
 - Do not silently turn proposed examples into fixed universal rules.
 
+## Binding amendment — Company-only monetary economy (1 December 2026)
+
+This amendment is part of the MDD and supersedes every conflicting financial rule elsewhere in this document and the Planetary Economy & World System Workbook v1.0. It does not supersede unaffected planetary, population, physical production, productive-capacity, finite-resource, infrastructure, local-market, freight, passenger, logistics, development-potential or CDL architecture.
+
+**Only commercial companies own money.** The player company and AI competitors have company credit accounts. Earth and colonies are physical economies, not monetary actors: they have no cash, bank accounts, budgets, revenue, expenditure, cash flow, solvency, financial reserves, purchasing power, monetary procurement or financial approval. Do not add a colony treasury, universal treasury or hidden purchasing budget.
+
+Colonies consume and produce physical goods, maintain stockpiles and reserves, use population/workforce/machinery/energy/infrastructure, and grow or decline according to physical conditions. Companies buy and sell goods, own and operate vessels, transport physical cargo, pay operating costs and compete for profitable trade. A shortage is a physical demand signal, not a funded colony buy order.
+
+Money is an abstract settlement measure, not a conserved physical commodity. A completed sale credits the selling company; a completed purchase debits/destroys the paid value from the purchasing company; company operating losses destroy company money. Failed, rejected or cancelled transactions have no monetary side effects. Goods must exist and transfer exactly once before a sale settles. Local prices respond to local physical supply and demand relative to each commodity's configurable Base Price Unit. Legacy colony balances are discarded on save migration and must never be converted into company credits.
+
+Where this amendment changes a previous paragraph, the amended rule above is authoritative. All unaffected design remains in force.
+
 ## 2. Game identity and player role
 
 STARWAYS is a single-player, continuous-time Solar System transport and economic simulation. The campaign begins in **2080**. The player operates an independent interplanetary transport and logistics company within a living economy.
@@ -102,11 +114,11 @@ CDL measures administrative and operational maturity, not environmental class or
 - **4:** Major settlement.
 - **5:** Planetary administration.
 
-CDL is dynamic and reversible. Six broad indicators inform it: population and civic capability; production and infrastructure reliability; economic surplus; financial health; resilience and logistics; administration and research. Assessment uses contextual minimum gates. A specialist asteroid settlement should not be judged by the same production mix as a self-sustaining planet, but critical supply fragility must still count.
+Six broad indicators inform it: population and civic capability; production reliability; essential-supply security; infrastructure readiness; resilience and logistics; administration and research.
 
 Population is aggregate and physically consequential. Permanent residents, contract workers, rotational workers, dependants and visitors consume resources and affect labour, housing, services and transport. Population changes through births, immigration, deaths and emigration. Growth is bounded by the tightest relevant constraint: housing, life support, food, water, medicine, energy, employment, services, finance and logistics. People are not free workforce units.
 
-Facilities require real inputs, labour, power, storage and operating funds. Production is limited by those constraints and by finite resource deposits. Facility condition and necessary maintenance remain operational concerns, but detailed individual equipment durability, salvage loops and item-by-item recovery are not a gameplay focus. **STARWAYS is an economic simulation, not a salvage or durability simulator.**
+Productive capacity requires real inputs, labour, power, storage, supporting infrastructure and physical maintenance materials. Colonies do not pay operating expenses; physical maintenance demand must be met from real available goods and labour.
 
 ## 6. Colony identity, mandate and autonomy
 
@@ -133,7 +145,7 @@ Political evolution is a much later civilisational process, not an automatic rew
 
 ## 7. Local markets and the wider economy
 
-**Every economic Location has its own independent market.** Local supply, demand, inventory, production, consumption, financial conditions and needs determine local prices. Prices fluctuate as those conditions change; there is no single universal Solar System price.
+**Every economic Location has its own independent market.** Local supply, demand, inventory, production, consumption, physical supply and demand and needs determine local prices. Prices fluctuate as those conditions change; there is no single universal Solar System price.
 
 Players, colonies and AI competitors interact through these markets. Trade opportunities emerge from local differences in price, supply and demand. A mining location may produce more metal than its nearest refinery can process; another, more distant moon may expand refining capacity and import the surplus if the economics justify it.
 
@@ -149,7 +161,7 @@ The wider economy should be interconnected through ordinary market activity, com
 
 ## 8. External support, crisis and failure
 
-External organisations may fund colonies for legitimate commercial, scientific, strategic or political reasons. Funding must come from a real source and have terms. Distinguish operating support, development investment, research funding and crisis bailout.
+External organisations may support colonies through real goods, machinery, workforce, infrastructure, research, access or transport obligations. Colonies never receive money, cash bailouts or financial reserves. Monetary expenditure and revenue remain on commercial company accounts.
 
 A crisis bailout can prevent temporary collapse, but is not guaranteed and does not restore prosperity automatically. It may bring temporary conditions: reduced ambition, suspended expansion, protected essentials, lower discretionary spending and a revised strategy. Repeated failure erodes confidence and willingness to provide further support. Bailouts buy time, not unlimited survival.
 
@@ -163,11 +175,11 @@ The Local Controller is a deterministic, explainable autonomous economic decisio
 
 Its repeating cycle is:
 
-1. **Observe:** read actual population, workforce, inventories, production, facilities, finance, markets, deposits, transport and commitments.
-2. **Forecast:** estimate essential coverage, depletion, supply reliability, cash runway, bottlenecks, demand and project consequences.
+1. **Observe:** read actual population, workforce, inventories, production, facilities, infrastructure, energy, markets, deposits, transport and commitments.
+2. **Forecast:** estimate essential coverage, depletion, supply reliability, essential-stock coverage and depletion forecast, bottlenecks, demand and project consequences.
 3. **Evaluate:** compare survival, future security, development and wider strategic opportunities.
 4. **Plan:** select a limited number of achievable goals, including prerequisites, costs, dependencies, workforce and time.
-5. **Commit and execute:** reserve and spend real funds, stock, labour, capacity and transport through existing simulation systems.
+5. **Commit and execute:** reserve and use real physical stock, labour, capacity and transport through existing simulation systems; the controller never spends company money or creates a colony payment obligation.
 6. **Review and adapt:** compare expected with actual outcomes, retain viable commitments and replan when circumstances materially change.
 
 Recommended technical pattern: utility-based evaluation for competing priorities; GOAP-style goal/action planning for dependencies; hierarchical execution rules for consistent priority; and economic forecasting for viability. These are implementation techniques, not separate gameplay abstractions.
@@ -213,7 +225,7 @@ Physical and financial transactions must be atomic and conservation-safe: no dup
 
 STARWAYS aims for a connected, evolving Solar System economy, not exhaustive simulation of every physical or social detail.
 
-**Core:** local markets and fluctuating prices; physical trade and logistics; autonomous colonies and companies; production and finite resources; population and workforce constraints; colony finance and investment; travel-time economics; failure and recovery; explainable controller decisions.
+**Core:** local markets and fluctuating prices; physical trade and logistics; autonomous colonies and companies; production and finite resources; population and workforce constraints; company finance and investment; physical colony development; travel-time economics; failure and recovery; explainable controller decisions.
 
 **Keep abstract or out of focus:** individual biographies, employee personalities, item-level salvage, detailed equipment durability gameplay, exhaustive spacecraft engineering, n-body orbital physics and frictionless instant trade. Maintenance remains a practical operating cost and facility condition remains meaningful, but neither should dominate the game.
 

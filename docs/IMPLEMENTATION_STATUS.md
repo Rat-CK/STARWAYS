@@ -1,4 +1,55 @@
-## Stage 8 — Integrated verification and release gate
+# STARWAYS — Implementation Status
+
+## Stage 9 — Company-only monetary economy migration
+
+**Branch:** `feature/0.8-aggregate-productive-capacity`  
+**Code revision verified:** `9a5ece60a097e0e13e85813878870fe7ccae311c`  
+**Integration:** [PR #12](https://github.com/Rat-CK/STARWAYS/pull/12), open against `main`  
+**Current state:** First integrated migration slice implemented; wider economic and browser acceptance remains open. Do not merge on this CI result alone.
+
+### Binding economic boundary
+
+Only commercial companies own money. The player and AI competitors have company credit accounts. Colonies and Earth locations are physical economic systems: they have no balances, bank accounts, revenue, expenditure, cash flow, solvency, budgets, purchasing power, monetary reserves or financial approval. This is governed by `docs/DESIGN_AMENDMENT_COLONY_FINANCE_REMOVAL.md`. The original Workbook remains authoritative for every unaffected physical, population, production, infrastructure, market, logistics and development rule.
+
+### Implemented in the current branch
+
+- Company-only settlement is wired into physical purchase fills, completed sales, ship/fuel acquisition and recurring company operating losses. Inter-company fills debit the buyer and credit the seller once.
+- Buy-order credits are reservations, not premature debits. A completed physical fill destroys the paid amount; cancellation/expiry releases only the remaining reservation.
+- Colony balances, cash observations, finance-dependent controller rules, monetary CDL indicators, colony-funded procurement, financial capacity-project approval and colony-funded freight/passenger offer generation have been removed from live simulation.
+- CDL uses physical indicators including essential-supply security and infrastructure readiness. Population decline is not triggered by an exhausted colony balance.
+- Productive-capacity projects reserve existing local materials, progress with available workforce, consume materials at commissioning and release reservations on cancellation.
+- New colony-funded cargo/passenger offers are not generated. Legacy in-flight transport records retain physical cargo/passenger state; old rewards/escrow are discarded. A company-side passenger/workforce business model is not yet implemented.
+- Save schema 20 removes legacy colony balances/commitments and contract/project monetary fields without converting them to company credits. It preserves physical stocks, populations, capacities, infrastructure, deposits, companies, ships, cargo and passenger state.
+- Colony finance/procurement/payment UI has been removed or changed to physical/legacy transport information.
+
+### Verification
+
+GitHub Actions [run #881](https://github.com/Rat-CK/STARWAYS/actions/runs/46549085248) on the code revision above passed under Node.js 24:
+- **79/79 simulation tests**
+- Strict TypeScript checking
+- Vite production build
+
+This is an automated regression result, not full integrated acceptance. Legacy colony-funded procurement/reward tests were retired and replaced by physical project/controller/migration coverage; the 79-test suite is not directly comparable to the old pre-amendment 113-test suite.
+
+### Remaining acceptance work
+
+1. Verify configurable Base Price Units and local supply/demand pricing with explicit integrated scenarios.
+2. Verify player/AI parity end-to-end across local purchases, destination sales, fuel and operating losses; improve visible AI commercial activity without privileged stock, credits or logistics.
+3. Run seeded multi-year Earth, Luna and Mars scenarios after finance removal and inspect physical conservation, essential consumption, production and colony growth/decline.
+4. Design and implement company-side passenger/workforce transport before restoring new passenger offers. Never reintroduce colony money.
+5. Complete browser acceptance for new campaign, markets, physical loading, travel, delivery/sale, save/reload and continued simulation.
+6. Validate a real pre-migration campaign save as well as synthetic schema-20 fixtures.
+7. Resolve the player-observed discrepancies listed in the permanent register.
+
+**Release gate:** PR #12 remains unmerged. The green CI run is necessary but not sufficient.
+
+---
+
+## Historical implementation log (pre-1 December 2026 finance amendment)
+
+The stage records below are retained for traceability. Any earlier statements about colony balances, funded procurement, financial-health CDL indicators, colony-funded projects, escrow payments or schema 19 are historical and superseded by Stage 9 and the finance-removal amendment; they do not describe current runtime behaviour.
+
+## Historical Stage 8 — Pre-amendment verification snapshot (superseded)
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
 **Current head:** `0395ac63bb840092bc4289013a5212d3ff8585b0`  
