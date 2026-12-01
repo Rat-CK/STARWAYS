@@ -768,19 +768,30 @@ test("seeded AI competitors complete repeated physical trades and cover variable
     const fuelPrice = COMMODITIES.find((item) => item.id === "refined-fuels")!.basePrice;
     const earth = elapsed.locations.find((location) => location.id === "earth-surface")!;
     const design = getDesign("heavy-chemical");
-    const routeEconomics = home.id === earth.id ? "Home market is Earth." : [4, 18].map((quantityT) => {
-      const purchase = quoteMarketPurchase(rawDefinition.basePrice,
-        getMarketAvailableStock(home, "raw-metals"), home.targetStock["raw-metals"] ?? 0, quantityT);
-      const delivery = quoteMarketDelivery(earth, "raw-metals", quantityT);
-      const outbound = calculateTravel({ origin: home, destination: earth, design, departureHours: elapsed.simHours, cargoMassT: quantityT });
-      const returning = calculateTravel({ origin: earth, destination: home, design,
-        departureHours: elapsed.simHours + outbound.plan.totalHours, cargoMassT: 0 });
-      const fuelCost = (outbound.plan.plannedPropellantT + returning.plan.plannedPropellantT) * fuelPrice;
-      const tripHours = outbound.plan.totalHours + returning.plan.totalHours;
-      const overhead = company.dailyOperatingCostCredits * tripHours / 24;
-      const expectedProfit = delivery.revenue - purchase.totalCost - fuelCost - overhead;
-      return `${quantityT}t: buy=${purchase.totalCost.toFixed(0)}, accepted=${delivery.acceptedT.toFixed(2)}, sale=${delivery.revenue.toFixed(0)}, fuel=${outbound.plan.plannedPropellantT.toFixed(2)}+${returning.plan.plannedPropellantT.toFixed(2)}t (${fuelCost.toFixed(0)} cr), journey=${tripHours.toFixed(1)}h, overhead=${overhead.toFixed(0)} cr, profit-after-overhead=${expectedProfit.toFixed(0)} cr, feasible=${outbound.feasible && returning.feasible}`;
-    }).join(" | ");
+    const routeEconomics = home.id === earth.id ? "Home market is Earth." : elapsed.locations
+      .filter((destination) => destination.id !== home.id)
+      .map((destination) => {
+        const quantityT = 18;
+        const purchase = quoteMarketPurchase(rawDefinition.basePrice,
+          getMarketAvailableStock(home, "raw-metals"), home.targetStock["raw-metals"] ?? 0, quantityT);
+        const delivery = quoteMarketDelivery(destination, "raw-metals", quantityT);
+        const outbound = calculateTravel({ origin: home, destination, design, departureHours: elapsed.simHours, cargoMassT: quantityT });
+        const returning = calculateTravel({ origin: destination, destination: home, design,
+          departureHours: elapsed.simHours + outbound.plan.totalHours, cargoMassT: 0 });
+        const fuelCost = (outbound.plan.plannedPropellantT + returning.plan.plannedPropellantT) * fuelPrice;
+        const tripHours = outbound.plan.totalHours + returning.plan.totalHours;
+        const overhead = company.dailyOperatingCostCredits * tripHours / 24;
+        const profit = delivery.acceptedT + 0.0001 < quantityT ? -Infinity
+          : delivery.revenue - purchase.totalCost - fuelCost - overhead;
+        return {
+          profit,
+          text: `${destination.id}: accepted=${delivery.acceptedT.toFixed(1)}t, revenue=${delivery.revenue.toFixed(0)}, buy=${purchase.totalCost.toFixed(0)}, fuel=${(outbound.plan.plannedPropellantT + returning.plan.plannedPropellantT).toFixed(2)}t, time=${tripHours.toFixed(0)}h, overhead=${overhead.toFixed(0)}, net=${Number.isFinite(profit) ? profit.toFixed(0) : "rejected"}, fuel-ready=${outbound.plan.plannedPropellantT <= (shipStates[0]?.fuelT ?? 0)}`
+        };
+      })
+      .sort((a, b) => b.profit - a.profit)
+      .slice(0, 6)
+      .map((item) => item.text)
+      .join(" | ");
     const commercialEvidence = company.preferredCommodities.map((id) => {
       const buckets = getStockBuckets(home, id);
       return `${id}: physical=${buckets.physicalT}, available=${buckets.surplusT}, reserved=${buckets.marketReservedT}, freight=${buckets.freightReservedT}, target=${buckets.essentialReserveTargetT}`;
