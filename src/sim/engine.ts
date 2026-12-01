@@ -170,8 +170,6 @@ function matchBuyMarketOrder(state: GameState, order: MarketOrder, location: Loc
   // unowned location stock. AI freight purchases use the route planner so
   // every physical pickup has a destination and a dispatched vessel.
   if (order.ownerCompanyId !== "player") return;
-  const buyer = undefined;
-  if (order.ownerCompanyId !== "player" && !buyer) return;
   const pickup = getDockedPurchaseShip(state, order.ownerCompanyId, location, order.commodityId);
   if (!pickup) return;
   const quantityToQuote = Math.min(order.remainingT, pickup.capacityT);
@@ -205,7 +203,7 @@ function matchBuyMarketOrder(state: GameState, order: MarketOrder, location: Loc
   order.status = newRemaining <= 0.0001 ? "filled" : "partial";
   recordMarketTrade(state, location.id, order.commodityId, order.ownerCompanyId, "local-market", filledT, spent);
   addActivity(state,
-    (buyer?.name ?? "STARWAYS") + " buy order " + order.id + " at " + location.name + " filled "
+    "STARWAYS buy order " + order.id + " at " + location.name + " filled "
       + filledT.toFixed(3) + " t " + commodity.shortName + " loaded aboard " + pickup.ship.name + " for "
       + Math.round(spent).toLocaleString("en-GB") + " cr.",
     "trade");

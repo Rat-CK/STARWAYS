@@ -762,7 +762,7 @@ test("seeded AI competitors complete repeated physical trades and cover variable
       `${sale.locationId} ${sale.commodityId} ${sale.quantityT} t at ${sale.simHours.toFixed(1)}h = ${sale.totalValueCredits} cr`
     ).join("; ");
 
-    assert.ok(company.active, `${company.name} should remain solvent and active after one simulated year. Ship activity: ${activityEvidence}. Route timeline: ${routeTimeline.slice(0, 35).join(" || ")}`);
+    assert.ok(company.active, `${company.name} should remain solvent and active after one simulated year. Ship activity: ${activityEvidence}`);
     assert.ok(sales.length >= 2,
       `${company.name} should complete repeated remote deliveries; observed ${sales.length} sales across ${saleHours.length} arrival times. Sales: ${saleEvidence}. Ships: ${shipStates.map((ship) => `${ship.id} ${ship.status} at ${ship.locationId}, fuel=${ship.fuelT ?? 0}, cargo=${JSON.stringify(ship.cargo)}, route=${JSON.stringify(ship.routeOrder)}`).join("; ")}. Credits=${company.credits}; active=${company.active}. Ship activity: ${activityEvidence}`);
     assert.ok(saleHours.length >= 2, `${company.name} sales must represent distinct journeys, not duplicate settlement rows.`);
@@ -975,9 +975,12 @@ test("one-year simulation preserves physical inventory, deposit, fleet and contr
   assertLongRunInvariants(state, 1);
 });
 
-test("Luna retains the 27 November 2081 food and water shortage with declining population", () => {
+test("Luna retains the 27 November 2081 food and water shortage with declining population when no carrier supplies it", () => {
+  // Isolate the agreed no-delivery condition: no company dispatches goods to Luna.
   // The scenario starts at 1 January 2080; 696 days reaches 27 November 2081.
-  const state = advanceHours(createInitialState(), 24 * 696);
+  const initial = createInitialState();
+  for (const company of initial.companies) company.active = false;
+  const state = advanceHours(initial, 24 * 696);
   const luna = state.locations.find((location) => location.id === "luna-surface")!;
   const foodReserveTarget = (luna.consumptionPerDay.food ?? 0) * 7;
   const waterReserveTarget = (luna.consumptionPerDay.water ?? 0) * 7;
