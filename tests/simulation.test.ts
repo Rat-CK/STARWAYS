@@ -1307,7 +1307,7 @@ test("automated routes execute ordered physical purchases and deliveries across 
   assert.throws(() => startAutomatedRoute(initial, vessel.id, "luna-surface", { food: 1 }, false, ["luna-surface"]), /same delivery stop twice/);
 });
 
-test("buy orders escrow funds, partially fill against physical stock and release the remainder on cancellation", () => {
+test("buy orders reserve funds, charge only physical fills and release unfilled reservations on cancellation", () => {
   const initial = createInitialState();
   const earth = initial.locations.find((location) => location.id === "earth-surface")!;
   earth.inventory.food = 0.5;
@@ -1326,7 +1326,8 @@ test("buy orders escrow funds, partially fill against physical stock and release
   assert.equal(placedEarth.inventory.food, 0);
   assert.equal(placed.ships.find((ship) => ship.id === "SW-001")!.cargo.food, 0.5,
     "the filled quantity is collected directly into the docked player vessel");
-  assert.ok(placed.credits < beforeCredits, "the purchase cost and remaining escrow must be unavailable");
+  const filledPurchaseValue = placed.marketTrades.reduce((total, trade) => total + trade.totalValueCredits, 0);
+  assert.equal(placed.credits, beforeCredits - filledPurchaseValue, "only the completed physical purchase destroys company credits; the remaining order value is reserved");
 
   const cancelled = cancelMarketOrder(placed, order.id);
   const cancelledOrder = cancelled.marketOrders[0];
@@ -1336,7 +1337,7 @@ test("buy orders escrow funds, partially fill against physical stock and release
   assert.equal(cancelledOrder.remainingT, 0.5);
   assert.equal(cancelled.ships.find((ship) => ship.id === "SW-001")!.cargo.food, 0.5,
     "cancelling the unfilled remainder does not remove already collected cargo");
-  assert.ok(cancelled.credits > placed.credits, "cancellation must release the remaining buy-order escrow");
+  assert.equal(cancelled.credits, placed.credits, "cancellation only releases the reservation; it does not create or destroy credits");
   assert.throws(() => cancelMarketOrder(cancelled, order.id), /no longer active/);
 });
 
@@ -1375,7 +1376,7 @@ test("sell orders reserve shared local stock and partially settle only eligible 
   assert.throws(() => placeMarketOrder(initial, earth.id, "food", "sell", 3, limit), /unreserved physical stock/);
 });
 
-test("market orders use price priority, expire on time and refund reserved funds", () => {
+test("market orders use price priority, reserve company credits and release reservations on expiry", () => {
   const initial = createInitialState();
   const earth = initial.locations.find((location) => location.id === "earth-surface")!;
   earth.inventory.food = 0;
@@ -1388,7 +1389,7 @@ test("market orders use price priority, expire on time and refund reserved funds
   const second = placeMarketOrder(first, earth.id, "food", "buy", 0.75, basePrice * 2, 168);
   assert.equal(second.marketOrders[0].status, "open");
   assert.equal(second.marketOrders[1].status, "open");
-  assert.ok(second.credits < initial.credits, "both orders must reserve capital before any matching stock exists");
+  assert.equal(second.credits, initial.credits, "unfilled buy orders reserve credits without destroying them");
 
   const withSupply = structuredClone(second);
   withSupply.locations.find((location) => location.id === earth.id)!.inventory.food = 1;
