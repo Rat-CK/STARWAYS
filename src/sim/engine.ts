@@ -1761,7 +1761,9 @@ function processAICompanyReview(state: GameState): void {
       if (!ship) continue;
       const resumedRoute = refuelAICompanyShip(state, company, ship);
       if (resumedRoute || ship.routeOrder) continue;
-      if (dispatchAICompanyCargoContract(state, company, ship)) continue;
+      // Colony-sponsored freight offers have no commercial settlement under
+      // the company-only money model. Rival carriers trade through the same
+      // local market and physical route path as the player instead.
       // A player sell order is an immediate local opportunity. Keep one
       // compatible vessel docked for the funded AI buy order published after
       // higher-priority freight and procurement dispatch decisions.

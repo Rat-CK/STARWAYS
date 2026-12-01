@@ -777,7 +777,7 @@ test("freight contract acceptance, pickup, travel and escrow settlement move phy
   assert.equal(deliveredShip.activeContractId, undefined);
   assert.equal(deliveredShip.cargo[contract.commodityId] ?? 0, 0);
   assert.equal(deliveredLuna.inventory[contract.commodityId] - baselineLuna.inventory[contract.commodityId], contract.quantityT);
-  assert.equal(delivered.credits, initialCredits + contract.rewardCredits, "fuel is consumed from the ship tank rather than charged as an abstract launch fee");
+  assert.equal(delivered.credits, initialCredits, "a legacy colony freight escrow does not credit company money");
   assert.equal(initial.credits, initialCredits, "simulation commands must not mutate their input state");
 });
 
@@ -1429,7 +1429,7 @@ test("tick arithmetic rejects unsafe values and accepts the largest safe deadlin
 });
 
 
-test("rival carriers physically fulfil colony-funded freight contracts through local markets", () => {
+test("AI companies do not accept colony-funded freight offers", () => {
   const initial = createInitialState();
   const offer = initial.contracts.find((contract) =>
     contract.status === "available" && contract.originId === "earth-surface" && contract.commodityId === "food"
@@ -1437,46 +1437,16 @@ test("rival carriers physically fulfil colony-funded freight contracts through l
   const carrier = initial.companies.find((company) => company.id === "helios-freight")!;
   carrier.preferredCommodities = ["food"];
   const ship = initial.ships.find((item) => item.ownerCompanyId === carrier.id)!;
-  const design = getDesign(ship.designId);
-  const origin = initial.locations.find((location) => location.id === offer.originId)!;
-  const destination = initial.locations.find((location) => location.id === offer.destinationId)!;
-  const profitableReward = Math.ceil(
-    calculateShipJourney(initial, ship.id, origin.id, destination.id, { food: offer.quantityT }).plan.plannedPropellantT
-      * COMMODITIES.find((item) => item.id === "refined-fuels")!.basePrice
-    + carrier.dailyOperatingCostCredits * calculateShipJourney(initial, ship.id, origin.id, destination.id, { food: offer.quantityT }).plan.totalHours / 24
-    + carrier.minimumMarginCredits
-    + 1_000
-  );
-  const topUp = Math.max(0, profitableReward - offer.rewardCredits);
-  destination.colony!.finances.availableCapital -= topUp;
-  destination.colony!.finances.committedFunds += topUp;
-  offer.rewardCredits += topUp;
-  offer.escrowedCredits += topUp;
-  const initialBalance = carrier.credits;
 
-  const dispatched = advanceHours(initial, 25);
-  const assigned = dispatched.contracts.find((contract) => contract.id === offer.id)!;
-  const assignedShip = dispatched.ships.find((item) => item.id === ship.id)!;
-  assert.equal(assigned.status, "picked_up", dispatched.activities.slice(0, 30).map((activity) => activity.message).join(" | "));
-  assert.equal(assigned.assignedShipId, ship.id);
-  assert.equal(assigned.pickedUpAtHours, 24);
-  assert.equal(assignedShip.activeContractId, offer.id);
-  assert.equal(assignedShip.status, "in_transit");
-  assert.equal(assignedShip.cargo.food, offer.quantityT);
-  const balanceAfterFuel = dispatched.companies.find((company) => company.id === carrier.id)!.credits;
-  const outboundHours = assignedShip.journeyTotalHours;
-  const delivered = advanceHours(dispatched, outboundHours);
-  const completed = delivered.contracts.find((contract) => contract.id === offer.id)!;
-  const arrivedShip = delivered.ships.find((item) => item.id === ship.id)!;
-  const finalCompany = delivered.companies.find((company) => company.id === carrier.id)!;
-  assert.equal(completed.status, "completed");
-  assert.equal(completed.completedAtHours, Math.ceil((24 + outboundHours) * 4 - 1e-8) / 4,
-    "freight completion is timestamped at the first 15-minute tick at or after arrival");
-  assert.ok(arrivedShip.fuelT < assignedShip.fuelT, "the carrier burns physical propellant after departure; any dockside top-up is separate from the voyage burn");
-  assert.equal(arrivedShip.activeContractId, undefined);
-  assert.equal(arrivedShip.cargo.food ?? 0, 0);
-  assert.ok(finalCompany.credits > balanceAfterFuel, "the carrier receives the colony's escrow only after physical delivery");
-  assert.ok(delivered.activities.some((activity) => activity.message.includes(carrier.name + " accepted and dispatched " + offer.id)));
+  const advanced = advanceHours(initial, 25);
+  const unchangedOffer = advanced.contracts.find((contract) => contract.id === offer.id)!;
+  const unchangedShip = advanced.ships.find((item) => item.id === ship.id)!;
+  assert.equal(unchangedOffer.status, "available");
+  assert.equal(unchangedOffer.assignedShipId, undefined);
+  assert.equal(unchangedShip.activeContractId, undefined);
+  assert.ok(!advanced.activities.some((activity) =>
+    activity.message.includes(carrier.name + " accepted and dispatched " + offer.id)
+  ), "AI carriers must not treat colony-sponsored rewards as commercial company income");
 });
 
 
