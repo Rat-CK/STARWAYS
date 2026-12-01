@@ -1207,6 +1207,16 @@ function completeArrivalBatch(state: GameState, arrivingShips: Ship[]): void {
 
       const remaining = remainingByShip.get(allocation.offerId) ?? {};
       transferCommodity(remaining, destination.inventory, commodityId, allocation.acceptedT);
+      const sellingShip = state.ships.find((item) => item.id === allocation.offerId);
+      recordMarketTrade(
+        state,
+        destination.id,
+        commodityId,
+        "local-market",
+        sellingShip?.ownerCompanyId ?? "player",
+        allocation.acceptedT,
+        allocation.revenue
+      );
       if ((remaining[commodityId] ?? 0) <= 0.0001) delete remaining[commodityId];
       remainingByShip.set(allocation.offerId, remaining);
     }
