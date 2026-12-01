@@ -78,6 +78,6 @@ The Contracts UI represents legacy physical transport history, not a live colony
 
 Schema 20 strips legacy colony balances/commitments, financial CDL/controller data, project capital fields, contract rewards/escrow and colony procurement orders. It never converts colony money into company credits. It preserves company accounts, physical inventory, population, ships, cargo, passengers, productive capacity, infrastructure, deposits, surveys and valid physical project reservations. The one-time legacy facility-to-aggregate-capacity migration remains separate.
 
-GitHub Actions run #881 passed 79/79 simulation tests, strict TypeScript checking and the Vite production build under Node.js 24. Real historical-save validation, browser acceptance, broad player/AI economic scenarios and multi-seed balance analysis remain outstanding.
+GitHub Actions run [#892](https://github.com/Rat-CK/STARWAYS/actions/runs/46648908894) passed 82/82 simulation tests, strict TypeScript checking and the Vite production build under Node.js 24. Coverage includes a player Earth–Luna trade through save/reload and one seeded Helios AI route, plus local reserve-price response. Real historical-save validation, browser acceptance, multi-year Earth/Luna/Mars balance scenarios, repeated AI competition and multi-seed analysis remain outstanding.
 
 Do not merge PR #12 until the remaining acceptance criteria and discrepancy register are addressed.

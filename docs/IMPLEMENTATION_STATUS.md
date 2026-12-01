@@ -4,6 +4,7 @@
 
 **Branch:** `feature/0.8-aggregate-productive-capacity`  
 **Verified code revision:** `61e8199fd64ee58688ae6533caf90ba37ca8d081`  
+**Documentation revision:** `b26f0b9466405b5974230e8628195de24fc7961d`  
 **Integration:** [PR #12](https://github.com/Rat-CK/STARWAYS/pull/12), open against `main`  
 **Save schema:** 20
 
