@@ -122,7 +122,8 @@ function makeMarketNeeds(stockTarget: CommodityStock, capacityMultiplier = 1.75)
 function makeAsteroidSite(
   id: string, name: string, commodityId: CommodityId, reserveT: number,
   annualExtractionT: number, lifeYears: number,
-  difficulty: "low" | "moderate" | "high" | "extreme", phase: number
+  difficulty: "low" | "moderate" | "high" | "extreme", phase: number,
+  cargoHandlingLimitT = 4
 ): Location {
   const inventory = blankStock();
   inventory[commodityId] = Math.max(2, annualExtractionT * 0.12);
@@ -138,7 +139,7 @@ function makeAsteroidSite(
   return {
     id, worldProfileId: id, name, subtitle: "Asteroid belt · automated extraction and export depot",
     kind: "asteroid", orbitalRadiusAU: 1.68, orbitalPhaseDeg: phase,
-    logistics: { cargoHandlingLimitT: 4, departureFuelMultiplier: 1.35 },
+    logistics: { cargoHandlingLimitT, departureFuelMultiplier: 1.35 },
     inventory, targetStock, marketCapacity,
     productionPerDay: { [commodityId]: annualExtractionT / 365 },
     consumptionPerDay: {}, marketNeeds: needs, population: 0,
@@ -157,7 +158,8 @@ function makeAsteroidSite(
   };
 }
 const ASTEROID_SITES: Location[] = [
-  makeAsteroidSite("belt-prospect-01", "Belt Prospect 01", "raw-metals", 360, 60, 6, "low", 28),
+  // Beltline's headquarters is a dedicated export depot sized for its heavy freighter.
+  makeAsteroidSite("belt-prospect-01", "Belt Prospect 01", "raw-metals", 360, 60, 6, "low", 28, 18),
   makeAsteroidSite("belt-prospect-02", "Belt Prospect 02", "volatiles", 260, 52, 5, "moderate", 112),
   makeAsteroidSite("belt-prospect-03", "Belt Prospect 03", "rare-metals", 160, 32, 5, "high", 208),
   makeAsteroidSite("belt-prospect-04", "Belt Prospect 04", "raw-metals", 480, 80, 6, "moderate", 296)
@@ -326,7 +328,7 @@ export function createInitialState(): GameState {
       {
         id: "BM-001", name: "Beltline Prospector", designId: "heavy-chemical", ownerCompanyId: "beltline-materials",
         locationId: "belt-prospect-01", status: "docked", cargo: {},
-        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0, fuelT: 12
+        journeyRemainingHours: 0, journeyTotalHours: 0, passengersOnboard: 0, fuelT: 8
       }
     ],
     shipyardStock: { "small-solar": 12, "heavy-chemical": 6, "medium-nuclear": 0 },
