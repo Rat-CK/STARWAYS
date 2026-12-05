@@ -1,46 +1,46 @@
-# STARWAYS 0.5.5 development
+# STARWAYS
 
-## Status
+**Pre-Alpha interplanetary economic and logistics simulation.**
 
-STARWAYS is **Pre-Alpha**. The 0.5 prototype is a preserved stepping stone; work towards the bundled 0.5.5 overhaul is governed by the [Master Design Document](docs/MASTER_DESIGN_DOCUMENT.md). The project must not be labelled Alpha until the integrated behaviour and playtest criteria in §48 are met.
+STARWAYS models a developing Solar System economy through physical production, consumption, infrastructure, population, companies and logistics. The player operates a commercial company alongside AI competitors.
 
-A continuous Solar System transport and economic simulation beginning in 2080. The player operates an independent interplanetary carrier inside a developing, autonomous economy.
+## Design and implementation records
 
-## Current implemented foundations
+- [Master Design Document](docs/MASTER_DESIGN_DOCUMENT.md)
+- [Colony Finance Removal amendment](docs/DESIGN_AMENDMENT_COLONY_FINANCE_REMOVAL.md)
+- [Implementation Status](docs/IMPLEMENTATION_STATUS.md)
+- [Implementation Discrepancy Register](docs/IMPLEMENTATION_DISCREPANCIES.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Integration PR #12](https://github.com/Rat-CK/STARWAYS/pull/12), branch `feature/0.8-aggregate-productive-capacity`
 
-- A minute-resolved simulation clock with 1×–4× playback and manual time steps.
-- Earth, Luna, Mars and asteroid world/market profiles, with environmental class data and finite resource deposits.
-- Aggregate lunar population, six colony capability indicators, colony finances and an early facility/production simulation.
-- Local physical market inventories, marginal purchase quotations and fair allocation of same-minute deliveries.
-- Player ships with physical manifests, manual loading/dispatch, physical propellant tanks, local-market refuelling, basic repeatable round trips and time/material-based ship commissioning.
-- Two rival commercial actors with finite accounts and basic physical-market trading.
-- A working one-off freight-contract slice: colony-funded offers, escrow, physical stock reservation, pickup, ship transport, delivery, payment and expiry handling.
-- Passenger and fixed-term workforce transport: aggregate people occupy berths, leave the origin, arrive physically, work at a colony for its baseline term and return aboard the assigned ship.
-- Autonomous colony procurement: shortages and coverage drive funded, price-limited local buy orders; player and rival carriers can physically fulfil them, with proportional settlement for simultaneous arrivals.
-- Player buy/sell limit orders with reserved cash or stock, partial fills, price priority, cancellation and expiry.
-- Ordered multi-waypoint player routes that purchase cargo at each origin and return to base or finish at an explicit final stop.
-- Whole-state local persistence with current-schema migration, tested JSON round-trip, legacy-save defaults and corrupt-save fallback.
-- A confirmed New Game action that replaces the single autosave with a clean 2080 campaign and pauses the simulation for a controlled playtest.
-- A Solar System viewer with prograde planetary motion displayed anti-clockwise, a dismissible vessel tracker and a persistent camera lock for following the selected body or vessel.
-- A revised 400,000-credit starting account alongside one company vessel; the 148,000-credit Small Solar Vessel price means two additional solar vessels are within starting-capital reach before other expenditure.
-- Deterministic 1-, 5- and 10-year simulation invariant checkpoints, alongside industrial, survey, passenger/workforce, market-order and procurement integration scenarios in the 61-test regression suite.
-- Navigation to System, Worlds, Colonies, Markets, Economy, Companies, Contracts, Fleet, Shipyard and Industry views, including a dedicated player Company account and operations dossier.
+The binding economic rule, agreed on 1 December 2026, is that **only commercial companies own money**. Colonies and Earth are physical economic systems: they maintain populations, workforce, inventories, productive capacity, infrastructure, deposits and local markets, but have no balances, budgets, revenue, expenditure or purchasing power. Companies own credits and settle purchases, sales and operating losses. The amendment supersedes conflicting colony-finance rules while retaining unaffected planetary, production, population, market, logistics and development architecture.
 
-The implemented systems are deliberately bounded. They do not yet constitute the complete game loop described by the Master Design Document.
+## Implemented foundations
 
-## Interface and design direction
+- Deterministic 15-minute simulation clock with scheduled production/consumption and reviews.
+- Location-specific physical inventories and markets, finite deposits and body/environment classifications.
+- Aggregate productive capacity constrained by workforce, energy, inputs, machinery, storage and extraction.
+- Population-scaled essential consumption and physical survival/security/growth assessments.
+- Physical capacity projects using existing materials, workforce and commissioning time.
+- Company-only settlement connected to physical market purchases, destination sales, ship/fuel acquisition and operating losses.
+- Verified player Earth–Luna cargo trade with save/reload during flight and one-time destination sale settlement.
+- Verified repeated seeded Helios Freight deliveries over a one-year simulation, with company-funded cargo/fuel and variable-cost recovery.
+- Verified Beltline's mined stock is sold only when the player places a buy order and physically collects it; uneconomic automatic exports are not dispatched.
+- Local reserve-replenishment bids respond to scarcity and the commodity Base Price Unit.
+- Player and AI company accounts, local order books, company-credit reservations and sell-stock reservations.
+- Physical vessel cargo, travel, fuel burn, loading/unloading and destination-market delivery.
+- Schema-20 migration that removes legacy colony balances without converting them into company credits, while preserving physical state.
+- Command-style UI for system, worlds, colonies, markets, companies, fleet, shipyard, industry and legacy transport history.
 
-The command interface is flat 2D, information-first and restrained. The orbital/system view is a strategic spatial tool; markets, worlds, colonies, industry and commercial operations remain accessible through their own dossiers.
+## Verification
 
-## Remaining 0.5.5 work
+GitHub Actions [run #928](https://github.com/Rat-CK/STARWAYS/actions/runs/46683219424) passed under Node.js 24: 84/84 simulation tests, strict TypeScript checking and Vite production build. The corresponding [PR run #929](https://github.com/Rat-CK/STARWAYS/actions/runs/46683236092) also passed.
 
-The major outstanding areas are a unified deterministic event scheduler with exact-boundary tests; AI resting orders and inter-company order crossing; richer procurement forecasting, substitution and interrupted-shipment handling; deeper power allocation, maintenance and industrial-chain validation; autonomous survey and replacement-supply planning; route waits and explicit waypoint action queues; wider colony crisis/recovery and rival-company strategies; browser restart/manual save validation; and richer multi-seed economic reports and balance analysis.
-
-See the [Implementation Status](docs/IMPLEMENTATION_STATUS.md) for requirement-by-requirement progress and evidence.
+This is automated regression evidence, not Alpha readiness. Repeated profitable Helios routes and Beltline's physical player-collection sale are covered; Beltline's current seed does not support a profitable autonomous export route after fuel and overhead. Multi-year Earth/Luna/Mars balancing, a sustainable asteroid fuel loop, real historical-save validation, browser acceptance and other open discrepancies remain.
 
 ## Local development
 
-Requires Node.js 24 or newer (CI uses Node.js 24).
+Node.js 24 or newer (CI uses Node.js 24):
 
 ```bash
 npm install
@@ -48,3 +48,5 @@ npm run test:sim
 npm run build
 npm run dev
 ```
+
+STARWAYS remains Pre-Alpha until the integrated gameplay loop and acceptance criteria in the MDD are satisfied.

@@ -6,6 +6,7 @@
  * inventory.
  */
 const round3 = (value: number) => Math.round((value + Number.EPSILON) * 1000) / 1000;
+const round6 = (value: number) => Math.round((value + Number.EPSILON) * 1_000_000) / 1_000_000;
 
 export function transferCommodity<TSource extends object, TDestination extends object>(
   source: TSource,
@@ -25,14 +26,17 @@ export function transferCommodity<TSource extends object, TDestination extends o
   const destinationAccount = destination as unknown as Record<string, number | undefined>;
   const available = Number.isFinite(sourceAccount[commodityId]) ? Math.max(0, sourceAccount[commodityId] ?? 0) : 0;
   if (available + 0.0001 < quantity) {
-    throw new Error(`Insufficient physical ${commodityId} stock for transfer: ${quantity.toFixed(3)} t requested, ${available.toFixed(3)} t available.`);
+    throw new Error(`Insufficient physical ${commodityId} stock for transfer: ${quantity.toFixed(3)} units requested, ${available.toFixed(3)} units available.`);
   }
 
   const destinationStock = Number.isFinite(destinationAccount[commodityId])
     ? Math.max(0, destinationAccount[commodityId] ?? 0)
     : 0;
-  const nextSource = round3(Math.max(0, available - quantity));
-  const nextDestination = round3(destinationStock + quantity);
+  // Keep the account balances at the simulation's six-decimal stock
+  // precision. Only the transaction quantity follows the three-decimal
+  // market/cargo rule; rounding whole balances to 0.001 units loses existing mass.
+  const nextSource = round6(Math.max(0, available - quantity));
+  const nextDestination = round6(destinationStock + quantity);
   sourceAccount[commodityId] = nextSource;
   destinationAccount[commodityId] = nextDestination;
   return quantity;

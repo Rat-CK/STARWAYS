@@ -1,25 +1,31 @@
-import type { CommodityDefinition, CommodityId, CommodityStock, GameState, Location, ShipDesign } from "./types";
-import { createDeposit } from "./economy";
+import type { CommodityDefinition, CommodityId, CommodityStock, GameState, Location, ProductiveCapacity, ShipDesign } from "./types";
+import { createDeposit, FACILITY_DEFINITIONS, INDUSTRY_RECIPES } from "./economy";
+import { migrateFacilitiesToProductiveCapacities } from "./productiveCapacity";
+import { makeHomeWorldColony, makeHomeWorldDevelopment, refreshPopulationProduction } from "./populationProduction";
+import { refreshPopulationDemand } from "./colonies";
 import { assertWorldCatalogueValid, WORLD_PROFILES } from "./worlds";
 import { assertCelestialCatalogueValid } from "./celestialBodies";
-import { refreshCargoContractBoard, refreshPeopleContractBoard } from "./contracts";
+import { BODY_GENERATOR_CONFIG_VERSION } from "./bodyArchetypes";
+import { CENTRAL_COMMITTEE_STARTING_CREDITS } from "./subsidies";
+import { getDepositAvailabilityPercent, getDepositReserveForBody, scaleDepositReserve } from "./resourceGeneration";
 
 export const COMMODITIES: CommodityDefinition[] = [
-  { id: "food", name: "Food provisions", shortName: "Food", category: "life-support", basePrice: 920, unit: "t", essential: true, description: "Packaged food and nutritional supplies." },
-  { id: "water", name: "Usable water", shortName: "Water", category: "life-support", basePrice: 640, unit: "t", essential: true, description: "Purified water for people, agriculture and industry." },
-  { id: "medicine", name: "Medical supplies", shortName: "Medicine", category: "life-support", basePrice: 2500, unit: "t", essential: true, description: "Pharmaceuticals and medical consumables." },
-  { id: "raw-metals", name: "Standard Metal Feedstock", shortName: "Raw Metals", category: "raw", basePrice: 650, unit: "t", description: "Standardised usable metal-bearing output from extraction." },
-  { id: "rare-metals", name: "Rare Metal Feedstock", shortName: "Rare Metals", category: "raw", basePrice: 4200, unit: "t", description: "Scarce metal feedstock for specialist manufacturing." },
-  { id: "volatiles", name: "Volatile Resources", shortName: "Volatiles", category: "raw", basePrice: 520, unit: "t", description: "Water-bearing and other useful volatile feedstocks." },
-  { id: "raw-fuels", name: "Raw Fuels", shortName: "Raw Fuels", category: "raw", basePrice: 340, unit: "t", description: "Unprocessed fuel-bearing resources." },
-  { id: "metals", name: "Refined Metals", shortName: "Refined Metals", category: "industrial", basePrice: 1850, unit: "t", description: "Refined structural and manufacturing metals." },
-  { id: "machinery", name: "Machine Parts", shortName: "Machine Parts", category: "industrial", basePrice: 5400, unit: "t", description: "Mechanical components and replacement parts." },
-  { id: "habitation-parts", name: "Habitation Parts", shortName: "Habitation Parts", category: "industrial", basePrice: 6200, unit: "t", description: "Structural, pressure and life-support modules." },
-  { id: "ship-parts", name: "Ship Parts", shortName: "Ship Parts", category: "industrial", basePrice: 8200, unit: "t", description: "Spacecraft structural and propulsion components." },
-  { id: "refined-fuels", name: "Refined Fuels", shortName: "Refined Fuels", category: "industrial", basePrice: 1150, unit: "t", description: "Processed fuels suitable for compatible equipment." },
-  { id: "luxury-1", name: "Luxury Goods I", shortName: "Luxury I", category: "consumer", basePrice: 2800, unit: "t", description: "Basic consumer comforts and manufactured goods." },
-  { id: "luxury-2", name: "Luxury Goods II", shortName: "Luxury II", category: "consumer", basePrice: 7500, unit: "t", description: "Higher-value consumer and specialist goods." },
-  { id: "luxury-3", name: "Luxury Goods III", shortName: "Luxury III", category: "consumer", basePrice: 18000, unit: "t", description: "Premium and advanced consumer goods." }
+  { id: "food", name: "Food provisions", shortName: "Food", category: "life-support", basePrice: 920, unit: "unit", essential: true, description: "Packaged food and nutritional supplies." },
+  { id: "water", name: "Usable water", shortName: "Water", category: "life-support", basePrice: 640, unit: "unit", essential: true, description: "Purified water for people, agriculture and industry." },
+  { id: "medicine", name: "Medical supplies", shortName: "Medicine", category: "life-support", basePrice: 2500, unit: "unit", essential: true, description: "Pharmaceuticals and medical consumables." },
+  { id: "raw-metals", name: "Standard Metal Feedstock", shortName: "Raw Metals", category: "raw", basePrice: 650, unit: "unit", description: "Standardised usable metal-bearing output from extraction." },
+  { id: "rare-metals", name: "Rare Metal Feedstock", shortName: "Rare Metals", category: "raw", basePrice: 4200, unit: "unit", description: "Scarce metal feedstock for specialist manufacturing." },
+  { id: "volatiles", name: "Volatile Resources", shortName: "Volatiles", category: "raw", basePrice: 520, unit: "unit", description: "Water-bearing and other useful volatile feedstocks." },
+  { id: "raw-fuels", name: "Raw Fuels", shortName: "Raw Fuels", category: "raw", basePrice: 340, unit: "unit", description: "Unprocessed fuel-bearing resources." },
+  { id: "metals", name: "Refined Metals", shortName: "Refined Metals", category: "industrial", basePrice: 1850, unit: "unit", description: "Refined structural and manufacturing metals." },
+  { id: "machinery", name: "Machine Parts", shortName: "Machine Parts", category: "industrial", basePrice: 5400, unit: "unit", description: "Mechanical components and replacement parts." },
+  { id: "habitation-parts", name: "Habitation Parts", shortName: "Habitation Parts", category: "industrial", basePrice: 6200, unit: "unit", description: "Structural, pressure and life-support modules." },
+  { id: "ship-parts", name: "Ship Parts", shortName: "Ship Parts", category: "industrial", basePrice: 8200, unit: "unit", description: "Spacecraft structural and propulsion components." },
+  { id: "refined-fuels", name: "Refined Fuels", shortName: "Refined Fuels", category: "industrial", basePrice: 1150, unit: "unit", description: "Processed fuels suitable for compatible equipment." },
+  { id: "luxury-1", name: "Luxury Goods I", shortName: "Luxury I", category: "consumer", basePrice: 2800, unit: "unit", description: "Basic consumer comforts and manufactured goods." },
+  { id: "luxury-2", name: "Luxury Goods II", shortName: "Luxury II", category: "consumer", basePrice: 7500, unit: "unit", description: "Higher-value consumer and specialist goods." },
+  { id: "luxury-3", name: "Luxury Goods III", shortName: "Luxury III", category: "consumer", basePrice: 18000, unit: "unit", description: "Premium and advanced consumer goods." },
+  { id: "organic-materials", name: "Organic Materials", shortName: "Organic", category: "raw", basePrice: 4000, unit: "unit", description: "Planetary organic material, the feedstock for medicine and exo-biology. Found naturally on Life worlds and generated by terraforming a world to Max tier." }
 ];
 
 export const COMMODITY_IDS = COMMODITIES.map((commodity) => commodity.id);
@@ -52,7 +58,7 @@ export const SHIP_DESIGNS: ShipDesign[] = [
     machineryRequirementT: 2,
     crewed: false,
     description: "A compact inter-orbital carrier for provisions and other light cargo.",
-    limitation: "Six-tonne cargo capacity. Industrial compatibility requires a refit."
+    limitation: "Six-unit cargo capacity. Industrial compatibility requires a refit."
   },
   {
     id: "heavy-chemical",
@@ -138,7 +144,7 @@ function makeAsteroidSite(
     id, worldProfileId: id, name, subtitle: "Asteroid belt · automated extraction and export depot",
     kind: "asteroid", orbitalRadiusAU: 1.68, orbitalPhaseDeg: phase,
     logistics: { cargoHandlingLimitT: 4, departureFuelMultiplier: 1.35 },
-    inventory, companyInventory: blankStock(), targetStock, marketCapacity,
+    inventory, targetStock, marketCapacity,
     productionPerDay: { [commodityId]: annualExtractionT / 365 },
     consumptionPerDay: {}, marketNeeds: needs, population: 0,
     deposits: [
@@ -152,61 +158,92 @@ function makeAsteroidSite(
       { id: `${id}-mine-02`, definitionId: "small-mine", name: "Automated Extraction Unit 02", commissionedAtHours: 0, condition: 0.93, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true },
       { id: `${id}-mine-03`, definitionId: "small-mine", name: "Automated Extraction Unit 03", commissionedAtHours: 0, condition: 0.91, operatingMode: "maintained", staffedWorkers: 0, productionEnabled: true },
     ],
-    energy: { generationMwhPerWeek: 45, consumptionMwhPerWeek: 0, storageMwh: 12, storageCapacityMwh: 40 }
   };
 }
 const ASTEROID_SITES: Location[] = [
-  makeAsteroidSite("belt-prospect-01", "Belt Prospect 01", "raw-metals", 360, 60, 6, "low", 28),
-  makeAsteroidSite("belt-prospect-02", "Belt Prospect 02", "volatiles", 260, 52, 5, "moderate", 112),
-  makeAsteroidSite("belt-prospect-03", "Belt Prospect 03", "rare-metals", 160, 32, 5, "high", 208),
-  makeAsteroidSite("belt-prospect-04", "Belt Prospect 04", "raw-metals", 480, 80, 6, "moderate", 296)
+  makeAsteroidSite("belt-prospect-01", "Belt Prospect 01", "raw-metals", scaleDepositReserve(360, 18, 20), 60, 5, "low", 28),
+  makeAsteroidSite("belt-prospect-02", "Belt Prospect 02", "volatiles", scaleDepositReserve(260, 14, 20), 52, 2, "moderate", 112),
+  makeAsteroidSite("belt-prospect-03", "Belt Prospect 03", "rare-metals", scaleDepositReserve(160, 22, 20), 32, 6, "high", 208),
+  makeAsteroidSite("belt-prospect-04", "Belt Prospect 04", "raw-metals", scaleDepositReserve(480, 26, 20), 80, 10, "moderate", 296)
 ];
 
 export function createInitialState(): GameState {
   assertWorldCatalogueValid();
   assertCelestialCatalogueValid();
   const earthInventory = blankStock();
+  // Step 14, 4 Dec 2026: Earth food and water sit at ITC stockpile
+  // levels. Food stock is its target of 150,000 plus the ITC surplus
+  // of about 45,811, water stock is its target of 350,000 plus the ITC
+  // surplus of about 131,572. Those are stockpile surpluses, not
+  // weekly flows: food still nets about plus 603 a week and water
+  // about plus 1,808 a week, unchanged from step 13. The targets are
+  // round starting values, about 80 times the old food target and
+  // about 113 times the old water target, chosen so the stock fits
+  // under the storage cap, which is target times 1.75: food capacity
+  // 262,500, water 612,500. Medicine and the other goods are
+  // unchanged, there is no ITC stockpile level for them in this step.
   Object.assign(earthInventory, {
-    food: 2438, water: 4262, medicine: 680,
+    food: 195811, water: 481572, medicine: 680,
     "raw-metals": 35, "rare-metals": 8, volatiles: 90, "raw-fuels": 520,
     metals: 1148, machinery: 444, "habitation-parts": 74, "ship-parts": 90,
     "refined-fuels": 720, "luxury-1": 260, "luxury-2": 85, "luxury-3": 24
   });
   const earthTargets = blankStock();
   Object.assign(earthTargets, {
-    food: 1870, water: 3100, medicine: 500,
+    food: 150000, water: 350000, medicine: 500,
     "raw-metals": 120, "rare-metals": 40, volatiles: 150, "raw-fuels": 500,
     metals: 1450, machinery: 620, "habitation-parts": 140, "ship-parts": 180,
     "refined-fuels": 650, "luxury-1": 180, "luxury-2": 80, "luxury-3": 30
   });
+  // Earth has no flat production or consumption rates. It is a living colony,
+  // like Luna, and its food, water and medicine production and consumption
+  // are set from its population by refreshPopulationProduction, called after
+  // the seed is built. Luxury goods keep the old authored direct rates,
+  // because no recipe or capacity produces them yet, except luxury-1,
+  // which the Earth consumer goods factory makes from raw metals, step 13.
   const earthProduction: Partial<Record<CommodityId, number>> = {
-    food: 180, water: 320, medicine: 0.45, "raw-metals": 0.18, "rare-metals": 0.01,
-    volatiles: 0.04, "raw-fuels": 1.2, metals: 5, machinery: 2, "habitation-parts": 0.4,
-    "ship-parts": 0.25, "refined-fuels": 1.1, "luxury-1": 0.3, "luxury-2": 0.08, "luxury-3": 0.02
+    "luxury-2": 0.08, "luxury-3": 0.02
   };
-  const earthConsumption: Partial<Record<CommodityId, number>> = {
-    food: 145.18, water: 275.22, medicine: 0.32, "raw-metals": 0.28, "rare-metals": 0.035,
-    volatiles: 0.08, "raw-fuels": 1.0, metals: 7.015, machinery: 2.508, "habitation-parts": 0.55,
-    "ship-parts": 0.42, "refined-fuels": 0.85, "luxury-1": 0.22, "luxury-2": 0.09, "luxury-3": 0.035
-  };
+  const earthConsumption: Partial<Record<CommodityId, number>> = {};
 
+  // Step 19, 5 Dec 2026: Luna is an established colony of 1,250,000
+  // people, not a 120 person outpost, agreed with Callum. Stocks and
+  // targets are days of cover at the step 13 rates, not the old 120
+  // person stock: food and water use 0.058375 units a day at 1,250,000
+  // people, so 21.31 units is 365 days of stock and 30 units is 514
+  // days of target. Medicine use is 0.000805 units a day, so 0.294
+  // units is 365 days of stock and 0.42 units is 521 days of target.
+  // Stock is below target, so Luna starts with no surplus and needs
+  // imports, like ITC Luna, and its stock lasts about 387 days of net
+  // drain, food production is only about 6 percent of use, so ships
+  // have about a year to arrive. A 90 day stock was tried first and
+  // starved Luna in about 3 months in the 1 year run, so the seed
+  // carries a year of cover, like Earth, whose food target is 392
+  // days of use. The food and water targets are 42 units, about 720
+  // days of cover, so the need above stock, 20.69 units, fits one
+  // full heavy load of 18 units: with a target of 30 the need was
+  // only 8.69, the market would not accept a full load, and no AI
+  // company would dispatch a food run to Luna at all. Other goods
+  // keep their old stocks and targets.
   const lunaInventory = blankStock();
   Object.assign(lunaInventory, {
-    food: 24, water: 36, medicine: 2,
+    food: 21.31, water: 21.31, medicine: 0.294,
     "raw-metals": 8, "rare-metals": 0.5, volatiles: 4, "raw-fuels": 1,
     metals: 22, machinery: 8, "habitation-parts": 1, "ship-parts": 1,
     "refined-fuels": 4, "luxury-1": 0.5, "luxury-2": 0, "luxury-3": 0
   });
   const lunaTargets = blankStock();
   Object.assign(lunaTargets, {
-    food: 55, water: 80, medicine: 8,
+    food: 42, water: 42, medicine: 0.42,
     "raw-metals": 20, "rare-metals": 3, volatiles: 20, "raw-fuels": 8,
     metals: 45, machinery: 22, "habitation-parts": 10, "ship-parts": 8,
     "refined-fuels": 15, "luxury-1": 5, "luxury-2": 2, "luxury-3": 1
   });
 
   const initialState: GameState = {
-    schemaVersion: 14,
+    schemaVersion: 25,
+    bodyGeneratorConfigVersion: BODY_GENERATOR_CONFIG_VERSION,
+    simTick: 0,
     simHours: 0,
     credits: 400000,
     worlds: WORLD_PROFILES,
@@ -215,13 +252,20 @@ export function createInitialState(): GameState {
         id: "helios-freight", name: "Helios Freight Cooperative", role: "general-carrier",
         homeLocationId: "earth-surface", credits: 420000, operatingReserveCredits: 90000,
         shipIds: ["HF-001"], preferredCommodities: ["food", "water", "medicine", "machinery", "habitation-parts"],
-        minimumMarginCredits: 1200, dailyOperatingCostCredits: 85, lastMarketReviewHours: 0, active: true, warehouseInventory: {}, warehouseCapacityT: 30
+        // Step 16: minimum margin 250, down from 1,200, and daily operating
+        // cost 50, down from 85. Both are starting values. At 250, an
+        // 18 unit heavy load needs about 14 credits of profit per unit,
+        // not about 66, so more routes qualify and ships keep moving
+        // instead of sitting idle and bleeding daily cost.
+        minimumMarginCredits: 250, dailyOperatingCostCredits: 50, lastMarketReviewHours: 0, active: true
       },
       {
         id: "beltline-materials", name: "Beltline Materials", role: "industrial-haulier",
         homeLocationId: "belt-prospect-01", credits: 310000, operatingReserveCredits: 70000,
         shipIds: ["BM-001"], preferredCommodities: ["raw-metals", "rare-metals", "volatiles", "metals", "machinery"],
-        minimumMarginCredits: 900, dailyOperatingCostCredits: 55, lastMarketReviewHours: 0, active: true, warehouseInventory: {}, warehouseCapacityT: 20
+        // Step 16: minimum margin 250, down from 900, and daily operating
+        // cost 50, down from 55. Both are starting values.
+        minimumMarginCredits: 250, dailyOperatingCostCredits: 50, lastMarketReviewHours: 0, active: true
       }
     ],
     locations: [
@@ -231,57 +275,87 @@ export function createInitialState(): GameState {
         name: "Earth",
         subtitle: "Unified planetary market · orbital station network",
         kind: "planet",
+        homeWorld: true,
         logistics: {
           cargoHandlingLimitT: 24,
           departureFuelMultiplier: 0.8,
-          perk: { name: "Space station network", description: "Orbital cargo handling supports loads up to 24 t and reduces departure fuel charges by 20%." }
+          perk: { name: "Space station network", description: "Orbital cargo handling supports loads up to 24 units and reduces departure fuel charges by 20%." }
         },
         inventory: earthInventory,
-        companyInventory: blankStock(),
         targetStock: earthTargets,
         marketCapacity: Object.fromEntries(COMMODITY_IDS.map((id) => [id, Math.max(earthTargets[id] * 1.75, earthTargets[id] + 10)])) as CommodityStock,
         productionPerDay: earthProduction,
         consumptionPerDay: earthConsumption,
+        consumptionPerPersonPerDay: { food: 0.002, water: 0.002, medicine: 0.0000000006 },
         marketNeeds: makeMarketNeeds(earthTargets),
         population: 8_200_000_180,
-        deposits: [],
+        colony: makeHomeWorldColony(8_200_000_180, "earth-surface"),
+        development: makeHomeWorldDevelopment(),
+        // Deposits are scaled by body size, radius squared, not by a fixed
+        // game balance number. Reserve is the balance of the body, extraction
+        // rate is the balance of the industry. Step 13, 4 Dec 2026: Earth
+        // raw metals extract at 9,855 units per year, 27 units per day,
+        // up from 1,400 a year, because the consumer goods factory needs
+        // raw metals at the ITC rate, up to 160 units a week, 22.857 a
+        // day, on top of the refining recipe input of 2.857 a day. The
+        // reserve is unchanged at 612,106 units, so the life falls from
+        // 437 years to about 62 years, a visible clock, not a forever
+        // supply. A large reserve does not mean fast supply.
+        deposits: [
+          createDeposit("earth-standard-metals", "Terrestrial standard metal deposits", "raw-metals", getDepositReserveForBody("planet", "raw-metals", 6371), 9855, 62, 93, "moderate", true, 50),
+          createDeposit("earth-rare-metals", "Terrestrial rare metal deposits", "rare-metals", getDepositReserveForBody("planet", "rare-metals", 6371), 200, 306, 459, "high", true, 50),
+          createDeposit("earth-volatiles", "Terrestrial volatile deposits", "volatiles", getDepositReserveForBody("planet", "volatiles", 6371), 500, 612, 918, "moderate", true, 100),
+          createDeposit("earth-raw-fuels", "Terrestrial raw fuel deposits", "raw-fuels", getDepositReserveForBody("planet", "raw-fuels", 6371), 500, 2448, 3672, "low", true, 100),
+          // Step 9, 4 Dec 2026: Earth starts with organic materials at 33
+          // percent availability, agreed, as a starting value, not final.
+          // The reserve is 330,000 units, 10,000 units per percent of availability,
+          // the same scale terraforming to Max tier generates. The reference
+          // extraction rate of 1,000 units per year gives a 330 year life, so
+          // organic material is a clock that ticks down, not a forever
+          // supply. No Earth extraction capacity outputs organic materials
+          // yet, so the reserve does not deplete on its own.
+          createDeposit("earth-organic-materials", "Terrestrial organic material deposits", "organic-materials", 330000, 1000, 330, 495, "high", true, 33)
+        ],
         facilities: [],
-        energy: { generationMwhPerWeek: 0, consumptionMwhPerWeek: 0, storageMwh: 0, storageCapacityMwh: 0 }
       },
       {
         id: "luna-surface",
         worldProfileId: "luna-surface",
         name: "Luna",
-        subtitle: "Early enclosed research and extraction settlement",
+        subtitle: "Established enclosed settlement, about 1.25 million people",
         kind: "moon",
         logistics: { cargoHandlingLimitT: 8, departureFuelMultiplier: 1 },
         inventory: lunaInventory,
-        companyInventory: blankStock(),
         targetStock: lunaTargets,
         marketCapacity: Object.fromEntries(COMMODITY_IDS.map((id) => [id, Math.max(lunaTargets[id] * 1.75, lunaTargets[id] + 5)])) as CommodityStock,
         productionPerDay: { "raw-metals": 0.08, water: 0.08 },
         consumptionPerDay: { food: 0.18, water: 0.24, medicine: 0.004, machinery: 0.006, metals: 0.012 },
         marketNeeds: makeMarketNeeds(lunaTargets, 1.5),
-        population: 120,
+        population: 1_250_000,
+        // Step 19, 5 Dec 2026: Luna starts with a development state,
+        // from the ITC Luna anchor Callum shared. ITC Luna is at
+        // 13.2810 percent development with 1,263 machinery of 4,000.
+        // Starways Luna has a 2,800 machinery cap and a 4,300,000
+        // population need, so 1,263 of 2,800 machinery times a
+        // 1,250,000 of 4,300,000 population share is 13.113 percent.
+        // Before step 19 Luna had no development state at all, so its
+        // population production was 0 and it could never develop.
+        development: { levelPercent: 13.113, installedMachineryT: 1263, installedRoboticsUnits: 0 },
         colony: {
           environmentalClass: 2,
-          cdl: 1,
           reservePolicyMonths: 4,
-          foundingGrantReceived: true,
-          finances: { operatingFunds: 160000, committedFunds: 45000, availableCapital: 65000, annualOperatingCosts: 54000, expectedAnnualRevenue: 68000 },
           contractWorkers: 34,
           contractTermMonths: 18,
           originLocationId: "earth-surface",
           lastStrategicReviewHours: 0,
           expansionCooldownUntilHours: 0,
           populationGroups: {
-            residents: 86, contractWorkers: 34, rotationalWorkers: 0, dependants: 0, visitors: 0,
+            residents: 1_249_966, contractWorkers: 34, rotationalWorkers: 0, dependants: 0, visitors: 0,
             birthRemainder: 0, deathRemainder: 0, immigrationRemainder: 0, emigrationRemainder: 0
           },
-          capacities: { housingPersons: 150, lifeSupportPersons: 160, servicesPersons: 140, employmentSlots: 42 },
           indicators: {
-            populationAndCivic: 24, productionReliability: 38, economicSurplus: 34,
-            financialHealth: 56, resilienceAndLogistics: 32, administrationAndResearch: 28,
+            populationAndCivic: 24, productionReliability: 38, essentialSupplySecurity: 34,
+            resilienceAndLogistics: 32, administrationAndResearch: 28,
             updatedAtHours: 0
           },
           naturalBirthsPerThousandAnnual: 8,
@@ -289,11 +363,22 @@ export function createInitialState(): GameState {
           immigrationPerThousandAnnual: 2,
           emigrationPerThousandAnnual: 1,
           lastPopulationUpdateHours: 0,
-          consumptionPerPersonPerDay: { food: 0.0015, water: 0.002, medicine: 0.0000333333 }
+          consumptionPerPersonPerDay: { food: 0.002, water: 0.002, medicine: 0.0000000006 }
         },
+        // Deposits scaled by body size, radius squared, from the moon base
+        // reserves at Luna radius. Water ice is anchored to the real lower
+        // estimate, 600 million tonnes, from NASA and Chandrayaan-1 data.
+        // Raw metals extract at 650 units per year, 1.78 units per day, which the
+        // refinery turns into about 1.42 units of metals per day, about 83
+        // percent of Earth net metals need, most but not all. A large
+        // reserve does not mean fast supply, extraction rate is the balance.
         deposits: [
-          createDeposit("luna-standard-metals", "Mare-region standard metal deposits", "raw-metals", 2044, 29.2, 70, 100, "moderate"),
-          createDeposit("luna-water-ice", "Polar water-ice deposits", "water", 2044, 29.2, 70, 100, "high")
+          // Step 9: Luna raw metals availability 66 percent and water 6
+          // percent are from the ITC screenshots Callum shared. Water is
+          // renewable, so its availability is a rate for display, and its
+          // extraction keeps the old rate based cap, not a mine.
+          createDeposit("luna-standard-metals", "Mare-region standard metal deposits", "raw-metals", getDepositReserveForBody("moon", "raw-metals", 1737), 650, 70, 100, "moderate", true, 66),
+          createDeposit("luna-water-ice", "Polar water-ice deposits", "water", getDepositReserveForBody("moon", "water", 1737), 800, 750000, 750000, "high", true, 6)
         ],
         facilities: [
           { id: "luna-solar-01", definitionId: "solar-farm-small", name: "Solar Farm 01", commissionedAtHours: 0, condition: 1, operatingMode: "automated", staffedWorkers: 0, productionEnabled: true },
@@ -304,9 +389,16 @@ export function createInitialState(): GameState {
           { id: "luna-machine-factory-01", definitionId: "machine-parts-factory-small", name: "Machine Parts Line 01", commissionedAtHours: 0, condition: 0.94, operatingMode: "staffed", staffedWorkers: 2, productionEnabled: true },
           { id: "luna-habitation-factory-01", definitionId: "habitation-parts-factory-small", name: "Habitation Parts Line 01", commissionedAtHours: 0, condition: 0.95, operatingMode: "staffed", staffedWorkers: 2, productionEnabled: true }
         ],
-        energy: { generationMwhPerWeek: 0, consumptionMwhPerWeek: 0, storageMwh: 40, storageCapacityMwh: 120 }
       },
-      ...ASTEROID_SITES
+      // Step 9: asteroid sites are cloned here, not shared. They are built
+      // once at module load, and the seed converts their facilities into
+      // aggregate capacities and then clears the facilities. Without the
+      // clone, the second createInitialState in the same process would find
+      // empty facilities and no extraction capacities, and, now that
+      // extraction is capacity driven, no extraction at all. The old fixed
+      // annual rate hid this, because the direct production fallback still
+      // ran. With the clone, every fresh state mines its own deposits.
+      ...ASTEROID_SITES.map((site) => structuredClone(site))
     ],
     ships: [
       {
@@ -333,13 +425,13 @@ export function createInitialState(): GameState {
     marketPriceHistory: {},
     marketTrades: [],
     nextMarketTradeNumber: 1,
-    nextMarketOrderExpiryHours: -1,
+    nextMarketOrderExpiryTick: -1,
+    nextCargoContractDeadlineTick: -1,
     contracts: [],
     peopleContracts: [],
-    colonyProcurementOrders: [],
     activities: [
       { id: "welcome", simHours: 0, message: "2080. Your company has received its initial operating capital. The commercial frontier is open.", kind: "system" },
-      { id: "luna", simHours: 0, message: "Luna operates as a small enclosed research and extraction settlement. Local industrial deposits are expected to support decades of development.", kind: "economy" },
+      { id: "luna", simHours: 0, message: "Luna operates as an established enclosed settlement of about 1.25 million people. Local industrial deposits are expected to support decades of development.", kind: "economy" },
       { id: "mars", simHours: 0, message: "Robotic Mars survey missions are underway. No permanent commercial market has been established.", kind: "system" }
     ],
     nextShipNumber: 2,
@@ -348,10 +440,225 @@ export function createInitialState(): GameState {
     nextSurveyNumber: 1,
     nextMarketOrderNumber: 1,
     nextPeopleContractNumber: 1,
-    nextColonyProcurementOrderNumber: 1,
+    foundingOpportunities: [],
+    nextFoundingOpportunityNumber: 1,
+    // Step 15: no subsidy requests at seed, and the Earth Central
+    // Committee starts with 500,000 credits to fund them with.
+    subsidyRequests: [],
+    nextSubsidyRequestNumber: 1,
+    centralCommitteeCredits: CENTRAL_COMMITTEE_STARTING_CREDITS,
+    // Step 16: no tax has been collected yet, and the player has paid
+    // no daily operating cost yet.
+    centralCommitteeTaxCollectedCredits: 0,
+    lastPlayerOperatingCostHours: 0,
     randomSeed: 2080
   };
-  refreshCargoContractBoard(initialState, SHIP_DESIGNS);
-  refreshPeopleContractBoard(initialState);
+  // Convert authored installation data into aggregate capability records,
+  // then discard the legacy representation before runtime begins.
+  for (const location of initialState.locations) {
+    location.productiveCapacities = migrateFacilitiesToProductiveCapacities(
+      location.facilities, FACILITY_DEFINITIONS, INDUSTRY_RECIPES
+    );
+    location.facilities = [];
+  }
+
+  // Luna extraction capacity is the deposit extraction rate, not the
+  // single mine unit rate the facility migration gives it. The migration
+  // gives the mine 1 unit per week, 0.143 units per day, capped by the old
+  // deposit allowance of 0.08 units per day. With the step 5 deposit rate,
+  // 650 units per year, 1.78 units per day, the aggregate lunar mine produces
+  // at the deposit rate, and the refinery turns that into about 1.42 units
+  // of metals per day. Water is not overridden here: water is population
+  // production, set by refreshPopulationProduction below, and the water
+  // station stays at its population rate, so Luna water stays scarce
+  // without imports, as the long run shortage test requires.
+  // Step 9: extraction is capacity driven, so the capacity rate is the
+  // deposit rate divided by availability, 650 units per year at 66 percent
+  // availability needs a 2.699 units per day mine, and the deposit allowance
+  // brings it back to 1.781 units per day. The rate is unchanged from step 5,
+  // the mine is bigger because availability is below 100 percent.
+  const lunaLocation = initialState.locations.find((location) => location.id === "luna-surface")!;
+  const lunaRawDeposit = lunaLocation.deposits.find((deposit) => deposit.commodityId === "raw-metals")!;
+  const lunaRawCapacityRate = Math.round(
+    (lunaRawDeposit.baseAnnualExtractionT / 365)
+    / (getDepositAvailabilityPercent(lunaRawDeposit) / 100) * 1_000_000
+  ) / 1_000_000;
+  for (const capacity of lunaLocation.productiveCapacities ?? []) {
+    if (capacity.capability !== "extraction") continue;
+    if (capacity.baseOutputPerDay["raw-metals"] === undefined) continue;
+    capacity.baseOutputPerDay["raw-metals"] = lunaRawCapacityRate;
+    capacity.effectiveOutputPerDay["raw-metals"] = lunaRawCapacityRate;
+  }
+
+  // Earth industrial capacities, as recipe rates, not aggregate net rates.
+  // Step 4 used aggregate net flows, raw metals -0.10, metals -2.015,
+  // machinery -0.508 units per day, because the first recipe attempt took
+  // 6.25 units of raw metals per day, 22 times Earth's raw supply, and
+  // collapsed Earth Infrastructure in a year. Step 5 replaces them with
+  // the recipes in src/sim/economy.ts, at their stated batch rates, and
+  // scales Earth extraction to meet the recipe input, instead of scaling
+  // the recipe down to a small deposit. Refining takes 20 units raw metals
+  // per 168 hour batch, 2.857 units per day, and makes 16 units metals, 2.286 units
+  // per day. Earth raw extraction is 1400 units per year, 3.84 units per day,
+  // so raw supply covers the recipe input with a margin, and Earth is
+  // not in permanent raw metal deficit. Manufacturing uses the three
+  // fabrication recipes at full rate: machine parts take 2.0 units metals
+  // per day and make 1.8 units machinery, habitation parts take 0.571 units
+  // metals and make 0.514 units parts, ship parts take 1.429 units metals and
+  // 0.286 units machinery and make 1.143 units parts. Metals net is 2.286 minus
+  // 4.0, minus 1.714 units per day, so Earth needs metals, and Luna metals,
+  // about 1.42 units per day, cover about 83 percent of that need, most but
+  // not all. Machinery net is 1.8 minus 0.286, plus 1.514 units per day, so
+  // Earth is a net machinery exporter at recipe rates, not a net
+  // importer as the old aggregate fudge had it. That is a consequence
+  // of the recipes, not a new rule: Earth produces machinery and
+  // exports it, and imports raw metals and refined metals. If Callum
+  // wants Earth machinery in deficit, the fix is a machinery sink,
+  // shipbuilding, development or Infrastructure maintenance, not a
+  // fudge input. Refined fuels keep a stated rate, 1.1 units per day from
+  // 1.0 units raw fuels, because no refined fuels recipe exists yet.
+  // Workforce is 0 because planetary industry at 100 percent
+  // development runs automated; a colony that needs workers uses its
+  // own capacities, with workforce required.
+  // Step 9: extraction is capacity driven, so the Earth extraction
+  // capacity rates are retuned so the actual extraction stays as in
+  // step 5, except where step 13 changes it, below. Rare metals
+  // availability is 50 percent and difficulty is high, 0.85, so the rare
+  // mine is 1.096 units per day base, 0.466 effective. Volatiles and raw
+  // fuels availability is 100 percent, so those mines stay at 1.37 units
+  // per day. The retuning is here, not hidden in a test.
+  // Step 13, 4 Dec 2026: Earth extraction is split into one capacity per
+  // commodity, so each is limited by its own deposit, not by the scarcest
+  // sibling. Before, one shared capacity was throttled by rare metals,
+  // the lowest availability times difficulty product, 0.425, which held
+  // raw metals to 3.26 units a day even though the raw deposit could give
+  // more. Raw metals are raised to a base of 54 units a day, 27 a day
+  // effective at 50 percent availability, so the consumer goods factory
+  // at up to 160 units a week can run on top of refining. Rare, volatiles
+  // and raw fuels keep their step 9 rates. The retuning is here, not
+  // hidden in a test.
+  const earthLocation = initialState.locations.find((location) => location.id === "earth-surface")!;
+  const earthCapacities: ProductiveCapacity[] = [
+    {
+      id: "earth-extraction-raw-metals", capability: "extraction",
+      baseOutputPerDay: { "raw-metals": 54 },
+      effectiveOutputPerDay: { "raw-metals": 54 },
+      inputPerDay: {}, workforceRequired: 0, installedAtTick: 0
+    },
+    {
+      id: "earth-extraction-rare-metals", capability: "extraction",
+      baseOutputPerDay: { "rare-metals": 1.096 },
+      effectiveOutputPerDay: { "rare-metals": 1.096 },
+      inputPerDay: {}, workforceRequired: 0, installedAtTick: 0
+    },
+    {
+      id: "earth-extraction-volatiles", capability: "extraction",
+      baseOutputPerDay: { volatiles: 1.37 },
+      effectiveOutputPerDay: { volatiles: 1.37 },
+      inputPerDay: {}, workforceRequired: 0, installedAtTick: 0
+    },
+    {
+      id: "earth-extraction-raw-fuels", capability: "extraction",
+      baseOutputPerDay: { "raw-fuels": 1.37 },
+      effectiveOutputPerDay: { "raw-fuels": 1.37 },
+      inputPerDay: {}, workforceRequired: 0, installedAtTick: 0
+    },
+    // Step 9: Earth medicine factories. Two medical factories, as in the
+    // ITC screenshots Callum shared, each up to 25.0 units per week, 3.571 units
+    // per day, 7.143 units per day together. The ITC starting recipe, a
+    // starting value, not a final rule: each unit of medicine costs 0.5
+    // units of food, so the two factories together use 3.571 units of food per
+    // day. Organic materials are the later input, and the gate, not the
+    // consumed input yet: the factories cannot produce while organic
+    // availability is 0, and Earth starts at 33 percent. This is the
+    // early solar medicine supply: Luna and a new colony have no medicine
+    // factory, so they buy from Earth until they have their own source.
+    {
+      id: "earth-medicine-1", capability: "medicine",
+      baseOutputPerDay: { medicine: 3.571 },
+      effectiveOutputPerDay: { medicine: 3.571 },
+      inputPerDay: { food: 1.7855 },
+      workforceRequired: 0, installedAtTick: 0
+    },
+    {
+      id: "earth-medicine-2", capability: "medicine",
+      baseOutputPerDay: { medicine: 3.571 },
+      effectiveOutputPerDay: { medicine: 3.571 },
+      inputPerDay: { food: 1.7855 },
+      workforceRequired: 0, installedAtTick: 0
+    },
+    {
+      id: "earth-refining", capability: "refining", recipeId: "refine-standard-metals",
+      baseOutputPerDay: { metals: 2.286 },
+      effectiveOutputPerDay: { metals: 2.286 },
+      inputPerDay: { "raw-metals": 2.857 },
+      workforceRequired: 0, installedAtTick: 0
+    },
+    {
+      id: "earth-fuel-refining", capability: "refining",
+      baseOutputPerDay: { "refined-fuels": 1.1 },
+      effectiveOutputPerDay: { "refined-fuels": 1.1 },
+      inputPerDay: { "raw-fuels": 1.0 },
+      workforceRequired: 0, installedAtTick: 0
+    },
+    // Step 13, 4 Dec 2026: the machinery factory follows the ITC recipe,
+    // a starting value, not a final rule. Up to 32.0 units a week, 4.571
+    // a day, each unit of machinery costs 1 unit of rare metals, not
+    // 2.0 units of metals a day as before. Earth rare extraction is only
+    // 0.466 units a day, so the factory runs input starved at about
+    // 10 percent of its rating, and the rare metals stock stops growing:
+    // the factory is the rare metals sink the step 11 and 12 notes were
+    // missing. Metals are no longer consumed here, so Earth metals flip
+    // from a 1.714 a day deficit to a small surplus, and Luna metals are
+    // no longer needed to cover an Earth deficit.
+    {
+      id: "earth-machine-parts", capability: "manufacturing", recipeId: "fabricate-machine-parts",
+      baseOutputPerDay: { machinery: 4.571 },
+      effectiveOutputPerDay: { machinery: 4.571 },
+      inputPerDay: { "rare-metals": 4.571 },
+      workforceRequired: 0, installedAtTick: 0
+    },
+    // Step 13, 4 Dec 2026: the consumer goods factory, the ITC recipe, a
+    // starting value, not a final rule. Up to 160.0 units a week, 22.857
+    // a day, each unit of consumer goods, luxury-1, costs 1 unit of raw
+    // metals. It runs after refining in the tick, so raw metals go to
+    // refining first. Its output is luxury-1, the same commodity the
+    // robotics installer and the immigration bonus read, so the loop is
+    // raw metals to consumer goods to robotics and to people.
+    {
+      id: "earth-consumer-goods", capability: "manufacturing", recipeId: "fabricate-consumer-goods",
+      baseOutputPerDay: { "luxury-1": 22.857 },
+      effectiveOutputPerDay: { "luxury-1": 22.857 },
+      inputPerDay: { "raw-metals": 22.857 },
+      workforceRequired: 0, installedAtTick: 0
+    },
+    {
+      id: "earth-habitation-parts", capability: "manufacturing", recipeId: "fabricate-habitation-parts",
+      baseOutputPerDay: { "habitation-parts": 0.514 },
+      effectiveOutputPerDay: { "habitation-parts": 0.514 },
+      inputPerDay: { metals: 0.571 },
+      workforceRequired: 0, installedAtTick: 0
+    },
+    {
+      id: "earth-ship-parts", capability: "manufacturing", recipeId: "fabricate-ship-parts",
+      baseOutputPerDay: { "ship-parts": 1.143 },
+      effectiveOutputPerDay: { "ship-parts": 1.143 },
+      inputPerDay: { metals: 1.429, machinery: 0.286 },
+      workforceRequired: 0, installedAtTick: 0
+    }
+  ];
+  earthLocation.productiveCapacities = [
+    ...(earthLocation.productiveCapacities ?? []),
+    ...earthCapacities
+  ];
+
+  // Population production and consumption for every colony, Earth and Luna
+  // alike, from the same rule, so the seed rates are never flat authored
+  // rates for a colony.
+  for (const location of initialState.locations) {
+    refreshPopulationProduction(location);
+    refreshPopulationDemand(location);
+  }
+
   return initialState;
 }

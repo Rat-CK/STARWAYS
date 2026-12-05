@@ -5,6 +5,7 @@ import { formatDuration, formatGameDate, getDesign } from "../sim/engine";
 import type { CelestialBody, GameState } from "../sim/types";
 import { getBodyPositionAU, getLocationPositionAU } from "../sim/orbits";
 import { getJourneyPosition as getCalculatedJourneyPosition } from "../sim/travel";
+import { getRenderInterpolationHours } from "../sim/time";
 import { centerMapOnPoint, zoomMapAtPoint } from "./mapNavigation";
 
 type Props = {
@@ -398,7 +399,7 @@ export default function SolarSystemView(props: Props) {
 
     const draw = () => {
       const current = propsRef.current;
-      const fraction = current.paused ? 0 : Math.min(current.speed, Math.max(0, (performance.now() - tickRef.current.at) / 1000 * current.speed));
+      const fraction = getRenderInterpolationHours((performance.now() - tickRef.current.at) / 1000, current.speed, current.paused);
       const gameTime = current.simHours + fraction;
       const days = daysSinceJ2000(gameTime);
       const positions = getSystemPositions(gameTime);

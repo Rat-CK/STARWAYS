@@ -1,9 +1,13 @@
 import type { WorldProfile } from "./types";
+import { assertBodyArchetypeCatalogueValid, validateBodyArchetypeAssignment } from "./bodyArchetypes";
 
 export const WORLD_PROFILES: WorldProfile[] = [
   {
     id: "earth",
     name: "Earth",
+    archetypeId: "planet",
+    bodyClass: 10,
+    populationSizeClass: 5,
     bodyType: "terrestrial",
     intrinsicEnvironmentalClass: 5,
     radiusKm: 6371,
@@ -31,6 +35,8 @@ export const WORLD_PROFILES: WorldProfile[] = [
   {
     id: "luna-surface",
     name: "Luna",
+    archetypeId: "moon",
+    populationSizeClass: 2,
     bodyType: "rocky-moon",
     intrinsicEnvironmentalClass: 2,
     radiusKm: 1737,
@@ -53,6 +59,9 @@ export const WORLD_PROFILES: WorldProfile[] = [
   {
     id: "mars",
     name: "Mars",
+    archetypeId: "planet",
+    bodyClass: 8,
+    populationSizeClass: 4,
     bodyType: "terrestrial",
     intrinsicEnvironmentalClass: 3,
     radiusKm: 3389.5,
@@ -72,6 +81,8 @@ export const WORLD_PROFILES: WorldProfile[] = [
     solarFluxRelativeEarth: 0.43,
     geologicalActivity: "low",
     volatileAvailability: "abundant",
+    /** Robotic Mars survey missions are underway in the seed, so Mars is surveyed and foundable. */
+    surveyed: true,
     terraformingPotential: "stage-i-ii",
     terraformingProgress: { stageI: 0, stageII: 0, stageIII: 0 },
     environmentalConstraints: ["Thin carbon-dioxide atmosphere", "Low atmospheric pressure", "High radiation exposure", "Low gravity", "Large temperature variation", "No stable surface liquid-water cycle"],
@@ -80,6 +91,7 @@ export const WORLD_PROFILES: WorldProfile[] = [
   {
     id: "belt-prospect-01",
     name: "Belt Prospect 01",
+    archetypeId: "asteroid",
     bodyType: "metallic-asteroid",
     intrinsicEnvironmentalClass: 1,
     radiusKm: 18,
@@ -102,6 +114,7 @@ export const WORLD_PROFILES: WorldProfile[] = [
   {
     id: "belt-prospect-02",
     name: "Belt Prospect 02",
+    archetypeId: "asteroid",
     bodyType: "carbonaceous-asteroid",
     intrinsicEnvironmentalClass: 1,
     radiusKm: 14,
@@ -124,6 +137,7 @@ export const WORLD_PROFILES: WorldProfile[] = [
   {
     id: "belt-prospect-03",
     name: "Belt Prospect 03",
+    archetypeId: "asteroid",
     bodyType: "metallic-asteroid",
     intrinsicEnvironmentalClass: 1,
     radiusKm: 22,
@@ -146,6 +160,7 @@ export const WORLD_PROFILES: WorldProfile[] = [
   {
     id: "belt-prospect-04",
     name: "Belt Prospect 04",
+    archetypeId: "asteroid",
     bodyType: "metallic-asteroid",
     intrinsicEnvironmentalClass: 1,
     radiusKm: 26,
@@ -167,9 +182,9 @@ export const WORLD_PROFILES: WorldProfile[] = [
   }
 ];
 
-/** Check body-type restrictions without conflating environmental class and CDL. */
+/** Check body-type restrictions without conflating environmental class and size class. */
 export function validateWorldProfile(world: WorldProfile): string[] {
-  const errors: string[] = [];
+  const errors: string[] = validateBodyArchetypeAssignment(world);
   if (world.bodyType === "gas-giant" && world.intrinsicEnvironmentalClass > 1) {
     errors.push("Gas giants cannot be assigned a surface-habitat environmental class above I.");
   }
@@ -204,6 +219,7 @@ export function getEnvironmentalClassName(value: WorldProfile["intrinsicEnvironm
 }
 
 export function assertWorldCatalogueValid(worlds: WorldProfile[] = WORLD_PROFILES): void {
+  assertBodyArchetypeCatalogueValid();
   const ids = new Set<string>();
   const failures: string[] = [];
   for (const world of worlds) {

@@ -17,12 +17,13 @@ export function createDeposit(
   baseLifeYears: number,
   advancedTechLifeYears: number,
   extractionDifficulty: ResourceDeposit["extractionDifficulty"] = "moderate",
-  discovered = true
+  discovered = true,
+  availabilityPercent?: number
 ): ResourceDeposit {
   return {
     id, name, commodityId, initialReserveT, remainingReserveT: initialReserveT,
     baseAnnualExtractionT, baseLifeYears, advancedTechLifeYears,
-    discovered, extractionDifficulty
+    discovered, extractionDifficulty, availabilityPercent
   };
 }
 
@@ -40,7 +41,6 @@ export const FACILITY_DEFINITIONS: FacilityDefinition[] = [
     constructionVacuum: { machinery: 20, metals: 5 },
     constructionAtmosphere: { machinery: 24, metals: 6 },
     commissioning: {},
-    energyMwhPerWeek: -50,
     workforce: 0,
     notes: ["Generates 50 MWh per seven-day reference cycle under reference illumination.", "Actual output varies with solar distance, orientation, dust, shading and panel condition.", "Atmospheric installation carries a 20% construction premium."]
   },
@@ -51,7 +51,6 @@ export const FACILITY_DEFINITIONS: FacilityDefinition[] = [
     description: "Small robotic excavation and collection unit for a single accessible deposit.",
     constructionVacuum: { machinery: 2, metals: 1.5 },
     commissioning: {},
-    energyMwhPerWeek: 15,
     outputPerWeek: { "raw-metals": 1 },
     workforce: 2,
     notes: ["Basic automation: 10% of rated output.", "Maintained automation: up to 40% of rated output.", "Fully staffed: up to 100% of rated output and 10 MWh/week.", "Two to three workers; actual yield is calculated at the mine and standardised before shipment."]
@@ -63,7 +62,6 @@ export const FACILITY_DEFINITIONS: FacilityDefinition[] = [
     description: "Compact ice or subsurface-water extraction, melting and purification installation.",
     constructionVacuum: { machinery: 1.5, metals: 1.5 },
     commissioning: {},
-    energyMwhPerWeek: 8,
     outputPerWeek: { water: 1 },
     workforce: 1,
     notes: ["Requires a real accessible water-bearing deposit.", "One worker at full operation.", "Water output is usable stock, not raw ice."]
@@ -75,10 +73,9 @@ export const FACILITY_DEFINITIONS: FacilityDefinition[] = [
     description: "Enclosed controlled-environment food production for small habitats.",
     constructionVacuum: { machinery: 1, "habitation-parts": 1 },
     commissioning: { food: 0.5, water: 1 },
-    energyMwhPerWeek: 10,
     outputPerWeek: { food: 0.1 },
     workforce: 0.2,
-    notes: ["Approximately 0.1 tonnes of food per week at full operation.", "Five-to-six-week crop establishment period.", "Commissioning food remains colony stock; commissioning water fills the farm system.", "Water is recycled; only process losses require replacement."]
+    notes: ["Approximately 0.1 units of food per week at full operation.", "Five-to-six-week crop establishment period.", "Commissioning food remains colony stock; commissioning water fills the farm system.", "Water is recycled; only process losses require replacement."]
   },
   {
     id: "habitation-pod-small",
@@ -87,7 +84,6 @@ export const FACILITY_DEFINITIONS: FacilityDefinition[] = [
     description: "Pressurised residential module with environmental controls for five residents.",
     constructionVacuum: { machinery: 1, metals: 3 },
     commissioning: { water: 1 },
-    energyMwhPerWeek: 10,
     workforce: 0,
     notes: ["Capacity: five residents.", "Construction provides housing capacity, not population.", "Initial water is allocated to life-support systems."]
   },
@@ -98,12 +94,11 @@ export const FACILITY_DEFINITIONS: FacilityDefinition[] = [
     description: "Batch processor for standardised metal feedstock.",
     constructionVacuum: {},
     commissioning: {},
-    energyMwhPerWeek: 12,
     recipeId: "refine-standard-metals",
     workforce: 2,
     notes: [
-      "One complete 20 t feedstock batch is required before a run begins.",
-      "Initial Alpha recovery: 80% (16 t Refined Metals from 20 t feedstock).",
+      "One complete 20 units feedstock batch is required before a run begins.",
+      "Initial Alpha recovery: 80% (16 units Refined Metals from 20 units feedstock).",
       "The seven-day batch pauses when power, workers or equipment condition prevent operation.",
       "Energy and workforce values are initial balance assumptions."
     ]
@@ -115,10 +110,20 @@ export const FACILITY_DEFINITIONS: FacilityDefinition[] = [
     description: "Dedicated engineering and precision-machining production line.",
     constructionVacuum: {},
     commissioning: {},
-    energyMwhPerWeek: 8,
     recipeId: "fabricate-machine-parts",
     workforce: 2,
     notes: ["Specialist line only manufactures Machine Parts.", "Initial Alpha recipe and operating costs are provisional."]
+  },
+  {
+    id: "consumer-goods-factory-small",
+    name: "Small Consumer Goods Factory",
+    category: "manufacturing",
+    description: "Dedicated fabrication line for basic consumer comforts and manufactured goods.",
+    constructionVacuum: {},
+    commissioning: {},
+    recipeId: "fabricate-consumer-goods",
+    workforce: 2,
+    notes: ["Step 13, 4 Dec 2026: the ITC starting recipe, 160 units of raw materials make 160 units of consumer goods a week. Consumer goods are used for people and robotics."]
   },
   {
     id: "habitation-parts-factory-small",
@@ -127,7 +132,6 @@ export const FACILITY_DEFINITIONS: FacilityDefinition[] = [
     description: "Dedicated fabrication line for structural and environmental habitat components.",
     constructionVacuum: {},
     commissioning: {},
-    energyMwhPerWeek: 6,
     recipeId: "fabricate-habitation-parts",
     workforce: 2,
     notes: ["Separate specialist line for Habitation Parts.", "Initial Alpha recipe and operating costs are provisional."]
@@ -139,7 +143,6 @@ export const FACILITY_DEFINITIONS: FacilityDefinition[] = [
     description: "Dedicated aerospace component and spacecraft structural fabrication line.",
     constructionVacuum: {},
     commissioning: {},
-    energyMwhPerWeek: 10,
     recipeId: "fabricate-ship-parts",
     workforce: 3,
     notes: ["Separate specialist line for Ship Parts.", "Initial Alpha recipe and operating costs are provisional."]
@@ -151,7 +154,6 @@ export const FACILITY_DEFINITIONS: FacilityDefinition[] = [
     description: "Specialist, limited-capacity medicine production under controlled conditions.",
     constructionVacuum: {},
     commissioning: {},
-    energyMwhPerWeek: 0,
     workforce: 0,
     notes: ["Large-scale production remains concentrated in the inner system.", "Outer-system manufacture is possible but expensive and limited."]
   }
@@ -168,16 +170,30 @@ export const INDUSTRY_RECIPES: IndustryRecipe[] = [
     batchHours: 168,
     inputs: { "raw-metals": 20 },
     outputs: { metals: 16 },
-    energyMwhPerWeek: 12,
     workforce: 2
   },
   {
     id: "fabricate-machine-parts",
     facilityDefinitionId: "machine-parts-factory-small",
     batchHours: 168,
-    inputs: { metals: 14 },
-    outputs: { machinery: 12.6 },
-    energyMwhPerWeek: 8,
+    // Step 13, 4 Dec 2026: the ITC starting recipe, not the old Alpha
+    // recipe. 32 units of rare metals make 32 units of machinery a week,
+    // 1 rare resource each. The old recipe, 14 metals in, 12.6 machinery
+    // out a week, is superseded: rare metals make machinery, raw materials
+    // make consumer goods, it is all a loop and filter.
+    inputs: { "rare-metals": 32 },
+    outputs: { machinery: 32 },
+    workforce: 2
+  },
+  {
+    id: "fabricate-consumer-goods",
+    facilityDefinitionId: "consumer-goods-factory-small",
+    batchHours: 168,
+    // Step 13, 4 Dec 2026: the ITC starting recipe. 160 units of raw
+    // materials make 160 units of consumer goods, luxury-1, a week, 1 raw
+    // material each. Consumer goods are used for people and robotics.
+    inputs: { "raw-metals": 160 },
+    outputs: { "luxury-1": 160 },
     workforce: 2
   },
   {
@@ -186,7 +202,6 @@ export const INDUSTRY_RECIPES: IndustryRecipe[] = [
     batchHours: 168,
     inputs: { metals: 4 },
     outputs: { "habitation-parts": 3.6 },
-    energyMwhPerWeek: 6,
     workforce: 2
   },
   {
@@ -195,7 +210,6 @@ export const INDUSTRY_RECIPES: IndustryRecipe[] = [
     batchHours: 168,
     inputs: { metals: 10, machinery: 2 },
     outputs: { "ship-parts": 8 },
-    energyMwhPerWeek: 10,
     workforce: 3
   }
 ];

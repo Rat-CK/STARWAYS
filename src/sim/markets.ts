@@ -44,31 +44,35 @@ const round3 = (value: number) => Math.round((value + Number.EPSILON) * 1000) / 
 const safe = (value: number) => Number.isFinite(value) ? Math.max(0, value) : 0;
 const EPSILON = 0.0000001;
 
+const PRICE_POINTS: Array<[number, number]> = [
+  [0, 1.85],
+  [0.08, 1.725],
+  [0.25, 1.475],
+  [0.5, 1.25],
+  [0.8, 1.075],
+  [1.15, 0.91],
+  [1.5, 0.72],
+  [2, 0.52],
+  [2.5, 0.42]
+];
+
 export function marketPurchaseMultiplier(coverage: number): number {
-  if (coverage < 0.08) return 1.85;
-  if (coverage < 0.25) return 1.6;
-  if (coverage < 0.5) return 1.35;
-  if (coverage < 0.8) return 1.15;
-  if (coverage <= 1.15) return 1;
-  if (coverage <= 1.5) return 0.82;
-  if (coverage <= 2) return 0.62;
+  if (!Number.isFinite(coverage) || coverage <= 0) return 1.85;
+  if (coverage >= 2.5) return 0.42;
+  for (let index = 1; index < PRICE_POINTS.length; index += 1) {
+    const [upperCoverage, upperMultiplier] = PRICE_POINTS[index];
+    if (coverage <= upperCoverage) {
+      const [lowerCoverage, lowerMultiplier] = PRICE_POINTS[index - 1];
+      const fraction = (coverage - lowerCoverage) / (upperCoverage - lowerCoverage);
+      return lowerMultiplier + fraction * (upperMultiplier - lowerMultiplier);
+    }
+  }
   return 0.42;
 }
 
-function nextCoverageThreshold(coverage: number): number {
-  if (coverage > 2) return 2;
-  if (coverage > 1.5) return 1.5;
-  if (coverage > 1.15) return 1.15;
-  if (coverage > 0.8) return 0.8;
-  if (coverage > 0.5) return 0.5;
-  if (coverage > 0.25) return 0.25;
-  if (coverage > 0.08) return 0.08;
-  return 0;
-}
-
 /**
- * Prices a physical purchase marginally: the first tonnes come from today's
- * stock position, and each subsequent tonne becomes more expensive as local
+ * Prices a physical purchase marginally: the first units come from today's
+ * stock position, and each subsequent unit becomes more expensive as local
  * coverage falls. The quote never sells more stock than physically exists.
  */
 export function quoteMarketPurchase(
@@ -87,11 +91,9 @@ export function quoteMarketPurchase(
 
   while (remaining > EPSILON && stock > EPSILON) {
     const coverage = stock / target;
-    const threshold = nextCoverageThreshold(coverage);
-    const roomInBand = threshold === 0 ? stock : Math.max(0, stock - threshold * target);
-    const quantity = round3(Math.min(remaining, roomInBand > EPSILON ? roomInBand : remaining));
+    const quantity = round3(Math.min(remaining, stock, 1));
     if (quantity <= 0) break;
-    const multiplier = marketPurchaseMultiplier(Math.max(0, coverage - 0.0000001));
+    const multiplier = marketPurchaseMultiplier(coverage);
     const unitPrice = Math.max(0, Math.round(basePrice * multiplier));
     const label = coverage > 2 ? "Oversupply" :
       coverage > 1.5 ? "Surplus" :
@@ -100,7 +102,12 @@ export function quoteMarketPurchase(
       coverage > 0.5 ? "Tight" :
       coverage > 0.25 ? "Scarce" :
       coverage > 0.08 ? "Critical" : "Emergency";
-    tiers.push({ label, quantityT: quantity, unitPrice });
+    const lastTier = tiers[tiers.length - 1];
+    if (lastTier && lastTier.label === label && lastTier.unitPrice === unitPrice) {
+      lastTier.quantityT = round3(lastTier.quantityT + quantity);
+    } else {
+      tiers.push({ label, quantityT: quantity, unitPrice });
+    }
     totalCost += quantity * unitPrice;
     stock = round3(Math.max(0, stock - quantity));
     remaining = round3(Math.max(0, remaining - quantity));
@@ -194,7 +201,12 @@ export function allocateConcurrentDeliveries(input: DeliveryBatchInput): Deliver
   processTier("Emergency", needs?.emergencyDemandT ?? 0, 1.85);
   processTier("Expansion", needs?.expansionDemandT ?? 0, 1.3);
   processTier("Operational", needs?.operationalDemandT ?? 0, 1);
-  processTier("Reserve replenishment", Math.max(0, safe(input.reserveTargetT) - stock), 0.97);
+  // The reserve bid follows the same local stock-coverage curve as a
+  // purchase quote. A market below its target pays a scarcity premium;
+  // replenishing an already well-supplied market does not.
+  const reserveCoverage = safe(input.reserveTargetT) > 0 ? stock / safe(input.reserveTargetT) : 1;
+  processTier("Reserve replenishment", Math.max(0, safe(input.reserveTargetT) - stock),
+    marketPurchaseMultiplier(reserveCoverage));
   processTier("Surplus absorption", Math.max(0, capacity - stock), 0.42);
 
   return offers.map((offer) => {

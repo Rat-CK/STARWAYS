@@ -158,8 +158,8 @@ export function calculateTravel(input: TravelCalculationInput): TravelCalculatio
   return {
     feasible,
     failureReason: feasible ? undefined : "The planned journey requires "
-      + plan.plannedPropellantT.toFixed(2) + " t of propellant, exceeding the vessel's "
-      + design.fuelCapacityT.toFixed(2) + " t tank capacity.",
+      + plan.plannedPropellantT.toFixed(2) + " units of propellant, exceeding the vessel's "
+      + design.fuelCapacityT.toFixed(2) + " units tank capacity.",
     plan
   };
 }
