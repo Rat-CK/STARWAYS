@@ -1,52 +1,35 @@
-# STARWAYS
+# Starways
 
-**Pre-Alpha interplanetary economic and logistics simulation.**
+A browser-based living economy game. You run a cargo company, not a god. The universe lives, trades, grows, and sometimes falls apart, with or without you.
 
-STARWAYS models a developing Solar System economy through physical production, consumption, infrastructure, population, companies and logistics. The player operates a commercial company alongside AI competitors.
+Starways is a kind of Interstellar Transport Company redux, built because ITC was abandoned, and I wanted to play the game it could have been.
 
-## Design and implementation records
+## What it is
 
-- [Master Design Document](docs/MASTER_DESIGN_DOCUMENT.md)
-- [Colony Finance Removal amendment](docs/DESIGN_AMENDMENT_COLONY_FINANCE_REMOVAL.md)
-- [Implementation Status](docs/IMPLEMENTATION_STATUS.md)
-- [Implementation Discrepancy Register](docs/IMPLEMENTATION_DISCREPANCIES.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Integration PR #12](https://github.com/Rat-CK/STARWAYS/pull/12), branch `feature/0.8-aggregate-productive-capacity`
+- A living solar system, Earth, Luna, Mars, and more, with real orbital speeds. Mercury takes 88 days, Mars takes 687.
+- Colonies are physical systems, not bank accounts. They need food, water, and medicine. Companies are the ones with money.
+- People move. Colonist ships carry 15,000 people at a time. Found a colony big, like a town, not 20 people in a tin can.
+- Trade is the game. Food and water keep people alive. Raw metals become consumer goods. Rare metals become machinery. Machinery builds development. Development builds everything else.
+- Earth is abundant for food, water, and medicine, and hungry for raw metals, luxury goods, and refined goods. Luna has the metals. Go and get them.
 
-The binding economic rule, agreed on 1 December 2026, is that **only commercial companies own money**. Colonies and Earth are physical economic systems: they maintain populations, workforce, inventories, productive capacity, infrastructure, deposits and local markets, but have no balances, budgets, revenue, expenditure or purchasing power. Companies own credits and settle purchases, sales and operating losses. The amendment supersedes conflicting colony-finance rules while retaining unaffected planetary, production, population, market, logistics and development architecture.
+## State of the game, December 2026
 
-## Implemented foundations
+This is a pre-alpha, in active rebuild, not a finished game.
 
-- Deterministic 15-minute simulation clock with scheduled production/consumption and reviews.
-- Location-specific physical inventories and markets, finite deposits and body/environment classifications.
-- Aggregate productive capacity constrained by workforce, energy, inputs, machinery, storage and extraction.
-- Population-scaled essential consumption and physical survival/security/growth assessments.
-- Physical capacity projects using existing materials, workforce and commissioning time.
-- Company-only settlement connected to physical market purchases, destination sales, ship/fuel acquisition and operating losses.
-- Verified player Earth–Luna cargo trade with save/reload during flight and one-time destination sale settlement.
-- Verified repeated seeded Helios Freight deliveries over a one-year simulation, with company-funded cargo/fuel and variable-cost recovery.
-- Verified Beltline's mined stock is sold only when the player places a buy order and physically collects it; uneconomic automatic exports are not dispatched.
-- Local reserve-replenishment bids respond to scarcity and the commodity Base Price Unit.
-- Player and AI company accounts, local order books, company-credit reservations and sell-stock reservations.
-- Physical vessel cargo, travel, fuel burn, loading/unloading and destination-market delivery.
-- Schema-20 migration that removes legacy colony balances without converting them into company credits, while preserving physical state.
-- Command-style UI for system, worlds, colonies, markets, companies, fleet, shipyard, industry and legacy transport history.
+What works:
+- A working economy, with stockpiles, weekly flows, prices, subsidies, taxes, and AI companies that actually trade, go broke, and get stranded.
+- Population, development, machinery, terraforming, and colony founding, designed and partly built.
+- A new one-screen UI, in the style of ITC, with a planet panel, cargo table, solar system view, and event log. Blue and gold, warm and human.
+- 102 tests passing, and a build that passes.
 
-## Verification
+What is still to do:
+- Luna runs out of medicine after about a year, with no factory or delivery fixing it yet.
+- Colonies are still founded in design, not in code.
+- AI companies still go broke in long runs, and the Earth Central Committee still runs out of money for mines.
+- The UI is Stage 1 of 5. Ships on the map, the right-hand panel, and a profits graph are still to come.
 
-GitHub Actions [run #928](https://github.com/Rat-CK/STARWAYS/actions/runs/46683219424) passed under Node.js 24: 84/84 simulation tests, strict TypeScript checking and Vite production build. The corresponding [PR run #929](https://github.com/Rat-CK/STARWAYS/actions/runs/46683236092) also passed.
+## Why it is public
 
-This is automated regression evidence, not Alpha readiness. Repeated profitable Helios routes and Beltline's physical player-collection sale are covered; Beltline's current seed does not support a profitable autonomous export route after fuel and overhead. Multi-year Earth/Luna/Mars balancing, a sustainable asteroid fuel loop, real historical-save validation, browser acceptance and other open discrepancies remain.
+It is here to be seen, played with, and learned from, not sold. I want to play it, and show it off.
 
-## Local development
-
-Node.js 24 or newer (CI uses Node.js 24):
-
-```bash
-npm install
-npm run test:sim
-npm run build
-npm run dev
-```
-
-STARWAYS remains Pre-Alpha until the integrated gameplay loop and acceptance criteria in the MDD are satisfied.
+Made with love for science, the universe, Earth, and all the people on it.
