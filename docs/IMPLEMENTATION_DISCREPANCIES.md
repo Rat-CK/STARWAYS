@@ -1,9 +1,9 @@
 # STARWAYS — Implementation Discrepancy Register
 
-**Latest verified code revision:** `513a872d8880ce02321a7483bbdc92ae306386c9` on `main`  
-**Baseline source:** `STARWAYS-working-copy-2026-12-05-stage1-ui.zip`, extracted into the repository root; the archive itself is not retained  
-**Integration:** fast-forwarded `main` from `ef52c126e3e1eab025360868f5256f8d9e42b76a`  
-**Verification:** Node.js 24 GitHub Actions run [#938](https://github.com/Rat-CK/STARWAYS/actions/runs/47558470078) — 102/102 simulation tests, strict TypeScript check and Vite production build passed.
+**Latest verified code revision:** `5fed4fa39ef62388e2975090a7e6e7069e9ed24b` on `feature/0.8-aggregate-productive-capacity`  
+**Latest documentation content revision:** `dd6aafaae345d47b01f55fd382a7f79c3522e9c3`  
+**Integration:** [PR #12](https://github.com/Rat-CK/STARWAYS/pull/12), open against `main`  
+**Verification:** Node.js 24 Actions run #928 — 84/84 simulation tests, strict TypeScript and production build passed; PR run #929 also passed.
 
 The active rows below describe the current post-amendment gaps. The company-only monetary boundary is implemented; acceptance of the broader planetary and commercial economy remains in progress. Historical Stage 0/Stage 1 records are retained for traceability and must not be mistaken for current status.
 
@@ -41,28 +41,12 @@ The original Workbook/MDD colony-finance, colony-funded procurement, financial C
 
 | ID | Area | Status | Evidence | Required resolution |
 |---|---|---|---|---|
-| BASE-01 | Main branch behind aggregate-economy candidate | Resolved 2026-12-05 | `main` now contains the extracted 2026-12-05 working-copy tree at `513a872d8880ce02321a7483bbdc92ae306386c9`. | Continue from current `main`; treat the earlier 0.7/0.8 PR branches as historical/superseded unless explicitly revived. |
-| DOC-01 | MDD and runtime monetary model diverge | Open — identified 2026-12-05 | MDD §1; Design Amendment §§1–5 | The MDD says only commercial companies own money and prohibits a universal treasury. Runtime now has `centralCommitteeCredits`, `centralCommitteeTaxCollectedCredits`, committee-funded subsidies and a 5% sale tax paid to the Earth Central Committee. | Make an explicit design decision: amend the MDD/amendment to define the committee as a monetary exception, or remove the committee account, tax and funding flows. Update tests and all economic documentation consistently. |
-| DOC-02 | Implementation Status requires refresh | Open — baseline promoted 2026-12-05 | `docs/IMPLEMENTATION_STATUS.md`; main commit `513a872d8880ce02321a7483bbdc92ae306386c9` | The status ledger still describes the prior aggregate-capacity/controller implementation and schema 19/20, while the promoted code has a different staged implementation and schema 25. | Reconcile the status ledger against the code now on `main`; distinguish implemented behaviour from historical stage notes and preserve remaining acceptance gaps. |
-| DOC-03 | README stale | Open — identified 2026-12-05 | `README.md`; `src/sim/persistence.ts` | README describes a schema-20 migration and the prior Helios/Beltline commercial baseline. The promoted runtime uses schema 25 and has since changed its subsidy, tax and colony-controller model. | Rewrite the README's implemented-feature and verification claims to match the promoted source and run #938; do not carry forward obsolete Stage 11 claims. |
+| BASE-01 | Main branch behind aggregate-economy candidate | Open | Main remains the 0.6.4 baseline; PR #12 is the cumulative integration candidate. | Continue on the candidate; do not develop against old main or merge stacked predecessors independently. |
+| DOC-01 | MDD conflicts with new finance model | Updated at Stage 9; maintained through Stage 11 | MDD v1.0 and Design Amendment | Binding company-only monetary amendment and physical CDL/controller rules are recorded in the MDD. | Ensure all remaining references to funding/capital/cost clearly describe company money or physical inputs, never a colony account; leave unaffected Workbook rules intact. |
+| DOC-02 | Implementation Status requires refresh | Updated at Stage 11 | Implementation Status.md | Stage 11 code revision, Node 24 run #928 (84/84) and the remaining Beltline export limitation are recorded. | Refresh on every verified implementation stage; do not close manual acceptance until performed. |
+| DOC-03 | README stale | Updated through Stage 11 | README.md | README describes repeated Helios routes, Beltline physical player collection and the remaining autonomous export limitation. | Keep all feature/verification claims consistent with implementation and current CI. |
 | DOC-04 | Workbook v1.0 absent from repository | Open | Workbook is available as a Project document but not yet versioned in repository docs. | Add a durable versioned reference/copy; preserve original content and annotate superseded finance rules through the amendment. |
 | DOC-05 | Discrepancy register | In progress | Permanent register created during Stage 0. | Keep current at each implementation stage and link from Implementation Status. |
-
-## 2026-12-05 baseline promotion audit
-
-- The uploaded ZIP was unpacked into the repository root on a temporary integration branch. The ZIP file and temporary extraction workflow were removed before commit.
-- `main` was fast-forwarded to `513a872d8880ce02321a7483bbdc92ae306386c9`; no force push or history rewrite was used.
-- GitHub Actions run #938 passed 102/102 simulation tests, strict TypeScript checking and the Vite production build under Node.js 24.
-- This is automated build/regression evidence only. Browser acceptance, design reconciliation and Alpha readiness are not claimed.
-- Earlier PRs #11, #12 and #5 were made obsolete by the baseline replacement and closed as superseded. Their branches/history were retained.
-
-### Newly recorded discrepancies
-
-| ID | Area | Status | Design reference | Evidence / current finding | Acceptance criteria |
-|---|---|---|---|---|---|
-| ECON-07 | Earth Central Committee monetary actor | Open — identified 2026-12-05 | MDD §1; Design Amendment §§1–5 | `src/sim/types.ts` stores committee credits and cumulative tax; `src/sim/subsidies.ts` allows committee-funded mine subsidies; `src/sim/companySettlement.ts` applies a 5% tax to completed sales. This is a non-company monetary account and conflicts with the current company-only wording. | Decide whether the committee is an approved exception. If so, revise the authoritative design and monetary architecture. Otherwise remove the committee account/tax/subsidy funding path and its tests. |
-| CTRL-01 | Colony controller removal versus documented architecture | Open — identified 2026-12-05 | MDD colony-autonomy direction; `docs/ARCHITECTURE.md` §§2–4; `docs/IMPLEMENTATION_STATUS.md` | The promoted source explicitly says the controller is removed: `src/sim/subsidies.ts`, `src/sim/projectCycle.ts`, `src/sim/procurement.ts` and `src/sim/engine.ts` describe market-posted wants and project rules “with no controller”. The architecture and status documents still describe `src/sim/colony-ai/` and controller execution, but that directory is absent from the promoted tree. | Decide whether the controller is intentionally retired or must be restored. Update the MDD/architecture/status or implement the agreed controller; do not describe removed behaviour as implemented. |
-| DOC-06 | Save-schema version drift | Open — identified 2026-12-05 | `README.md`; `docs/ARCHITECTURE.md`; `docs/IMPLEMENTATION_STATUS.md`; persistence tests | `src/sim/persistence.ts` declares `CURRENT_SCHEMA_VERSION = 25`; tests explicitly cover schema 22 migrating to schema 25. README and architecture/status still describe schema 20. | Reconcile save-schema documentation with the actual migration code and test coverage. Record supported legacy versions and any migration limitations accurately. |
 
 ## Verified candidate foundations (not a claim of full gameplay completion)
 
@@ -119,4 +103,3 @@ The original Workbook/MDD colony-finance, colony-funded procurement, financial C
 - Luna's metal-production efficiency should be an inspectable 0–100% measure: 100% is full rated output before workforce, energy, machinery, inputs and deposit constraints.
 - Essential food consumption must follow the Workbook baseline of 0.002 tonnes per person per day (subject to configuration); continue checking actual stock changes against population and simulation interval.
 - Keep previously recorded survey-time display and freight/logistics concerns open until validated; do not infer survey duration while that system is intentionally unconfigured.
-
